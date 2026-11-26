@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  repo-checks:
+    name: 仓库检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验 docker-compose 配置
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config --quiet
+
+      - name: 检查没有提交 .env 文件
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$'; then
+            echo "发现被提交的 .env 文件，请移除并检查密钥是否泄露"
+            exit 1
+          fi
+
+  # 各模块建好后在这里追加对应的 job（规划 §8.3）：
+  # backend    → ./mvnw verify（单元测试、Testcontainers、ArchUnit、JaCoCo）
+  # ai-service → ruff + pytest（用录制的模型响应，不调真实 API）
+  # web-admin  → lint + vue-tsc + vitest + build
+  # uniapp     → 类型检查 + build:mp-weixin

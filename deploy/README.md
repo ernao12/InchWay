@@ -1,0 +1,66 @@
+# deploy：本地基础设施
+
+W0 阶段只启动三个基础服务；后端、AI 服务、Nginx 在 W2 加入（`docker-compose.yml` 末尾有注释好的配置）。
+
+| 服务 | 镜像 | 本机地址 | 用途 |
+|---|---|---|---|
+| postgres | `pgrouting/pgrouting:17-3.5-3.8` | `127.0.0.1:15432` | PostgreSQL 17 + PostGIS 3.5 + pgRouting 3.8 |
+| redis | `redis:7.4-alpine` | `127.0.0.1:16379` | 缓存、志愿者实时位置（GEO）、限流 |
+| rustfs | `rustfs/rustfs:1.0.6` | S3 接口 `127.0.0.1:9000`，控制台 `http://127.0.0.1:9001` | S3 兼容对象存储，存放上报照片 |
+
+> **为什么不是 MinIO**：MinIO 已停止在 Docker Hub 发布社区版镜像（`minio/minio` 仓库已不存在）。RustFS 的 S3 接口与 MinIO 一致，代码只依赖 S3 协议，上云时换成 OSS/COS 也只改配置。
+
+## 前置条件
+
+安装 Docker Desktop（需要 WSL2，安装时按提示开启）。装好后在终端执行 `docker version`，能看到 Server 一栏就说明守护进程在运行。
+
+## 启动与验收（W0）
+
+在仓库根目录执行：
+
+```bash
+# 1. 准备环境变量（已经有 deploy/.env 就跳过）
+cp deploy/.env.example deploy/.env      # 然后把三个 change-me 密码改掉
+
+# 2. 启动
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+
+# 3. 等三个服务都变成 healthy
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
+
+# 4. W0 验收：能输出 PostGIS 和 pgRouting 的版本即通过
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec postgres \
+  psql -U inchway -d inchway -c "SELECT postgis_full_version(), pgr_version();"
+```
+
+对象存储要建两个桶：`inchway-raw`（私有，原图）和 `inchway-public`（打码后的公开图）。W2 起由后端启动时自动创建；在那之前用下面的命令建（curl 7.75 及以上支持 S3 签名），也可以在浏览器打开 `http://127.0.0.1:9001`，用 `.env` 里的密钥登录控制台手工创建：
+
+```bash
+set -a; . deploy/.env; set +a
+for b in "$S3_BUCKET_RAW" "$S3_BUCKET_PUBLIC"; do
+  curl -s -o /dev/null -w "$b → HTTP %{http_code}\n" --aws-sigv4 "aws:amz:${S3_REGION}:s3" \
+    --user "${S3_ACCESS_KEY}:${S3_SECRET_KEY}" -X PUT "http://127.0.0.1:${S3_API_PORT}/$b"
+done
+```
+
+**2026-11-25 本机验收结果**：PostgreSQL 17.5、PostGIS 3.5.2、pgRouting 3.8.0，`pgr_dijkstra` 在小图上算对了最短路；Redis 带密码 `ping` 返回 PONG；两个桶已创建。
+
+## 常用操作
+
+```bash
+# 停止（保留数据）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env down
+
+# 清空全部数据重来（会删除数据库、Redis、对象存储的数据卷，不可恢复）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env down -v
+
+# 看某个服务的日志
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f postgres
+```
+
+## 注意
+
+- 三个服务的端口都只绑定 `127.0.0.1`，局域网里的其他设备连不上。手机和鸿蒙模拟器以后只通过 Nginx（W2）访问后端，照片也由后端或 Nginx 代理输出。
+- 本机端口默认用 15432、16379，而不是标准的 5432、6379，原因有两个：启用 WSL/Hyper-V 后 Windows 会预留一批端口（本机 5355–5454 被预留，5432 正好在里面，绑定时报 “access permissions” 错误）；本机已经装了 Redis 服务，占着 6379。还有冲突就改 `.env` 里的 `POSTGRES_PORT`、`REDIS_PORT`。查看预留范围：`netsh interface ipv4 show excludedportrange protocol=tcp`。
+- 预留范围可能在重启后变化。哪天启动时又报端口不可用，先用上面的命令看一下新的预留范围。
+- `initdb/` 里的脚本只在数据卷为空（第一次启动）时执行。改了脚本要生效，需要先 `down -v` 清空数据。

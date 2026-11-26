@@ -1,0 +1,68 @@
+# ===== 密钥与本地配置（AGENTS.md 铁律第 5 条） =====
+.env
+deploy/.env
+*.env.local
+.claude/settings.local.json
+
+# ===== 操作系统与编辑器 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+
+# ===== Java（backend） =====
+target/
+*.class
+hs_err_pid*
+
+# ===== Node（web-admin、uniapp） =====
+node_modules/
+dist/
+.vite/
+coverage/
+unpackage/
+npm-debug.log*
+pnpm-debug.log*
+
+# ===== Python（ai-service、ml） =====
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ===== 鸿蒙（harmony） =====
+harmony/**/build/
+harmony/**/oh_modules/
+harmony/.hvigor/
+harmony/**/.preview/
+harmony/**/.cxx/
+harmony/local.properties
+*.hap
+*.app
+*.hsp
+
+# ===== 模型、数据集、视频等大文件（AGENTS.md 铁律第 8 条） =====
+ml/**/runs/
+ml/**/weights/
+ml/**/datasets/
+data/raw/
+data/videos/
+*.pt
+*.pth
+*.onnx
+*.ms
+*.ckpt
+*.safetensors
+*.mp4
+*.mov
+
+# ===== 日志 =====
+*.log
+logs/

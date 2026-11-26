@@ -1,0 +1,69 @@
+# AGENTS.md — 寸步无碍（InchWay）
+
+> 本文件是 Claude Code 和 Antigravity 共用的仓库规则。`CLAUDE.md` 通过 `@AGENTS.md` 引用它；派给 Antigravity 的任务会要求它开工前先读本文件。
+
+## 项目一句话
+
+城市微尺度无障碍障碍的众包感知、可信度融合与协同出行平台。三端：Web 管理端（市政/公益运营监管）、UniApp 微信小程序（公众随手拍、画像化路线、志愿者）、鸿蒙原生端（视障/行动障碍者辅助）。完整规划见 `docs/00-软件开发计划.md`。
+
+## 目录地图
+
+| 目录 | 内容 | 创建时间 |
+|---|---|---|
+| `backend/` | Spring Boot 3（Maven 多模块：inchway-common、fusion-core、fusion-sim、inchway-server） | W2 |
+| `ai-service/` | Python FastAPI：多模型识别、隐私打码、图片去重 | W2 |
+| `web-admin/` | Vue 3 + Vite + TypeScript + Element Plus + ECharts + 高德 JS API | W1 预研 |
+| `uniapp/` | uni-app（Vue 3 + Vite + TS，CLI 工程）+ wot-design-uni | W1 预研 |
+| `harmony/` | 鸿蒙原生工程（ArkTS，Stage 模型），由 DevEco Studio 向导创建 | W0 |
+| `ml/` | 评测、众包仿真、盲道模型训练脚本与实验报告 | W1 起 |
+| `data/` | 试点路网、分类字典、数据集清单（大文件不入库） | W1 起 |
+| `deploy/` | docker-compose、数据库初始化脚本、`.env.example` | W0 |
+| `docs/` | GB/T 8567-2006 过程文档、ADR、AI 日志、任务卡、周报 | 持续 |
+
+## 常用命令
+
+```bash
+# 启动基础设施（PostgreSQL + PostGIS + pgRouting、Redis、RustFS）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+
+# 检查空间扩展是否就绪
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec postgres \
+  psql -U inchway -d inchway -c "SELECT postgis_full_version(), pgr_version();"
+
+# 鸿蒙工程命令行构建（Git Bash；DevEco Studio 装在 D:\DevEco Studio）
+# 没有签名配置时会跳过签名，产出 harmony/entry/build/default/outputs/default/entry-default-unsigned.hap，可装到模拟器
+cd harmony && DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/node/node.exe" \
+  "/d/DevEco Studio/tools/hvigor/bin/hvigorw.js" --mode module -p module=entry@default \
+  -p product=default -p buildMode=debug assembleHap --no-daemon
+
+# 装到模拟器并运行（模拟器先在 DevEco 的 Device Manager 里启动；命令行启动模拟器会卡住）
+HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
+"$HDC" install -r harmony/entry/build/default/outputs/default/entry-default-unsigned.hap
+"$HDC" shell aa force-stop com.inchway.assist && "$HDC" shell aa start -a EntryAbility -b com.inchway.assist
+"$HDC" shell hilog | grep INCHWAY_PROBE      # 能力检测结果；看到 done| 后按 Ctrl+C 结束
+```
+
+各模块建好后在这里补充它的构建和测试命令。
+
+## 铁律
+
+1. 数据库坐标一律存 WGS-84（EPSG:4326）。客户端请求用 `crs` 参数声明坐标系（`GCJ02` 或 `WGS84`），转换只在 API 边界通过 `CoordTransformer` 完成。
+2. 业务代码取时间只能用注入的 `Clock`（演示时钟依赖它），禁止直接调用 `now()`。
+3. `fusion-core` 不得依赖 Spring。
+4. 已执行过的 Flyway 迁移脚本不许修改，只能新增。
+5. 不提交任何密钥：`deploy/.env` 不入库；新增配置项同步更新 `deploy/.env.example`。
+6. 新接口先写 OpenAPI 注解，再生成前端类型。
+7. 对象存储只走 S3 协议：本地用 RustFS，上云换 OSS/COS 时只改配置。
+8. 不提交大文件（模型权重、数据集、视频）；数据集在 `data/` 中只保留清单和校验和。
+9. 仓库路径和所有目录名、代码文件名只用英文、数字和连字符：DevEco 的构建工具不接受含中文或特殊字符的路径（ADR-009）。只有 `docs/` 下的 Markdown 文档可以用中文文件名。
+
+## 协作约定
+
+- **提交信息**：Conventional Commits，如 `feat(backend): 新增证据融合接口`。AI 参与的提交加尾注 `AI-Assisted: claude-code` 或 `AI-Assisted: antigravity`。
+- **分支**：`main` 受保护；功能分支用 `feat/`、`fix/`、`docs/` 前缀。Antigravity 的任务在 `feat/T-xxx` 分支或单独的工作树中进行，不与 Claude Code 同时改同一批文件。
+- **任务卡**：放在 `docs/tasks/T-xxx-*.md`。执行者只改任务卡白名单内的文件，完成后在任务卡的“执行记录”一节追加记录。
+- **文档**：Markdown + Mermaid，文件名用中文编号（如 `02-软件需求规格说明书.md`），首页带修订记录表。
+
+## 完成定义（DoD）
+
+编译通过；相关测试通过；没有新增 lint 错误；同步更新了相关文档或任务卡的执行记录。

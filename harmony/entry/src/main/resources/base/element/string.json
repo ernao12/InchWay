@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "寸步无碍主模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "视障与行动障碍者的无障碍出行辅助"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "寸步无碍"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "一键呼叫"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "在桌面一键呼叫附近志愿者"
+    },
+    {
+      "name": "widget_display_name",
+      "value": "一键呼叫"
+    },
+    {
+      "name": "widget_desc",
+      "value": "一键呼叫附近志愿者（目前为演示）"
+    },
+    {
+      "name": "reason_location",
+      "value": "用于提醒你前方的障碍，并规划无障碍路线"
+    }
+  ]
+}

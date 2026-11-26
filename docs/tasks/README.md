@@ -1,0 +1,17 @@
+# 任务卡
+
+任务卡是 Claude Code 派给 Antigravity 的交接契约：一张卡一个短小、边界清楚的任务，执行者只改卡上白名单里的文件。
+
+## 约定
+
+- **命名**：`T-xxx-简短英文.md`，编号递增，不复用。
+- **模板**：复制 [_template.md](_template.md)（与规划附录 C 一致）。
+- **派单**：Claude Code 用 agentapi 派出，模型 Neon Extra High；对话 ID 记在当周的 `docs/ai-log/` 里。派出后不再改这张卡，避免和执行者同时写一个文件。
+- **完成**：执行者在卡末尾的“执行记录”一节追加记录；Claude Code 评审改动后，在下表更新状态。
+- **状态**：待派 → 执行中 → 待评审 → 已通过 / 已打回。
+
+## 任务列表
+
+| 编号 | 标题 | 执行者 | 状态 |
+|---|---|---|---|
+| [T-001](T-001-github-templates.md) | GitHub Issue 模板与 PR 模板 | Antigravity | 已通过 |
