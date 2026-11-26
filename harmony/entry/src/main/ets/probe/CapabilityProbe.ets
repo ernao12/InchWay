@@ -189,7 +189,7 @@ function probeLocationSwitch(): ProbeResult {
   try {
     const on: boolean = geoLocationManager.isLocationEnabled();
     return new ProbeResult('location', name, STATUS_MANUAL,
-      `系统支持定位；位置开关：${on ? '开' : '关'}。点“获取定位”验证（模拟器可以在扩展面板里设置虚拟位置）`);
+      `系统支持定位；位置开关：${on ? '开' : '关'}。点“获取定位”验证${on ? '' : '（会先弹出开启位置的提示）'}；模拟器还要在工具栏的位置设置里填一个虚拟坐标`);
   } catch (e) {
     return new ProbeResult('location', name, STATUS_MANUAL, `读取位置开关失败：${describeError(e as BusinessError)}`);
   }
@@ -295,6 +295,13 @@ export async function probeLocationFix(context: common.UIAbilityContext): Promis
     if (!ok) {
       return new ProbeResult('location', name, STATUS_FAIL, '没有获得定位权限');
     }
+    // 有权限但系统位置开关关着时，系统不会返回位置：先弹出系统的“开启位置”提示
+    if (!geoLocationManager.isLocationEnabled()) {
+      const turnedOn: boolean = await atManager.requestGlobalSwitch(context, abilityAccessCtrl.SwitchType.LOCATION);
+      if (!turnedOn) {
+        return new ProbeResult('location', name, STATUS_FAIL, '位置开关没有打开：在弹出的提示里允许，或下拉控制中心打开“位置”');
+      }
+    }
     const request: geoLocationManager.CurrentLocationRequest = {
       priority: geoLocationManager.LocationRequestPriority.FIRST_FIX,
       scenario: geoLocationManager.LocationRequestScenario.UNSET,
@@ -305,7 +312,14 @@ export async function probeLocationFix(context: common.UIAbilityContext): Promis
     return new ProbeResult('location', name, STATUS_OK,
       `定位成功：${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}，精度约 ${Math.round(loc.accuracy)} m（WGS-84）`);
   } catch (e) {
-    return new ProbeResult('location', name, STATUS_FAIL, `${describeError(e as BusinessError)}；改用轨迹回放`);
+    const err: BusinessError = e as BusinessError;
+    let hint: string = '改用轨迹回放';
+    if (err.code === 3301100) {
+      hint = '位置开关没有打开，下拉控制中心打开“位置”后重试';
+    } else if (err.code === 3301200) {
+      hint = '拿不到位置：模拟器要先在工具栏的位置设置里填一个虚拟坐标';
+    }
+    return new ProbeResult('location', name, STATUS_FAIL, `${describeError(err)}；${hint}`);
   }
 }
 
