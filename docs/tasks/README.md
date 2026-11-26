@@ -15,3 +15,5 @@
 | 编号 | 标题 | 执行者 | 状态 |
 |---|---|---|---|
 | [T-001](T-001-github-templates.md) | GitHub Issue 模板与 PR 模板 | Antigravity | 已通过 |
+| [T-002](T-002-survey-v1.md) | 需求调研问卷 v1 | Antigravity | 已通过 |
+| [T-003](T-003-taxonomy-json.md) | 障碍分类体系转为 JSON | Antigravity | 已通过 |

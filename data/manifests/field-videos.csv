@@ -1,0 +1,2 @@
+video_id,file,original_name,start_bjt,duration_s,orientation,resolution,fps,codec,gpx,gpx_offset_s,lighting,weather,route_desc,deliberate_drift,sha256,gpx_sha256,notes
+N01,videos/N01.mov,IMG_3989.MOV,2026-11-26T18:04:36+08:00,825.5,portrait,1080x1920,24.3,hevc,raw/N01.gpx,8,night,,,是,3b37a2e89185cd1b0bfb0728dd9b96d2216f64dfb7daa80707faba9619f46953,d27ba1c7a26e3c4150ecadf2fc88ac15d49796d3adf2fae28977beaf0187487a,"夜间试拍；iPhone 17；单段连续拍摄；平均 24.3 帧是暗光自动降帧；GPX 99 个点、中位间隔 8 秒（回放时插值到 1 Hz）；3 段向右走偏，时间见 field-drift-events.csv；只用于演示和测试，不参与训练"

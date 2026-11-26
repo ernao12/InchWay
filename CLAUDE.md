@@ -17,8 +17,15 @@
   P=$(grep -l -i -E '"folderUri": *"file:///d%3a/d/inchway/?"' ~/.gemini/config/projects/*.json | head -1)
   [ -n "$P" ] || { echo "Antigravity 里还没有本仓库的项目：请先在 Antigravity 中打开 D:\\d\\InchWay"; exit 1; }
   export ANTIGRAVITY_PROJECT_ID=$(basename "$P" .json)
-  "$LS" agentapi new-conversation --model=gemini-4-neon-xhigh --title="T-xxx 标题" "消息：先读 AGENTS.md，再按任务卡执行（都写绝对路径）"
+  # 路径先用 cygpath 生成 Windows 绝对路径放进变量，再在消息里引用
+  RULES=$(cygpath -w "$PWD/AGENTS.md"); CARD=$(cygpath -w "$PWD/docs/tasks/T-xxx-名称.md")
+  "$LS" agentapi new-conversation --model=gemini-4-neon-xhigh --title="T-xxx 标题" \
+    "先读 $RULES，再严格按任务卡 $CARD 执行：只改白名单文件，不执行 git 命令；完成后在任务卡执行记录一节追加记录。"
+  # 对话卡住、需要补充说明时，往同一个对话追加消息：
+  # "$LS" agentapi send-message <对话ID> "补充说明……"
   ```
+
+  - **不要在双引号里手写 `\$变量`**：反斜杠会把 `$` 转义掉，变量不展开。2026-11-25 派 T-002、T-003 时就因此把路径写成了 `…\docs\tasks$card.md`，T-002 因为找不到任务卡卡住了。
 
   注意：
   - 一定要带 `ANTIGRAVITY_PROJECT_ID`：带上后仓库内读写、运行命令都不会再请求批准；仓库外的文件访问仍按默认“询问”，不要放开。仓库 2026-11-25 迁到了 `D:\d\InchWay`（ADR-009）。旧项目 `3fdfe476…`（中文路径目录）和 `593e79a2…`（中间用过的 `D:\d\Unimpeded-Stride`）都已作废，不要再用。
