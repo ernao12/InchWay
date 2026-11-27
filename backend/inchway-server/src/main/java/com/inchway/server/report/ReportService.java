@@ -117,6 +117,8 @@ public class ReportService {
         EventRepository.TypeInfo type = events.findType(typeCode)
                 .orElseThrow(() -> new BizException(ErrorCode.PARAM_INVALID, "未知的障碍类型：" + typeCode));
         int severity = req.severity() == null ? type.defaultSeverity() : req.severity();
+        // 识别失败时暂按 0.5（不加分也不减分）融合；新用户单独上报会因此立即失效。
+        // W3 改为：AI_FAILED 的上报先进复核队列，审核通过前不参与融合（规划 v1.14，负责人 2026-11-26 决定）
         double aiProb = "AI_DONE".equals(r.status()) && r.aiProb() != null ? r.aiProb() : 0.5;
         double reliability = reputations.find(userId).reliability();
         Instant expectedEnd = req.expectedEndDate() == null ? null
