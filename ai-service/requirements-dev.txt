@@ -1,0 +1,3 @@
+# 测试与代码检查（只装在 Dockerfile 的 test 阶段）
+pytest==9.2.0
+ruff==0.17.6

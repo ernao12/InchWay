@@ -60,7 +60,7 @@ inchway:
     mode: ${AI_MODE:mock}
     async: true
     python:
-      base-url: ${AI_SERVICE_URL:http://localhost:8000}
+      base-url: ${AI_SERVICE_URL:http://localhost:18000}
       timeout: 12s
     direct:
       provider: ${AI_DEFAULT_PROVIDER:qwen}

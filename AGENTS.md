@@ -51,6 +51,12 @@ cd backend && ./mvnw verify
 cd backend && ./mvnw -DskipTests package && java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
 ```
 
+```bash
+# Python AI 服务（本机不装 Python，都在 Docker 里；在仓库根目录执行）
+docker build -f ai-service/Dockerfile --target test .     # ruff + pytest
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build ai-service   # http://localhost:18000/docs
+```
+
 各模块建好后在这里补充它的构建和测试命令。
 
 ## 铁律

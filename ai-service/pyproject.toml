@@ -1,0 +1,20 @@
+[project]
+name = "inchway-ai-service"
+version = "0.1.0"
+description = "寸步无碍 AI 服务：多模型识别、隐私打码、图片去重（规划 §4.9）"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI 的依赖声明写在参数默认值里是标准用法
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

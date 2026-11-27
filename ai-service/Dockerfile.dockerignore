@@ -1,0 +1,8 @@
+# 构建上下文是仓库根目录，只放进镜像要用的两个目录
+*
+!prompts/
+!ai-service/
+ai-service/models/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/

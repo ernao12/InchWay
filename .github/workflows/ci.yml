@@ -38,8 +38,17 @@ jobs:
         working-directory: backend
         run: ./mvnw -B -ntp verify
 
+  ai-service:
+    name: AI 服务检查与测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ruff + pytest 都在镜像的 test 阶段里跑，不调用真实大模型
+      - name: docker build --target test
+        run: docker build -f ai-service/Dockerfile --target test .
+
   # 各模块建好后在这里追加对应的 job（规划 §8.3）：
   # backend    → 后续加 PostGIS 服务容器（让数据库测试在 CI 上也跑）、ArchUnit、JaCoCo
-  # ai-service → ruff + pytest（用录制的模型响应，不调真实 API）
   # web-admin  → lint + vue-tsc + vitest + build
   # uniapp     → 类型检查 + build:mp-weixin

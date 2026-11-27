@@ -89,6 +89,19 @@
   </dependencies>
 
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- 提示词与 Python AI 服务共用仓库根目录的同一份（规划 §4.9），打包进 jar 的 prompts/ -->
+      <resource>
+        <directory>${project.basedir}/../../prompts</directory>
+        <targetPath>prompts</targetPath>
+        <includes>
+          <include>*.txt</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>
