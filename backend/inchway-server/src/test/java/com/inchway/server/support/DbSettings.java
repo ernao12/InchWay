@@ -29,18 +29,25 @@ public final class DbSettings {
     private final String user;
     private final String password;
     private final String database;
+    private final Properties envFile;
     private boolean testDatabaseReady;
 
-    private DbSettings(String host, int port, String user, String password, String database) {
+    private DbSettings(String host, int port, String user, String password, String database, Properties envFile) {
         this.host = host;
         this.port = port;
         this.user = user;
         this.password = password;
         this.database = database;
+        this.envFile = envFile;
     }
 
     public static DbSettings get() {
         return INSTANCE;
+    }
+
+    /** 读一项配置：环境变量优先，其次 deploy/.env。 */
+    public String env(String key, String fallback) {
+        return pick(key, envFile, fallback);
     }
 
     /** JUnit 的 {@code @EnabledIf} 条件：能连上开发库所在的 PostgreSQL 才跑数据库测试。 */
@@ -94,7 +101,8 @@ public final class DbSettings {
                 Integer.parseInt(pick("POSTGRES_PORT", file, "15432")),
                 pick("POSTGRES_USER", file, "inchway"),
                 pick("POSTGRES_PASSWORD", file, ""),
-                pick("POSTGRES_DB", file, "inchway"));
+                pick("POSTGRES_DB", file, "inchway"),
+                file);
     }
 
     private static String pick(String key, Properties file, String fallback) {

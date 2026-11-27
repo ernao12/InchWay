@@ -30,13 +30,13 @@ class DatabaseMigrationDbTest extends AbstractDbTest {
     private ObjectMapper mapper;
 
     @Test
-    @DisplayName("三个迁移都执行成功")
+    @DisplayName("全部迁移按顺序执行成功")
     void migrationsApplied() {
         List<Map<String, Object>> rows = jdbc.sql("""
                 SELECT version, success FROM flyway_schema_history
                 WHERE version IS NOT NULL ORDER BY installed_rank
                 """).query().listOfRows();
-        assertEquals(List.of("1", "2", "3"), rows.stream().map(r -> r.get("version")).toList());
+        assertEquals(List.of("1", "2", "3", "4"), rows.stream().map(r -> r.get("version")).toList());
         assertTrue(rows.stream().allMatch(r -> Boolean.TRUE.equals(r.get("success"))));
     }
 
@@ -55,7 +55,8 @@ class DatabaseMigrationDbTest extends AbstractDbTest {
                 WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
                 """).query(String.class).list();
         for (String t : List.of("obstacle_type", "ped_node", "ped_edge", "metro_entrance", "edge_penalty",
-                "obstacle_event", "obstacle_evidence", "obstacle_report", "report_media", "user_reputation")) {
+                "obstacle_event", "obstacle_evidence", "obstacle_report", "report_media", "user_reputation",
+                "sys_org", "sys_user")) {
             assertTrue(tables.contains(t), "缺少表 " + t);
         }
     }

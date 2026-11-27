@@ -12,17 +12,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.inchway.common.api.BizException;
 import com.inchway.common.api.ErrorCode;
+import com.inchway.server.config.SaTokenConfig;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 接口层（不连数据库，CI 上也能跑）：统一响应、追踪号、异常处理。 */
-@WebMvcTest(ObstacleTypeController.class)
+/**
+ * 接口层（不连数据库，CI 上也能跑）：统一响应、追踪号、异常处理。
+ * 鉴权拦截器在这里排除掉，鉴权行为由 AuthApiDbTest 在完整上下文里测。
+ */
+@WebMvcTest(controllers = ObstacleTypeController.class,
+        excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = SaTokenConfig.class))
 class ObstacleTypeControllerTest {
 
     @Autowired

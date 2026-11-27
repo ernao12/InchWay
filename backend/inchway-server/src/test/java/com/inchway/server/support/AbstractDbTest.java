@@ -13,6 +13,9 @@ import org.springframework.test.context.DynamicPropertySource;
 @AutoConfigureMockMvc
 public abstract class AbstractDbTest {
 
+    /** 测试库里演示账号的密码（只在测试中使用，与 deploy/.env 无关）。 */
+    protected static final String DEMO_PASSWORD = "Test-Pass-2026";
+
     @DynamicPropertySource
     static void testDatabase(DynamicPropertyRegistry registry) {
         DbSettings s = DbSettings.get();
@@ -20,5 +23,6 @@ public abstract class AbstractDbTest {
         registry.add("spring.datasource.url", s::testUrl);
         registry.add("spring.datasource.username", s::user);
         registry.add("spring.datasource.password", s::password);
+        registry.add("inchway.demo.password", () -> DEMO_PASSWORD);
     }
 }

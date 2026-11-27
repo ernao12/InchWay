@@ -9,6 +9,8 @@ package com.inchway.common.api;
 public enum ErrorCode {
     SUCCESS("00000", "成功", 200),
 
+    ACCOUNT_DISABLED("A0202", "账号已停用", 403),
+    LOGIN_FAILED("A0210", "用户名或密码错误", 401),
     PARAM_INVALID("A0400", "请求参数错误", 400),
     UNAUTHORIZED("A0301", "未登录或登录已过期", 401),
     FORBIDDEN("A0312", "没有访问权限", 403),

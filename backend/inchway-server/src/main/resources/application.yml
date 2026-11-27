@@ -20,6 +20,41 @@ spring:
   jackson:
     default-property-inclusion: always
 
+# 鉴权：请求头 Authorization: Bearer <token>（规划 §4.6）；会话先存内存，重启后需要重新登录，W4 改存 Redis
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 2592000          # 30 天
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  token-style: random-64
+  is-read-cookie: false
+  is-print: false
+  is-log: false
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+inchway:
+  # 对象存储只走 S3 协议（铁律 7）：本地 RustFS，上云换 OSS/COS 只改这里对应的环境变量
+  storage:
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    region: ${S3_REGION:us-east-1}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    raw-bucket: ${S3_BUCKET_RAW:inchway-raw}
+    public-bucket: ${S3_BUCKET_PUBLIC:inchway-public}
+    presign-ttl: 15m
+    create-buckets: true
+  demo:
+    # 配置了才创建演示账号（DemoAccountSeeder），所有演示账号共用这个密码
+    password: ${DEMO_PASSWORD:}
+
 springdoc:
   api-docs:
     path: /v3/api-docs
