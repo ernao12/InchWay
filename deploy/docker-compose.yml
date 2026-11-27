@@ -63,8 +63,8 @@ services:
       # 仅用于本机开发：跳过 RustFS 对独立数据盘的检查
       RUSTFS_UNSAFE_BYPASS_DISK_CHECK: "true"
     ports:
-      - "127.0.0.1:${S3_API_PORT:-9000}:9000"      # S3 接口
-      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"  # 网页控制台
+      - "127.0.0.1:${S3_API_PORT:-19000}:9000"      # S3 接口
+      - "127.0.0.1:${S3_CONSOLE_PORT:-19001}:9001"  # 网页控制台
     volumes:
       - s3data:/data
     healthcheck:
