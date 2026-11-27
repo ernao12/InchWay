@@ -1,0 +1,37 @@
+package com.inchway.server.report;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+
+/** 上报（草稿）的接口视图。坐标按请求声明的坐标系返回。 */
+@Schema(description = "上报")
+public record ReportView(
+        @Schema(description = "上报 ID") long id,
+        @Schema(description = "状态：AI_PENDING 识别中、AI_DONE 已识别、AI_FAILED 识别失败、SUBMITTED 已提交（新事件）、MERGED 已提交（合并进已有事件）")
+        String status,
+        @Schema(description = "经度") double lng,
+        @Schema(description = "纬度") double lat,
+        @Schema(description = "坐标系", example = "GCJ02") String crs,
+        @Schema(description = "定位精度（米）") Double accuracyM,
+        @Schema(description = "AI 识别结果；识别中为 null") AiView ai,
+        @Schema(description = "用户确认后的类型") String userTypeCode,
+        @Schema(description = "用户确认后的严重等级") Integer userSeverity,
+        @Schema(description = "预计结束日期（如施工期限）") LocalDate expectedEndDate,
+        @Schema(description = "关联的事件 ID，提交后才有") Long eventId,
+        @Schema(description = "原图的临时下载链接（15 分钟有效）") String photoUrl,
+        @Schema(description = "创建时间") OffsetDateTime createdAt) {
+
+    /** AI 识别结果。 */
+    @Schema(description = "AI 识别结果")
+    public record AiView(
+            @Schema(description = "识别是否失败（失败时用户仍可自己选类型提交）") boolean failed,
+            @Schema(description = "照片里是否有障碍") Boolean obstaclePresent,
+            @Schema(description = "照片里有障碍的概率") Double obstacleProb,
+            @Schema(description = "建议的类型", example = "A01") String typeCode,
+            @Schema(description = "建议的严重等级") Integer severity,
+            @Schema(description = "一句话描述") String description,
+            @Schema(description = "来源：mock、python、qwen、glm、doubao") String provider,
+            @Schema(description = "模型") String model) {
+    }
+}

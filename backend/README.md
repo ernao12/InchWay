@@ -6,7 +6,7 @@ Maven 多模块，模块划分见规划 §4.4。Java 17，Spring Boot 3.5.16。
 |---|---|---|
 | `inchway-common` | 统一响应 `ApiResponse`、错误码 `ErrorCode`、业务异常、分页；坐标转换 `CoordTransformer`（WGS-84 ↔ GCJ-02，铁律 1）；本地平面坐标系 `LocalProjection`（按经度自动选 CGCS2000 3 度带）。纯 Java | 15 个测试 |
 | `fusion-core` | ★ 可信度融合引擎（规划 §6.2）：对数几率融合、类型半衰期衰减、迟滞状态机、有期限事件、上报者信誉。纯 Java，不依赖 Spring（铁律 3），生产与仿真共用 | 30 个测试 |
-| `inchway-server` | Spring Boot 应用：全局时钟、追踪号、统一异常处理、OpenAPI；Flyway 迁移 V1 建表、V2 可信度函数、V3 分类种子、V4 用户与组织；分类接口；登录鉴权（Sa-Token）与演示账号；对象存储（S3 协议） | 26 个测试（其中 21 个要连数据库，4 个还要连 RustFS） |
+| `inchway-server` | Spring Boot 应用：全局时钟、追踪号、统一异常处理、OpenAPI；Flyway 迁移 V1 建表、V2 可信度函数、V3 分类种子、V4 用户与组织；分类接口；登录鉴权（Sa-Token）与演示账号；对象存储（S3 协议）；AI 网关（mock / python / direct / auto）；随手拍上报链路与附近查询 | 38 个测试（其中 25 个要连数据库，其中 8 个还要连 RustFS） |
 | `fusion-sim` | 仿真回放命令行（规划 §6.2.9） | 待建 |
 
 ## 构建与测试
@@ -56,6 +56,25 @@ java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
 - 启动时桶不存在就自动创建（`inchway-raw` 私有原图、`inchway-public` 打码图）；连不上存储只记警告，不影响启动。
 - `MediaService.storeReportPhoto`：按文件内容判断格式（只收 JPEG、PNG，最大 10 MB），读出尺寸，键为 `reports/年/月/日/随机ID.扩展名`。
 - 标了 `@RequiresObjectStorage` 的测试要连本地 RustFS，连不上时跳过。
+
+## 随手拍上报链路（W2 主链路）
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/v1/reports/drafts` | multipart：`photo` + `lng`、`lat`、`crs`（默认 GCJ02）、`accuracy`、`heading`；请求头必带 `Idempotency-Key`。存照片、建草稿（AI_PENDING），后台开始识别 |
+| `GET /api/v1/reports/{id}` | 轮询识别结果（AI_DONE / AI_FAILED）；只能看自己的，审核员可看全部；带原图的 15 分钟临时链接 |
+| `POST /api/v1/reports/{id}/submit` | 确认或修正类型、等级（施工可填 `expectedEndDate`）后提交：半径 max(15 m, 2σ) 内找同大类的活事件合并，没有就新建，90 天内同位置出现过记一次复发 |
+| `GET /api/v1/reports/mine` | 我的上报 |
+| `GET /api/v1/events/nearby` | 附近的活事件，可信度用数据库函数按当前时刻现算 |
+
+AI 网关（`inchway.ai.mode` / `AI_MODE`）：
+
+- `mock`：不调用大模型，固定返回 E99、有障碍概率 0.8，来源标为 mock。**没有 API Key 时本地演示用这个**。
+- `direct`：Java 直连 OpenAI 兼容接口，平台由 `AI_DEFAULT_PROVIDER`（qwen / glm / doubao）选，地址、密钥、模型在 `deploy/.env` 的 `QWEN_*`、`GLM_*`、`DOUBAO_*`。
+- `python`：只走 Python AI 服务（`AI_SERVICE_URL`，接口契约见 `PythonAiAdapter` 的注释）。
+- `auto`：Python 优先，失败或熔断（5 次里失败过半，打开 30 秒）时切直连；两条都失败草稿标为 AI_FAILED，用户仍可自己选类型提交。
+
+融合用的 AI 证据是“照片里有障碍的概率”，用户改了类型也照样有效；识别失败时记 0.5（不加分也不减分）。空间查询用 `JdbcClient` 手写 SQL，简单的增删改查用 MyBatis-Plus。
 
 ## 约定
 

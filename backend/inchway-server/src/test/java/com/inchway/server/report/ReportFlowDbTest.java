@@ -1,0 +1,215 @@
+package com.inchway.server.report;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.inchway.server.support.AbstractDbTest;
+import com.inchway.server.support.RequiresDatabase;
+import com.inchway.server.support.RequiresObjectStorage;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.Map;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * 随手拍主链路端到端（M2 验收的后端部分）：建草稿 → AI 识别（测试里用模拟模式）→ 提交 → 融合 → 附近查询。
+ * 每个测试用不同的位置，避免测试之间互相合并。坐标是公开的示例点（北京天安门附近），与试点无关。
+ */
+@RequiresDatabase
+@RequiresObjectStorage
+class ReportFlowDbTest extends AbstractDbTest {
+
+    private static final double BASE_LNG = 116.404;
+    private static final double BASE_LAT = 39.915;
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Test
+    @DisplayName("两名新用户在 5 米内先后上报 A01：第一条新建事件（疑似），第二条合并后生效；附近查询能看到")
+    void twoReportsMergeIntoActiveEvent() throws Exception {
+        String alice = token("public1");
+        String bob = token("public2");
+        double lat = BASE_LAT;
+
+        JsonNode d1 = data(draft(alice, BASE_LNG, lat, "k-" + UUID.randomUUID()).andExpect(status().isOk()));
+        assertEquals("AI_DONE", d1.get("status").asText());
+        assertEquals("mock", d1.at("/ai/provider").asText());
+        assertEquals("GCJ02", d1.get("crs").asText());
+        assertEquals(BASE_LNG, d1.get("lng").asDouble(), 1e-7, "返回坐标按请求的坐标系转回来");
+        assertNotNull(d1.get("photoUrl").asText(null));
+
+        JsonNode s1 = data(submit(alice, d1.get("id").asLong(), Map.of("typeCode", "A01", "severity", 3)));
+        long eventId = s1.at("/fusion/eventId").asLong();
+        assertEquals(false, s1.at("/fusion/merged").asBoolean());
+        assertEquals("PENDING", s1.at("/fusion/eventStatus").asText());
+        assertEquals(0.596, s1.at("/fusion/credibility").asDouble(), 0.005, "新用户 + AI 0.8");
+
+        JsonNode d2 = data(draft(bob, BASE_LNG, lat + 0.00004, "k-" + UUID.randomUUID()).andExpect(status().isOk()));
+        JsonNode s2 = data(submit(bob, d2.get("id").asLong(), Map.of("typeCode", "A01")));
+        assertEquals(eventId, s2.at("/fusion/eventId").asLong());
+        assertEquals(true, s2.at("/fusion/merged").asBoolean());
+        assertEquals("ACTIVE", s2.at("/fusion/eventStatus").asText());
+        assertEquals(0.836, s2.at("/fusion/credibility").asDouble(), 0.005);
+
+        JsonNode nearby = data(mvc.perform(get("/api/v1/events/nearby")
+                .param("lng", String.valueOf(BASE_LNG)).param("lat", String.valueOf(lat)).param("radius", "100")
+                .header("Authorization", alice)).andExpect(status().isOk()));
+        JsonNode event = null;
+        for (JsonNode n : nearby) {
+            if (n.get("id").asLong() == eventId) {
+                event = n;
+            }
+        }
+        assertNotNull(event, "附近查询应包含这个事件");
+        assertEquals("ACTIVE", event.get("status").asText());
+        assertEquals(2, event.get("reporterCount").asInt());
+        assertEquals(0.836, event.get("credibility").asDouble(), 0.005, "数据库函数现算的可信度与引擎一致");
+        assertEquals(BASE_LNG, event.get("lng").asDouble(), 1e-6);
+        assertEquals(lat, event.get("lat").asDouble(), 1e-6);
+
+        Long evidence = jdbc.sql("SELECT count(*) FROM obstacle_evidence WHERE event_id = :id").param("id", eventId)
+                .query(Long.class).single();
+        assertEquals(2, evidence);
+    }
+
+    @Test
+    @DisplayName("同一个 Idempotency-Key 重试返回同一条草稿；不带 Key、不是图片、未登录都被拒")
+    void idempotencyAndValidation() throws Exception {
+        String alice = token("public1");
+        String key = "k-" + UUID.randomUUID();
+        long first = data(draft(alice, BASE_LNG + 0.01, BASE_LAT, key).andExpect(status().isOk())).get("id").asLong();
+        long again = data(draft(alice, BASE_LNG + 0.01, BASE_LAT, key).andExpect(status().isOk())).get("id").asLong();
+        assertEquals(first, again);
+
+        String bob = token("public2");
+        draft(bob, BASE_LNG + 0.01, BASE_LAT, key).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("A0506"));
+
+        mvc.perform(multipart("/api/v1/reports/drafts").file(photo()).param("lng", "116.41").param("lat", "39.915")
+                        .header("Authorization", alice))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("A0400"));
+        mvc.perform(multipart("/api/v1/reports/drafts")
+                        .file(new MockMultipartFile("photo", "x.png", "image/png", "not an image".getBytes()))
+                        .param("lng", "116.41").param("lat", "39.915")
+                        .header("Authorization", alice).header("Idempotency-Key", "k-" + UUID.randomUUID()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/v1/reports/drafts").file(photo()).param("lng", "116.41").param("lat", "39.915")
+                        .header("Idempotency-Key", "k-" + UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("别人看不到、也不能提交我的上报；审核员能看；不能重复提交；未知类型被拒")
+    void ownershipAndSubmitRules() throws Exception {
+        String alice = token("public1");
+        long id = data(draft(alice, BASE_LNG + 0.02, BASE_LAT, "k-" + UUID.randomUUID())).get("id").asLong();
+
+        mvc.perform(get("/api/v1/reports/" + id).header("Authorization", token("public2")))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/reports/" + id).header("Authorization", token("reviewer")))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", token("public2"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"typeCode\":\"A01\"}"))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", alice)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"typeCode\":\"Z99\"}"))
+                .andExpect(status().isBadRequest());
+        submit(alice, id, Map.of("typeCode", "A02"));
+        mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", alice)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"typeCode\":\"A02\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("这条上报已经提交过了"));
+
+        JsonNode mine = data(mvc.perform(get("/api/v1/reports/mine").header("Authorization", alice)));
+        assertTrue(mine.get("total").asLong() >= 1);
+        for (JsonNode r : mine.get("records")) {
+            assertTrue(r.get("id").asLong() > 0);
+        }
+    }
+
+    @Test
+    @DisplayName("施工围挡填了预计结束日期：事件记下期限，下一次检查点就是到期时刻")
+    void constructionWithExpectedEnd() throws Exception {
+        String alice = token("public1");
+        long id = data(draft(alice, BASE_LNG + 0.03, BASE_LAT, "k-" + UUID.randomUUID())).get("id").asLong();
+        LocalDate end = LocalDate.now(ZoneId.of("Asia/Shanghai")).plusDays(3);
+        JsonNode s = data(submit(alice, id, Map.of("typeCode", "C02", "expectedEndDate", end.toString())));
+        long eventId = s.at("/fusion/eventId").asLong();
+
+        Map<String, Object> row = jdbc.sql("SELECT expected_end_at, next_transition_at FROM obstacle_event WHERE id = :id")
+                .param("id", eventId).query().singleRow();
+        OffsetDateTime expected = end.plusDays(1).atStartOfDay(ZoneId.of("Asia/Shanghai")).toOffsetDateTime();
+        assertEquals(expected.toInstant(), ((OffsetDateTime) toOdt(row.get("expected_end_at"))).toInstant());
+        assertEquals(expected.toInstant(), ((OffsetDateTime) toOdt(row.get("next_transition_at"))).toInstant());
+    }
+
+    // ------------------------------------------------------------------ 工具
+
+    private ResultActions draft(String token, double lng, double lat, String key) throws Exception {
+        return mvc.perform(multipart("/api/v1/reports/drafts").file(photo())
+                .param("lng", String.valueOf(lng)).param("lat", String.valueOf(lat)).param("crs", "GCJ02")
+                .param("accuracy", "5")
+                .header("Authorization", token).header("Idempotency-Key", key));
+    }
+
+    private ResultActions submit(String token, long id, Map<String, Object> body) throws Exception {
+        return mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body)))
+                .andExpect(status().isOk());
+    }
+
+    private JsonNode data(ResultActions result) throws Exception {
+        return mapper.readTree(result.andReturn().getResponse().getContentAsString()).get("data");
+    }
+
+    private String token(String username) throws Exception {
+        String body = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("username", username, "password", DEMO_PASSWORD))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return "Bearer " + mapper.readTree(body).at("/data/token").asText();
+    }
+
+    private static MockMultipartFile photo() throws IOException {
+        BufferedImage img = new BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return new MockMultipartFile("photo", "photo.png", "image/png", out.toByteArray());
+    }
+
+    /** JDBC 驱动对 timestamptz 可能返回 OffsetDateTime 或 java.sql.Timestamp，统一成 OffsetDateTime。 */
+    private static Object toOdt(Object v) {
+        if (v instanceof java.sql.Timestamp ts) {
+            return ts.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        }
+        return v;
+    }
+}

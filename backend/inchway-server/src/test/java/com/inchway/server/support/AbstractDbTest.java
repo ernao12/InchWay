@@ -24,5 +24,9 @@ public abstract class AbstractDbTest {
         registry.add("spring.datasource.username", s::user);
         registry.add("spring.datasource.password", s::password);
         registry.add("inchway.demo.password", () -> DEMO_PASSWORD);
+        // 测试里 AI 用模拟模式并同步执行；关掉状态跃迁定时任务，避免和测试数据互相干扰
+        registry.add("inchway.ai.mode", () -> "mock");
+        registry.add("inchway.ai.async", () -> "false");
+        registry.add("inchway.fusion.scheduler-enabled", () -> "false");
     }
 }

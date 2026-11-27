@@ -1,0 +1,127 @@
+package com.inchway.server.report;
+
+import com.inchway.common.geo.LngLat;
+import com.inchway.server.media.StoredMedia;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** obstacle_report / report_media 的读写（坐标为 WGS-84）。 */
+@Repository
+public class ReportRepository {
+
+    private static final String SELECT = """
+            SELECT r.id, r.user_id, r.status, ST_X(r.geom) AS lng, ST_Y(r.geom) AS lat, r.accuracy_m, r.heading_deg,
+                   r.ai_result::text AS ai_result, r.ai_model, r.ai_prob, r.user_type_code, r.user_severity,
+                   r.reported_end_at, r.event_id, r.created_at, m.object_key_raw AS media_key
+            FROM obstacle_report r
+            LEFT JOIN LATERAL (
+                SELECT object_key_raw FROM report_media WHERE report_id = r.id ORDER BY id LIMIT 1
+            ) m ON TRUE
+            """;
+
+    private final JdbcClient jdbc;
+
+    public ReportRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** 一行上报。 */
+    public record ReportRow(long id, long userId, String status, double lng, double lat, Double accuracyM,
+                            Double headingDeg, String aiResult, String aiModel, Double aiProb, String userTypeCode,
+                            Integer userSeverity, LocalDate reportedEndAt, Long eventId, OffsetDateTime createdAt,
+                            String mediaKey) {
+    }
+
+    public long insertDraft(long userId, LngLat p, Double accuracyM, Double headingDeg, String idempotencyKey,
+                            OffsetDateTime now) {
+        return jdbc.sql("""
+                        INSERT INTO obstacle_report (user_id, status, geom, accuracy_m, heading_deg, loc_source,
+                            idempotency_key, created_at)
+                        VALUES (:userId, 'AI_PENDING', ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), :accuracy, :heading,
+                            'GNSS', :key, :now)
+                        RETURNING id
+                        """)
+                .param("userId", userId).param("lng", p.lng()).param("lat", p.lat())
+                .param("accuracy", accuracyM).param("heading", headingDeg).param("key", idempotencyKey)
+                .param("now", now)
+                .query(Long.class).single();
+    }
+
+    public void insertMedia(long reportId, StoredMedia m, OffsetDateTime now) {
+        jdbc.sql("""
+                        INSERT INTO report_media (report_id, object_key_raw, width, height, created_at)
+                        VALUES (:reportId, :key, :width, :height, :now)
+                        """)
+                .param("reportId", reportId).param("key", m.key()).param("width", m.width())
+                .param("height", m.height()).param("now", now)
+                .update();
+    }
+
+    public Optional<ReportRow> findById(long id) {
+        return jdbc.sql(SELECT + " WHERE r.id = :id").param("id", id).query(ReportRepository::map).optional();
+    }
+
+    public Optional<ReportRow> findByIdempotencyKey(String key) {
+        return jdbc.sql(SELECT + " WHERE r.idempotency_key = :key").param("key", key)
+                .query(ReportRepository::map).optional();
+    }
+
+    public List<ReportRow> findByUser(long userId, int limit, long offset) {
+        return jdbc.sql(SELECT + " WHERE r.user_id = :userId ORDER BY r.created_at DESC, r.id DESC LIMIT :limit OFFSET :offset")
+                .param("userId", userId).param("limit", limit).param("offset", offset)
+                .query(ReportRepository::map).list();
+    }
+
+    public long countByUser(long userId) {
+        return jdbc.sql("SELECT count(*) FROM obstacle_report WHERE user_id = :userId")
+                .param("userId", userId).query(Long.class).single();
+    }
+
+    public void markAiDone(long id, String resultJson, String model, String promptVersion, double aiProb) {
+        jdbc.sql("""
+                        UPDATE obstacle_report SET status = 'AI_DONE', ai_result = CAST(:result AS jsonb),
+                            ai_model = :model, ai_prompt_ver = :ver, ai_prob = :prob
+                        WHERE id = :id AND status = 'AI_PENDING'
+                        """)
+                .param("result", resultJson).param("model", model).param("ver", promptVersion)
+                .param("prob", aiProb).param("id", id)
+                .update();
+    }
+
+    public void markAiFailed(long id, String resultJson) {
+        jdbc.sql("""
+                        UPDATE obstacle_report SET status = 'AI_FAILED', ai_result = CAST(:result AS jsonb)
+                        WHERE id = :id AND status = 'AI_PENDING'
+                        """)
+                .param("result", resultJson).param("id", id)
+                .update();
+    }
+
+    /** 只有识别完成（成功或失败）的草稿能提交；返回 false 表示状态已变（如重复提交）。 */
+    public boolean markSubmitted(long id, boolean merged, String typeCode, int severity, LocalDate endDate, long eventId) {
+        return jdbc.sql("""
+                        UPDATE obstacle_report SET status = :status, user_type_code = :code, user_severity = :severity,
+                            reported_end_at = :endDate, event_id = :eventId
+                        WHERE id = :id AND status IN ('AI_DONE', 'AI_FAILED')
+                        """)
+                .param("status", merged ? "MERGED" : "SUBMITTED").param("code", typeCode)
+                .param("severity", severity).param("endDate", endDate).param("eventId", eventId).param("id", id)
+                .update() == 1;
+    }
+
+    private static ReportRow map(ResultSet rs, int rowNum) throws SQLException {
+        return new ReportRow(rs.getLong("id"), rs.getLong("user_id"), rs.getString("status"),
+                rs.getDouble("lng"), rs.getDouble("lat"), rs.getObject("accuracy_m", Double.class),
+                rs.getObject("heading_deg", Double.class), rs.getString("ai_result"), rs.getString("ai_model"),
+                rs.getObject("ai_prob", Double.class), rs.getString("user_type_code"),
+                rs.getObject("user_severity", Integer.class), rs.getObject("reported_end_at", LocalDate.class),
+                rs.getObject("event_id", Long.class), rs.getObject("created_at", OffsetDateTime.class),
+                rs.getString("media_key"));
+    }
+}

@@ -1,0 +1,82 @@
+package com.inchway.server.ai;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+/**
+ * Java 直连大模型（规划 §4.9 的兜底路径）：调用 OpenAI 兼容的 /chat/completions，图片以 base64 data URL 传入。
+ * 阿里云百炼、智谱、火山方舟都提供这个接口，切换平台只改地址、密钥和模型名。
+ *
+ * <p>不发送 response_format：各家对“图片 + JSON 模式”的支持不一致，统一靠提示词约束输出、{@link AiResultParser} 容错解析。
+ */
+public final class DirectLlmAdapter implements AiRecognitionPort {
+
+    private final String providerName;
+    private final AiProperties.Provider provider;
+    private final RestClient http;
+    private final PromptTemplate prompt;
+    private final AiResultParser parser;
+    private final ObjectMapper mapper;
+
+    public DirectLlmAdapter(String providerName, AiProperties.Provider provider, RestClient.Builder http,
+                            PromptTemplate prompt, ObjectMapper mapper) {
+        this.providerName = providerName;
+        this.provider = provider;
+        this.http = http.build();
+        this.prompt = prompt;
+        this.parser = new AiResultParser(mapper);
+        this.mapper = mapper;
+    }
+
+    @Override
+    public RecognitionResult recognize(RecognitionRequest request) {
+        if (provider == null || !provider.configured()) {
+            throw new AiUnavailableException("直连模型 " + providerName + " 没有配置（地址、密钥、模型名）");
+        }
+        String dataUrl = "data:" + request.contentType() + ";base64,"
+                + Base64.getEncoder().encodeToString(request.image());
+        Map<String, Object> body = Map.of(
+                "model", provider.model(),
+                "temperature", 0.1,
+                "messages", List.of(
+                        Map.of("role", "system", "content", prompt.systemPrompt(request.taxonomy())),
+                        Map.of("role", "user", "content", List.of(
+                                Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)),
+                                Map.of("type", "text", "text", "请判断这张照片，只输出 JSON。")))));
+        String response;
+        try {
+            response = http.post()
+                    .uri(trimSlash(provider.baseUrl()) + "/chat/completions")
+                    .header("Authorization", "Bearer " + provider.apiKey())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(String.class);
+        } catch (RestClientException e) {
+            throw new AiUnavailableException("调用 " + providerName + " 失败：" + e.getMessage(), e);
+        }
+        String content;
+        try {
+            JsonNode root = mapper.readTree(response);
+            content = root.at("/choices/0/message/content").asText(null);
+        } catch (IOException e) {
+            throw new AiUnavailableException(providerName + " 的响应不是合法 JSON", e);
+        }
+        Set<String> codes = request.taxonomy().stream().map(RecognitionRequest.TypeOption::code)
+                .collect(Collectors.toSet());
+        return parser.parse(content, codes).withSource(providerName, provider.model(), PromptTemplate.VERSION);
+    }
+
+    private static String trimSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+}

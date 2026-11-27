@@ -1,0 +1,81 @@
+package com.inchway.server.report;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.inchway.server.ai.AiProperties;
+import com.inchway.server.ai.AiRecognitionPort;
+import com.inchway.server.ai.RecognitionRequest;
+import com.inchway.server.ai.RecognitionResult;
+import com.inchway.server.media.ObjectStorage;
+import com.inchway.server.media.StorageProperties;
+import com.inchway.server.system.ObstacleTypeRepository;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 草稿的 AI 识别：默认在后台线程里做，客户端轮询 GET /reports/{id} 拿结果。
+ * 识别失败只把草稿标为 AI_FAILED，用户仍可自己选类型提交——上报本身永远不失败（规划 §4.9）。
+ */
+@Component
+public class ReportAiProcessor {
+
+    private static final Logger log = LoggerFactory.getLogger(ReportAiProcessor.class);
+
+    private final ReportRepository reports;
+    private final ObjectStorage storage;
+    private final StorageProperties storageProperties;
+    private final AiRecognitionPort ai;
+    private final ObstacleTypeRepository types;
+    private final ObjectMapper mapper;
+    private final TaskExecutor executor;
+    private final boolean async;
+
+    public ReportAiProcessor(ReportRepository reports, ObjectStorage storage, StorageProperties storageProperties,
+                             AiRecognitionPort ai, ObstacleTypeRepository types, ObjectMapper mapper,
+                             TaskExecutor executor, AiProperties aiProperties) {
+        this.reports = reports;
+        this.storage = storage;
+        this.storageProperties = storageProperties;
+        this.ai = ai;
+        this.types = types;
+        this.mapper = mapper;
+        this.executor = executor;
+        this.async = aiProperties.async();
+    }
+
+    public void process(long reportId) {
+        if (async) {
+            executor.execute(() -> run(reportId));
+        } else {
+            run(reportId);
+        }
+    }
+
+    void run(long reportId) {
+        try {
+            ReportRepository.ReportRow r = reports.findById(reportId).orElseThrow();
+            byte[] image = storage.get(storageProperties.rawBucket(), r.mediaKey());
+            String contentType = r.mediaKey().endsWith(".png") ? "image/png" : "image/jpeg";
+            List<RecognitionRequest.TypeOption> taxonomy = types.findAll().stream()
+                    .map(t -> new RecognitionRequest.TypeOption(t.code(), t.name(), t.example()))
+                    .toList();
+            RecognitionResult result = ai.recognize(new RecognitionRequest(image, contentType, taxonomy));
+            reports.markAiDone(reportId, mapper.writeValueAsString(result), result.model(), result.promptVersion(),
+                    result.obstacleProb());
+        } catch (Exception e) {
+            log.warn("上报 {} 的 AI 识别失败：{}", reportId, e.getMessage());
+            Map<String, Object> failure = new LinkedHashMap<>();
+            failure.put("failed", true);
+            failure.put("error", e.getClass().getSimpleName());
+            try {
+                reports.markAiFailed(reportId, mapper.writeValueAsString(failure));
+            } catch (Exception inner) {
+                log.error("上报 {} 无法标记为 AI_FAILED", reportId, inner);
+            }
+        }
+    }
+}

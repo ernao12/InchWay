@@ -17,6 +17,10 @@ spring:
     password: ${POSTGRES_PASSWORD:}
   flyway:
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
   jackson:
     default-property-inclusion: always
 
@@ -51,6 +55,36 @@ inchway:
     public-bucket: ${S3_BUCKET_PUBLIC:inchway-public}
     presign-ttl: 15m
     create-buckets: true
+  # AI 网关（规划 §4.9）：mock 不调用大模型；auto 时 Python 服务优先，失败或熔断切 Java 直连
+  ai:
+    mode: ${AI_MODE:mock}
+    async: true
+    python:
+      base-url: ${AI_SERVICE_URL:http://localhost:8000}
+      timeout: 12s
+    direct:
+      provider: ${AI_DEFAULT_PROVIDER:qwen}
+      timeout: 30s
+      providers:
+        qwen:
+          base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+          api-key: ${QWEN_API_KEY:}
+          model: ${QWEN_MODEL:}
+        glm:
+          base-url: ${GLM_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+          api-key: ${GLM_API_KEY:}
+          model: ${GLM_MODEL:}
+        doubao:
+          base-url: ${DOUBAO_BASE_URL:https://ark.cn-beijing.volces.com/api/v3}
+          api-key: ${DOUBAO_API_KEY:}
+          model: ${DOUBAO_MODEL:}
+    mock:
+      type-code: E99
+      obstacle-prob: 0.8
+      severity: 2
+  fusion:
+    scheduler-enabled: true
+    tick-interval: 60s
   demo:
     # 配置了才创建演示账号（DemoAccountSeeder），所有演示账号共用这个密码
     password: ${DEMO_PASSWORD:}
