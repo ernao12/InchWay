@@ -63,7 +63,7 @@ cd backend && ./mvnw -DskipTests package && java -jar inchway-server/target/inch
 6. 新接口先写 OpenAPI 注解，再生成前端类型。
 7. 对象存储只走 S3 协议：本地用 RustFS，上云换 OSS/COS 时只改配置。
 8. 不提交大文件（模型权重、数据集、视频）；数据集在 `data/` 中只保留清单和校验和。
-9. 仓库路径和所有目录名、代码文件名只用英文、数字和连字符：DevEco 的构建工具不接受含中文或特殊字符的路径（ADR-009）。只有 `docs/` 下的 Markdown 文档可以用中文文件名。
+9. 仓库路径和所有目录名、代码文件名只用英文、数字、连字符和下划线（Flyway 迁移脚本 `V1__xxx.sql`、Python 模块名需要下划线），不用空格、中文和其他符号：DevEco 的构建工具不接受含中文或特殊字符的路径（ADR-009）。只有 `docs/` 下的 Markdown 文档可以用中文文件名。
 
 ## 协作约定
 
