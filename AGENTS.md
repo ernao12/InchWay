@@ -44,10 +44,11 @@ HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
 ```
 
 ```bash
-# 后端（Maven 多模块，Java 17）：编译 + 全部单元测试 + 打包
-mvn -f backend/pom.xml verify
-# 本机没装 Maven 时用 ~/.m2/wrapper 里缓存的版本，-o 离线构建（见 backend/README.md）
-"$HOME/.m2/wrapper/dists/apache-maven-3.9.16-bin/5grr65jo27hi51sujmtcldfovl/apache-maven-3.9.16/bin/mvn" -o -f backend/pom.xml verify
+# 后端（Maven 多模块，Java 17）：编译 + 全部测试 + 打包；不用装 Maven，mvnw 会用缓存或自动下载
+cd backend && ./mvnw verify
+# 数据库测试（@RequiresDatabase）要先启动上面的 docker compose，连不上时自动跳过；测试库 inchway_test 每次重建
+# 启动服务端（首次启动会在开发库 inchway 上执行 Flyway 迁移）；接口文档 http://localhost:8080/swagger-ui.html
+cd backend && ./mvnw -DskipTests package && java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
 ```
 
 各模块建好后在这里补充它的构建和测试命令。

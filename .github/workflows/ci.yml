@@ -33,12 +33,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # ubuntu-latest 预装了 Maven；加上 mvnw 后改成 ./mvnw
-      - name: mvn verify
-        run: mvn -B -ntp -f backend/pom.xml verify
+      # 需要数据库的测试（@RequiresDatabase）在 CI 上连不到 PostgreSQL，会自动跳过
+      - name: mvnw verify
+        working-directory: backend
+        run: ./mvnw -B -ntp verify
 
   # 各模块建好后在这里追加对应的 job（规划 §8.3）：
-  # backend    → 后续加 Testcontainers、ArchUnit、JaCoCo
+  # backend    → 后续加 PostGIS 服务容器（让数据库测试在 CI 上也跑）、ArchUnit、JaCoCo
   # ai-service → ruff + pytest（用录制的模型响应，不调真实 API）
   # web-admin  → lint + vue-tsc + vitest + build
   # uniapp     → 类型检查 + build:mp-weixin
