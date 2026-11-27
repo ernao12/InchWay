@@ -43,6 +43,13 @@ HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
 "$HDC" shell hilog | grep INCHWAY_PROBE      # 能力检测结果；看到 done| 后按 Ctrl+C 结束
 ```
 
+```bash
+# 后端（Maven 多模块，Java 17）：编译 + 全部单元测试 + 打包
+mvn -f backend/pom.xml verify
+# 本机没装 Maven 时用 ~/.m2/wrapper 里缓存的版本，-o 离线构建（见 backend/README.md）
+"$HOME/.m2/wrapper/dists/apache-maven-3.9.16-bin/5grr65jo27hi51sujmtcldfovl/apache-maven-3.9.16/bin/mvn" -o -f backend/pom.xml verify
+```
+
 各模块建好后在这里补充它的构建和测试命令。
 
 ## 铁律

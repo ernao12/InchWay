@@ -22,8 +22,23 @@ jobs:
             exit 1
           fi
 
+  backend:
+    name: 后端构建与测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # ubuntu-latest 预装了 Maven；加上 mvnw 后改成 ./mvnw
+      - name: mvn verify
+        run: mvn -B -ntp -f backend/pom.xml verify
+
   # 各模块建好后在这里追加对应的 job（规划 §8.3）：
-  # backend    → ./mvnw verify（单元测试、Testcontainers、ArchUnit、JaCoCo）
+  # backend    → 后续加 Testcontainers、ArchUnit、JaCoCo
   # ai-service → ruff + pytest（用录制的模型响应，不调真实 API）
   # web-admin  → lint + vue-tsc + vitest + build
   # uniapp     → 类型检查 + build:mp-weixin
