@@ -12,8 +12,8 @@
 |---|---|---|
 | `backend/` | Spring Boot 3（Maven 多模块：inchway-common、fusion-core、fusion-sim、inchway-server） | W2 |
 | `ai-service/` | Python FastAPI：多模型识别、隐私打码、图片去重 | W2 |
-| `web-admin/` | Vue 3 + Vite + TypeScript + Element Plus + ECharts + 高德 JS API | W1 预研 |
-| `uniapp/` | uni-app（Vue 3 + Vite + TS，CLI 工程）+ wot-design-uni | W1 预研 |
+| `web-admin/` | Vue 3 + Vite + TypeScript + Element Plus + ECharts + 高德 JS API（高德 Key 到位前地图用 Leaflet + OSM） | W2 |
+| `uniapp/` | uni-app（Vue 3 + Vite + TS，CLI 工程，只编 H5 和微信小程序）+ wot-design-uni | W2 |
 | `harmony/` | 鸿蒙原生工程（ArkTS，Stage 模型），由 DevEco Studio 向导创建 | W0 |
 | `ml/` | 评测、众包仿真、盲道模型训练脚本与实验报告 | W1 起 |
 | `data/` | 试点路网、分类字典、数据集清单（大文件不入库） | W1 起 |
@@ -56,6 +56,21 @@ cd backend && ./mvnw -DskipTests package && java -jar inchway-server/target/inch
 docker build -f ai-service/Dockerfile --target test .     # ruff + pytest
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build ai-service   # http://localhost:18000/docs
 ```
+
+```bash
+# Web 管理端：开发服务器 http://localhost:15173（/api 转发到 8080）；登录要管理端账号
+cd web-admin && npm install && npm run dev
+cd web-admin && npm run build          # vue-tsc 类型检查 + 打包
+cd web-admin && npm run api:types      # 后端接口改了以后，从运行中的后端重新生成 src/api/schema.d.ts（铁律 6）
+
+# UniApp：H5 开发服务器 http://localhost:15174；小程序产物在 dist/build/mp-weixin，用微信开发者工具导入
+cd uniapp && npm install && npm run dev:h5
+cd uniapp && npm run type-check && npm run build:h5 && npm run build:mp-weixin
+cd uniapp && npm run api:types
+```
+
+- 前端端口避开了 Vite 默认的 5173：Windows 重启后会重新保留一批端口，5173 曾落在保留段里（见 `deploy/README.md`）。
+- Claude 桌面版的预览配置在 `.claude/launch.json`：`backend`（开发库）、`backend-testdb`（测试库 + 测试夹具里的演示密码 + 模拟 AI，界面联调用，跑后端测试前先停掉它，测试会强制重建测试库）、`web-admin`、`uniapp-h5`。
 
 各模块建好后在这里补充它的构建和测试命令。
 
