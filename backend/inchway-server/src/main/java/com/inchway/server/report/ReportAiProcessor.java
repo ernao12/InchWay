@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 
@@ -34,8 +36,13 @@ public class ReportAiProcessor {
     private final TaskExecutor executor;
     private final boolean async;
 
+    /**
+     * 执行器指定用 Spring Boot 的 applicationTaskExecutor：开了定时任务以后，taskScheduler 也是 TaskExecutor，
+     * 不指定会因为有两个候选而启动失败（ApplicationStartupDbTest 覆盖这种情况）。
+     */
     public ReportAiProcessor(ReportRepository reports, ObjectStorage storage, StorageProperties storageProperties,
                              AiRecognitionPort ai, ObstacleTypeRepository types, ObjectMapper mapper,
+                             @Qualifier(TaskExecutionAutoConfiguration.APPLICATION_TASK_EXECUTOR_BEAN_NAME)
                              TaskExecutor executor, AiProperties aiProperties) {
         this.reports = reports;
         this.storage = storage;

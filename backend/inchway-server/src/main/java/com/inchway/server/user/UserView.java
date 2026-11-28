@@ -9,7 +9,7 @@ public record UserView(
         @Schema(description = "用户名", example = "public1") String username,
         @Schema(description = "显示名", example = "小李") String displayName,
         @Schema(description = "角色", example = "PUBLIC") String role,
-        @Schema(description = "所属组织 ID，处置单位账号才有") Long orgId,
+        @Schema(description = "所属组织 ID，处置单位账号才有", nullable = true) Long orgId,
         @Schema(description = "状态：ACTIVE 或 DISABLED") String status) {
 
     public static UserView of(UserEntity u) {

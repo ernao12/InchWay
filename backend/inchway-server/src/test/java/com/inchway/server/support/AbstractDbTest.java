@@ -14,7 +14,7 @@ import org.springframework.test.context.DynamicPropertySource;
 public abstract class AbstractDbTest {
 
     /** 测试库里演示账号的密码（只在测试中使用，与 deploy/.env 无关）。 */
-    protected static final String DEMO_PASSWORD = "Test-Pass-2026";
+    public static final String DEMO_PASSWORD = "Test-Pass-2026";
 
     @DynamicPropertySource
     static void testDatabase(DynamicPropertyRegistry registry) {
