@@ -1,8 +1,6 @@
 package com.inchway.server.report;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.inchway.common.api.BizException;
 import com.inchway.common.api.ErrorCode;
 import com.inchway.common.api.PageResult;
@@ -17,9 +15,12 @@ import com.inchway.server.obstacle.EventRepository;
 import com.inchway.server.obstacle.FusionOutcome;
 import com.inchway.server.obstacle.FusionService;
 import com.inchway.server.obstacle.ReputationRepository;
-import java.io.IOException;
+import com.inchway.server.review.ReviewPolicy;
+import com.inchway.server.review.ReviewReason;
+import com.inchway.server.review.ReviewRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -31,6 +32,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 随手拍上报（FR-U02，规划 §4.6）：上传照片建草稿 → 后台 AI 识别 → 用户确认或修正后提交 → 融合进事件。
  * 坐标在这里转成 WGS-84 入库（铁律 1），返回时再转回客户端声明的坐标系。
+ *
+ * <p>提交时按规划 §4.8(a) 判断是否进人工复核队列：AI 识别失败的上报直接进队列、审核通过前不融合（规划 v1.14）；
+ * 其他上报先融合，命中条件的再进队列。
  */
 @Service
 public class ReportService {
@@ -48,14 +52,15 @@ public class ReportService {
     private final FusionService fusion;
     private final EventRepository events;
     private final ReputationRepository reputations;
+    private final ReviewRepository reviews;
+    private final AiViewMapper aiViews;
     private final TransactionTemplate tx;
-    private final ObjectMapper mapper;
     private final Clock clock;
 
     public ReportService(ReportRepository reports, MediaService media, ObjectStorage storage,
                          StorageProperties storageProperties, ReportAiProcessor aiProcessor, FusionService fusion,
-                         EventRepository events, ReputationRepository reputations, TransactionTemplate tx,
-                         ObjectMapper mapper, Clock clock) {
+                         EventRepository events, ReputationRepository reputations, ReviewRepository reviews,
+                         AiViewMapper aiViews, TransactionTemplate tx, Clock clock) {
         this.reports = reports;
         this.media = media;
         this.storage = storage;
@@ -64,9 +69,15 @@ public class ReportService {
         this.fusion = fusion;
         this.events = events;
         this.reputations = reputations;
+        this.reviews = reviews;
+        this.aiViews = aiViews;
         this.tx = tx;
-        this.mapper = mapper;
         this.clock = clock;
+    }
+
+    /** 预计结束日期 → 北京时间那天结束的时刻；没填时为 null。 */
+    public static Instant expectedEndInstant(LocalDate endDate) {
+        return endDate == null ? null : endDate.plusDays(1).atStartOfDay(CHINA).toInstant();
     }
 
     /** 建草稿。同一个 Idempotency-Key 重复请求（移动网络重试）返回同一条草稿。 */
@@ -110,25 +121,46 @@ public class ReportService {
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "上报不存在"));
         switch (r.status()) {
             case "AI_PENDING" -> throw new BizException(ErrorCode.PARAM_INVALID, "AI 还在识别，请稍后再提交");
-            case "SUBMITTED", "MERGED" -> throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
-            default -> { }
+            case "AI_DONE", "AI_FAILED" -> { }
+            default -> throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
         }
         String typeCode = req.typeCode().trim();
         EventRepository.TypeInfo type = events.findType(typeCode)
                 .orElseThrow(() -> new BizException(ErrorCode.PARAM_INVALID, "未知的障碍类型：" + typeCode));
         int severity = req.severity() == null ? type.defaultSeverity() : req.severity();
-        // 识别失败时暂按 0.5（不加分也不减分）融合；新用户单独上报会因此立即失效。
-        // W3 改为：AI_FAILED 的上报先进复核队列，审核通过前不参与融合（规划 v1.14，负责人 2026-11-26 决定）
-        double aiProb = "AI_DONE".equals(r.status()) && r.aiProb() != null ? r.aiProb() : 0.5;
         double reliability = reputations.find(userId).reliability();
-        Instant expectedEnd = req.expectedEndDate() == null ? null
-                : req.expectedEndDate().plusDays(1).atStartOfDay(CHINA).toInstant();
-        FusionOutcome outcome = fusion.fuseReport(r.id(), userId, new LngLat(r.lng(), r.lat()), r.accuracyM(),
-                typeCode, severity, aiProb, reliability, expectedEnd);
-        if (!reports.markSubmitted(r.id(), outcome.merged(), typeCode, severity, req.expectedEndDate(), outcome.eventId())) {
-            throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
+        Instant now = clock.instant();
+
+        if ("AI_FAILED".equals(r.status())) {
+            // AI 识别失败：先进复核队列，审核通过前不参与融合（规划 v1.14）
+            List<ReviewReason> reasons = ReviewPolicy.forAiFailed(severity, reliability);
+            tx.executeWithoutResult(status -> {
+                if (!reports.markInReview(r.id(), typeCode, severity, req.expectedEndDate())) {
+                    throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
+                }
+                reviews.insertReportTask(r.id(), reasons, now);
+            });
+            return new SubmitResult(r.id(), "IN_REVIEW", null, reasons);
         }
-        return new SubmitResult(r.id(), outcome);
+
+        double aiProb = r.aiProb() != null ? r.aiProb() : 0.5;
+        String aiTypeCode = aiViews.suggestedTypeCode(r.aiResult());
+        // 融合、标记已提交、建复核任务在同一个事务里：重复提交时整体回滚，不会融合两次
+        return tx.execute(status -> {
+            FusionOutcome outcome = fusion.fuseReport(r.id(), userId, new LngLat(r.lng(), r.lat()), r.accuracyM(),
+                    typeCode, severity, aiProb, reliability, expectedEndInstant(req.expectedEndDate()));
+            if (!reports.markSubmitted(r.id(), outcome.merged(), typeCode, severity, req.expectedEndDate(),
+                    outcome.eventId())) {
+                throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
+            }
+            List<ReviewReason> reasons = outcome.eventStatus().isLive()
+                    ? ReviewPolicy.afterFusion(severity, outcome.credibility(), reliability, aiTypeCode, typeCode)
+                    : List.of();
+            if (!reasons.isEmpty()) {
+                reviews.upsertEventTask(r.id(), outcome.eventId(), reasons, now);
+            }
+            return new SubmitResult(r.id(), outcome.merged() ? "MERGED" : "SUBMITTED", outcome, reasons);
+        });
     }
 
     public PageResult<ReportView> mine(long userId, int page, int size, Crs crs) {
@@ -151,29 +183,11 @@ public class ReportService {
         LngLat p = CoordTransformer.fromWgs84(new LngLat(r.lng(), r.lat()), crs);
         String photoUrl = r.mediaKey() == null ? null
                 : storage.presignGet(storageProperties.rawBucket(), r.mediaKey(), storageProperties.presignTtl()).toString();
-        return new ReportView(r.id(), r.status(), p.lng(), p.lat(), crs.name(), r.accuracyM(), aiView(r),
+        return new ReportView(r.id(), r.status(), p.lng(), p.lat(), crs.name(), r.accuracyM(), aiViews.toView(r.aiResult()),
                 r.userTypeCode(), r.userSeverity(), r.reportedEndAt(), r.eventId(), photoUrl, r.createdAt());
-    }
-
-    private ReportView.AiView aiView(ReportRepository.ReportRow r) {
-        if (r.aiResult() == null) {
-            return null;
-        }
-        try {
-            JsonNode n = mapper.readTree(r.aiResult());
-            if (n.path("failed").asBoolean(false)) {
-                return new ReportView.AiView(true, null, null, null, null, null, null, null);
-            }
-            return new ReportView.AiView(false, n.path("obstaclePresent").asBoolean(),
-                    n.path("obstacleProb").asDouble(), n.path("typeCode").asText(null), n.path("severity").asInt(),
-                    n.path("description").asText(null), n.path("provider").asText(null), n.path("model").asText(null));
-        } catch (IOException e) {
-            return new ReportView.AiView(true, null, null, null, null, null, null, null);
-        }
     }
 
     private static boolean isReviewer() {
         return StpUtil.getRoleList().stream().anyMatch(REVIEWER_ROLES::contains);
     }
-
 }

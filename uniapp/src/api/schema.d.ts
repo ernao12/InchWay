@@ -81,6 +81,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/review-tasks/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交复核结论
+         * @description 通过、驳回、合并；改类型、改严重度随“通过”一起提交。同一任务只能处理一次
+         */
+        post: operations["decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{id}": {
         parameters: {
             query?: never;
@@ -195,6 +215,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/review-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 待复核队列
+         * @description 按优先级（严重度 × 不确定性 × 等待时长）由高到低
+         */
+        get: operations["queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/review-tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 复核任务详情
+         * @description 照片默认给打码版；原图另外申请（会记审计）
+         */
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/review-tasks/{id}/original-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 申请查看原图
+         * @description 返回原图的临时链接，每次申请都记一条审计
+         */
+        get: operations["originalPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/events": {
         parameters: {
             query?: never;
@@ -283,8 +363,12 @@ export interface components {
              * @description 上报 ID
              */
             reportId: number;
-            /** @description 融合结果 */
-            fusion: components["schemas"]["FusionOutcome"];
+            /** @description 上报的新状态：SUBMITTED 新建事件、MERGED 合并进已有事件、IN_REVIEW 等待人工复核（AI 识别失败） */
+            reportStatus: string;
+            /** @description 融合结果；等待人工复核时为 null */
+            fusion: components["schemas"]["FusionOutcome"] | null;
+            /** @description 进入人工复核队列的原因；不需要复核时为空列表 */
+            reviewReasons: ("AI_FAILED" | "HIGH_SEVERITY" | "UNCERTAIN" | "LOW_REPUTATION" | "TYPE_CHANGED")[];
         };
         /** @description AI 识别结果 */
         AiView: {
@@ -328,7 +412,7 @@ export interface components {
              * @description 上报 ID
              */
             id: number;
-            /** @description 状态：AI_PENDING 识别中、AI_DONE 已识别、AI_FAILED 识别失败、SUBMITTED 已提交（新事件）、MERGED 已提交（合并进已有事件） */
+            /** @description 状态：AI_PENDING 识别中、AI_DONE 已识别、AI_FAILED 识别失败、IN_REVIEW 已提交、等待人工复核、SUBMITTED 已提交（新事件）、MERGED 已提交（合并进已有事件）、REJECTED 复核未通过 */
             status: string;
             /**
              * Format: double
@@ -447,6 +531,70 @@ export interface components {
             orgId: number | null;
             /** @description 状态：ACTIVE 或 DISABLED */
             status: string;
+        };
+        /** @description 复核结论 */
+        DecisionRequest: {
+            /**
+             * @description APPROVE 通过、REJECT 驳回、MERGE 合并
+             * @enum {string}
+             */
+            decision: "APPROVE" | "REJECT" | "MERGE";
+            /**
+             * @description 确认（或改成）的类型；不填保持原类型。驳回时忽略
+             * @example A01
+             */
+            typeCode?: string;
+            /**
+             * Format: int32
+             * @description 确认（或改成）的严重等级 1–5；不填保持原值。驳回时忽略
+             */
+            severity?: number;
+            /**
+             * Format: int64
+             * @description 合并进的事件 ID，decision 为 MERGE 时必填
+             */
+            mergeIntoEventId?: number;
+        };
+        ApiResponseDecisionResult: {
+            code: string;
+            message: string;
+            data: components["schemas"]["DecisionResult"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 复核处理结果 */
+        DecisionResult: {
+            /**
+             * Format: int64
+             * @description 任务 ID
+             */
+            taskId: number;
+            /**
+             * @description 复核结论
+             * @enum {string}
+             */
+            decision: "APPROVE" | "REJECT" | "MERGE";
+            /** @description 上报的新状态 */
+            reportStatus: string;
+            /**
+             * Format: int64
+             * @description 相关事件 ID；驳回还没融合的上报时为 null
+             */
+            eventId: number | null;
+            /** @description 事件的新状态 */
+            eventStatus: string | null;
+            /**
+             * Format: double
+             * @description 事件的新可信度
+             */
+            credibility: number | null;
+            /**
+             * Format: double
+             * @description 上报者更新后的信誉
+             */
+            reporterReliability: number;
+            /** @description 补充说明，例如“事件已经结束，只记录了审核结论” */
+            note: string | null;
         };
         ApiResponsePageResultReportView: {
             code: string;
@@ -600,6 +748,327 @@ export interface components {
             records: components["schemas"]["UserView"][];
             /** Format: int64 */
             total: number;
+        };
+        ApiResponsePageResultReviewTaskSummary: {
+            code: string;
+            message: string;
+            data: components["schemas"]["PageResultReviewTaskSummary"];
+            traceId: string;
+            success: boolean;
+        };
+        PageResultReviewTaskSummary: {
+            records: components["schemas"]["ReviewTaskSummary"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description 复核队列里的一条任务 */
+        ReviewTaskSummary: {
+            /**
+             * Format: int64
+             * @description 任务 ID
+             */
+            id: number;
+            /** @description REPORT：还没融合的上报（AI 识别失败）；EVENT：已融合的事件 */
+            targetType: string;
+            /** @description 进入队列的原因 */
+            reasons: ("AI_FAILED" | "HIGH_SEVERITY" | "UNCERTAIN" | "LOW_REPUTATION" | "TYPE_CHANGED")[];
+            /**
+             * Format: double
+             * @description 优先级 = 严重度 × 不确定性 × 等待时长，越大越靠前
+             */
+            priority: number;
+            /**
+             * Format: int64
+             * @description 已等待的分钟数
+             */
+            waitingMinutes: number;
+            /**
+             * Format: int64
+             * @description 触发复核的上报
+             */
+            reportId: number;
+            /**
+             * @description 类型编码：EVENT 类为事件的类型，REPORT 类为上报者选的类型
+             * @example A01
+             */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /**
+             * Format: int32
+             * @description 严重等级 1–5
+             */
+            severity: number;
+            /**
+             * Format: int64
+             * @description 事件 ID，REPORT 类为 null
+             */
+            eventId: number | null;
+            /** @description 事件状态，REPORT 类为 null */
+            eventStatus: string | null;
+            /**
+             * Format: double
+             * @description 事件当前可信度，REPORT 类为 null
+             */
+            credibility: number | null;
+            /**
+             * Format: date-time
+             * @description 进入队列的时间
+             */
+            createdAt: string;
+        };
+        ApiResponseReviewTaskDetail: {
+            code: string;
+            message: string;
+            data: components["schemas"]["ReviewTaskDetail"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 复核任务附近的候选事件 */
+        ReviewCandidate: {
+            /**
+             * Format: int64
+             * @description 事件 ID
+             */
+            id: number;
+            /** @description 类型编码 */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /** @description 状态 */
+            status: string;
+            /**
+             * Format: double
+             * @description 当前可信度
+             */
+            credibility: number;
+            /**
+             * Format: double
+             * @description 离上报位置的距离（米）
+             */
+            distanceM: number;
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat: number;
+        };
+        /** @description 复核任务的事件 */
+        ReviewEvent: {
+            /**
+             * Format: int64
+             * @description 事件 ID
+             */
+            id: number;
+            /** @description 类型编码 */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /** @description 大类 A–E */
+            category: string;
+            /**
+             * Format: int32
+             * @description 严重等级
+             */
+            severity: number;
+            /** @description 状态 */
+            status: string;
+            /**
+             * Format: double
+             * @description 当前可信度
+             */
+            credibility: number;
+            /**
+             * Format: int32
+             * @description 独立上报人数
+             */
+            reporterCount: number;
+            /**
+             * Format: int32
+             * @description 复发次数
+             */
+            recurrenceCount: number;
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat: number;
+            /**
+             * Format: date-time
+             * @description 首次发现时间
+             */
+            firstSeenAt: string;
+            /**
+             * Format: date-time
+             * @description 最近一次证据的时间
+             */
+            lastEvidenceAt: string;
+        };
+        /** @description 复核任务的上报 */
+        ReviewReport: {
+            /**
+             * Format: int64
+             * @description 上报 ID
+             */
+            id: number;
+            /** @description 上报状态 */
+            status: string;
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat: number;
+            /** @description 坐标系 */
+            crs: string;
+            /**
+             * Format: double
+             * @description 定位精度（米）
+             */
+            accuracyM: number | null;
+            /**
+             * Format: date-time
+             * @description 上报时间
+             */
+            createdAt: string;
+            /** @description 上报者选的类型 */
+            userTypeCode: string | null;
+            /** @description 上报者选的类型名称 */
+            userTypeName: string | null;
+            /**
+             * Format: int32
+             * @description 上报者选的严重等级
+             */
+            userSeverity: number | null;
+            /**
+             * Format: date
+             * @description 预计结束日期
+             */
+            reportedEndAt: string | null;
+            /** @description AI 识别结果 */
+            ai: components["schemas"]["AiView"] | null;
+            /** @description 打码图的临时链接；AI 服务没处理到时为 null，只能申请看原图（会记审计） */
+            redactedPhotoUrl: string | null;
+        };
+        /** @description 复核任务的上报者 */
+        ReviewReporter: {
+            /**
+             * Format: int64
+             * @description 用户 ID
+             */
+            userId: number;
+            /** @description 显示名 */
+            displayName: string;
+            /**
+             * Format: double
+             * @description 信誉 r = α / (α + β)
+             */
+            reliability: number;
+            /**
+             * Format: int64
+             * @description 累计上报条数
+             */
+            reportCount: number;
+            /**
+             * Format: int64
+             * @description 被复核证实的次数
+             */
+            approvedCount: number;
+            /**
+             * Format: int64
+             * @description 被复核驳回的次数
+             */
+            rejectedCount: number;
+        };
+        /** @description 复核任务的相似图片 */
+        ReviewSimilarPhoto: {
+            /**
+             * Format: int64
+             * @description 上报 ID
+             */
+            reportId: number;
+            /** @description 是否同一个用户 */
+            sameUser: boolean;
+            /**
+             * Format: int32
+             * @description pHash 汉明距离（0–64，越小越像）
+             */
+            hammingDistance: number;
+            /**
+             * Format: date-time
+             * @description 上报时间
+             */
+            createdAt: string;
+        };
+        /** @description 复核任务详情 */
+        ReviewTaskDetail: {
+            /**
+             * Format: int64
+             * @description 任务 ID
+             */
+            id: number;
+            /** @description REPORT：还没融合的上报（AI 识别失败）；EVENT：已融合的事件 */
+            targetType: string;
+            /** @description 进入队列的原因 */
+            reasons: ("AI_FAILED" | "HIGH_SEVERITY" | "UNCERTAIN" | "LOW_REPUTATION" | "TYPE_CHANGED")[];
+            /** @description OPEN 待复核、DONE 已处理 */
+            status: string;
+            /**
+             * @description 复核结论，待复核时为 null
+             * @enum {string|null}
+             */
+            decision: "APPROVE" | "REJECT" | "MERGE" | null;
+            /**
+             * Format: double
+             * @description 优先级
+             */
+            priority: number;
+            /**
+             * Format: date-time
+             * @description 进入队列的时间
+             */
+            createdAt: string;
+            /** @description 触发复核的上报 */
+            report: components["schemas"]["ReviewReport"];
+            /** @description 上报者 */
+            reporter: components["schemas"]["ReviewReporter"];
+            /** @description 复核的事件；REPORT 类为 null */
+            event: components["schemas"]["ReviewEvent"] | null;
+            /** @description 附近 50 米内的其他活事件，可作为合并目标 */
+            candidates: components["schemas"]["ReviewCandidate"][];
+            /** @description pHash 汉明距离 ≤ 8 的相似图片；不同用户的高度相似图片可能是盗图 */
+            similarPhotos: components["schemas"]["ReviewSimilarPhoto"][];
+        };
+        ApiResponseOriginalPhotoView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["OriginalPhotoView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 原图的临时链接 */
+        OriginalPhotoView: {
+            /** @description 原图链接 */
+            url: string;
+            /**
+             * Format: int64
+             * @description 链接有效期（秒）
+             */
+            expiresInSeconds: number;
         };
         ApiResponseListMapEventView: {
             code: string;
@@ -824,6 +1293,32 @@ export interface operations {
             };
         };
     };
+    decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDecisionResult"];
+                };
+            };
+        };
+    };
     get: {
         parameters: {
             query?: {
@@ -960,6 +1455,76 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResultUserView"];
+                };
+            };
+        };
+    };
+    queue: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePageResultReviewTaskSummary"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: {
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseReviewTaskDetail"];
+                };
+            };
+        };
+    };
+    originalPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseOriginalPhotoView"];
                 };
             };
         };

@@ -36,7 +36,7 @@ class DatabaseMigrationDbTest extends AbstractDbTest {
                 SELECT version, success FROM flyway_schema_history
                 WHERE version IS NOT NULL ORDER BY installed_rank
                 """).query().listOfRows();
-        assertEquals(List.of("1", "2", "3", "4"), rows.stream().map(r -> r.get("version")).toList());
+        assertEquals(List.of("1", "2", "3", "4", "5"), rows.stream().map(r -> r.get("version")).toList());
         assertTrue(rows.stream().allMatch(r -> Boolean.TRUE.equals(r.get("success"))));
     }
 

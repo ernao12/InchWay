@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { MapLocation } from '@element-plus/icons-vue'
+import { DocumentChecked, MapLocation } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { ROLE_LABEL } from '../utils/labels'
+import { REVIEW_ROLES, ROLE_LABEL } from '../utils/labels'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -17,6 +17,8 @@ function onNarrowChange(e: MediaQueryListEvent): void {
 }
 onMounted(() => narrowQuery.addEventListener('change', onNarrowChange))
 onBeforeUnmount(() => narrowQuery.removeEventListener('change', onNarrowChange))
+
+const canReview = computed(() => auth.hasAnyRole(REVIEW_ROLES))
 
 const roleLabel = computed(() => {
   const role = auth.user?.role
@@ -48,6 +50,10 @@ async function onLogout(): Promise<void> {
         <el-menu-item index="/map">
           <el-icon><MapLocation /></el-icon>
           <span>障碍事件地图</span>
+        </el-menu-item>
+        <el-menu-item v-if="canReview" index="/review">
+          <el-icon><DocumentChecked /></el-icon>
+          <span>复核工作台</span>
         </el-menu-item>
       </el-menu>
     </el-aside>

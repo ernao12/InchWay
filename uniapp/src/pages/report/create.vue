@@ -380,18 +380,24 @@ function isLive(status: string): boolean {
 
     <view v-if="step === 'done' && result" class="card done">
       <text class="done-title">提交成功，谢谢你！</text>
-      <text>{{ resultText }}</text>
-      <text>
-        事件状态：{{ EVENT_STATUS[result.fusion.eventStatus] ?? result.fusion.eventStatus }} · 当前可信度
-        {{ formatPercent(result.fusion.credibility) }}
+      <!-- AI 识别失败的上报先进人工复核队列，审核通过前不融合（规划 v1.14），这时没有融合结果 -->
+      <text v-if="!result.fusion" class="muted">
+        AI 没能识别这张照片，你的上报已交给审核员确认，确认后会显示在地图上。可以在“我的上报”里看进度。
       </text>
-      <text v-if="result.fusion.recurrenceCount >= 2" class="warn">
-        这个位置已复发 {{ result.fusion.recurrenceCount }} 次，会被标为反复点位
-      </text>
-      <!-- 证据还不够时（如 AI 没识别出来、上报人是新用户）事件可能一提交就低于失效阈值；W3 起这类上报先进人工复核队列 -->
-      <text v-if="!isLive(result.fusion.eventStatus)" class="muted">
-        你的上报已经记录下来。目前证据还不够，暂时不会显示在地图上，等更多人确认或人工复核后再显示。
-      </text>
+      <template v-else>
+        <text>{{ resultText }}</text>
+        <text>
+          事件状态：{{ EVENT_STATUS[result.fusion.eventStatus] ?? result.fusion.eventStatus }} · 当前可信度
+          {{ formatPercent(result.fusion.credibility) }}
+        </text>
+        <text v-if="result.fusion.recurrenceCount >= 2" class="warn">
+          这个位置已复发 {{ result.fusion.recurrenceCount }} 次，会被标为反复点位
+        </text>
+        <text v-if="!isLive(result.fusion.eventStatus)" class="muted">
+          目前证据还不够，暂时不会显示在地图上，等更多人确认后再显示。
+        </text>
+        <text v-else-if="result.reviewReasons.length > 0" class="muted">审核员还会复核这条上报。</text>
+      </template>
       <view class="actions">
         <wd-button type="primary" size="large" block @click="reset">再拍一张</wd-button>
       </view>

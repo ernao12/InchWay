@@ -10,6 +10,15 @@ export type UserView = Schemas['UserView']
 export type LoginResult = Schemas['LoginResult']
 export type MapEvent = Schemas['MapEventView']
 export type EventExtent = Schemas['EventExtentView']
+export type ObstacleType = Schemas['ObstacleTypeView']
+
+export type ReviewTaskSummary = Schemas['ReviewTaskSummary']
+export type ReviewQueuePage = Schemas['PageResultReviewTaskSummary']
+export type ReviewTaskDetail = Schemas['ReviewTaskDetail']
+export type ReviewReason = ReviewTaskSummary['reasons'][number]
+export type DecisionRequest = Schemas['DecisionRequest']
+export type DecisionResult = Schemas['DecisionResult']
+export type OriginalPhotoView = Schemas['OriginalPhotoView']
 
 /** 请求声明的坐标系（铁律 1）。OSM 底图用 WGS84；换成高德底图后改用 GCJ02。 */
 export type Crs = 'GCJ02' | 'WGS84'

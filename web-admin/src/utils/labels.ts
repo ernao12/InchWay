@@ -34,3 +34,21 @@ export function severityText(severity: number): string {
   const name = SEVERITY_NAME[severity]
   return name ? `${severity} 级 ${name}` : `${severity} 级`
 }
+
+/** 进入复核队列的原因（后端 ReviewReason，规划 §4.8(a)）。 */
+export const REVIEW_REASON_LABEL: Record<string, string> = {
+  AI_FAILED: 'AI 识别失败',
+  HIGH_SEVERITY: '严重度高',
+  UNCERTAIN: '可信度拿不准',
+  LOW_REPUTATION: '上报者信誉低',
+  TYPE_CHANGED: '用户改了类型',
+}
+
+/** 复核任务的对象：还没融合的上报，或已融合的事件。 */
+export const REVIEW_TARGET_LABEL: Record<string, string> = {
+  REPORT: '待融合的上报',
+  EVENT: '已融合的事件',
+}
+
+/** 能做人工复核的角色（与后端 ReviewController 一致；处置单位不能复核）。 */
+export const REVIEW_ROLES = ['SUPER_ADMIN', 'OPERATOR', 'REVIEWER']

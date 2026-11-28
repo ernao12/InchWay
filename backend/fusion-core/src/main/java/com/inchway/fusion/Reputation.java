@@ -17,6 +17,13 @@ public record Reputation(double alpha, double beta) {
     public static final double ALPHA0 = 3;
     public static final double BETA0 = 2;
 
+    /** 上报被证实时 α 的增量。 */
+    public static final double CONFIRM_ALPHA = 1;
+    /** 上报被驳回时 β 的增量（惩罚不对称）。 */
+    public static final double REJECT_BETA = 2;
+    /** 否认了后来被证实的事件时 β 的增量。 */
+    public static final double REFUTED_BETA = 1;
+
     /** 每周向先验收缩的比例，让信誉反映近期表现。 */
     public static final double WEEKLY_SHRINK = 0.02;
 
@@ -39,17 +46,17 @@ public record Reputation(double alpha, double beta) {
 
     /** 上报被复核或验收证实：α + 1。 */
     public Reputation reportConfirmed() {
-        return new Reputation(alpha + 1, beta);
+        return new Reputation(alpha + CONFIRM_ALPHA, beta);
     }
 
     /** 上报被驳回：β + 2。 */
     public Reputation reportRejected() {
-        return new Reputation(alpha, beta + 2);
+        return new Reputation(alpha, beta + REJECT_BETA);
     }
 
     /** 否认了后来被证实的事件：β + 1。 */
     public Reputation denialRefuted() {
-        return new Reputation(alpha, beta + 1);
+        return new Reputation(alpha, beta + REFUTED_BETA);
     }
 
     /** 遗忘：α、β 每周向先验收缩 2%。 */

@@ -131,6 +131,13 @@ public class EventRepository {
         return n == 1;
     }
 
+    /** 复核改类、改严重度：直接设定（不取较大值），乐观锁版本号加一。调用方随后重新读取事件。 */
+    public void updateTypeAndSeverity(long id, String typeCode, int severity) {
+        jdbc.sql("UPDATE obstacle_event SET type_code = :code, severity = :severity, version = version + 1 WHERE id = :id")
+                .param("code", typeCode).param("severity", severity).param("id", id)
+                .update();
+    }
+
     public void insertEvidence(long eventId, EvidenceRecord r, Long reportId) {
         jdbc.sql("""
                         INSERT INTO obstacle_evidence (event_id, kind, user_id, report_id, reliability, ai_prob, weight,

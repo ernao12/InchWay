@@ -11,6 +11,11 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<UserView | null>(null)
   const isAdmin = computed(() => user.value !== null && ADMIN_ROLES.includes(user.value.role))
 
+  /** 当前用户的角色是否在给定列表里（一个用户只有一个角色）。 */
+  function hasAnyRole(roles: readonly string[]): boolean {
+    return user.value !== null && roles.includes(user.value.role)
+  }
+
   async function login(username: string, password: string): Promise<UserView> {
     const result = await request<LoginResult>({ method: 'POST', url: '/auth/login', data: { username, password } })
     token.value = result.token
@@ -41,5 +46,5 @@ export const useAuthStore = defineStore('auth', () => {
     tokenStorage.clear()
   }
 
-  return { token, user, isAdmin, login, loadMe, logout, clear }
+  return { token, user, isAdmin, hasAnyRole, login, loadMe, logout, clear }
 })

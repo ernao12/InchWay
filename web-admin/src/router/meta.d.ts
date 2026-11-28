@@ -6,5 +6,7 @@ declare module 'vue-router' {
     public?: boolean
     /** 页面标题，显示在顶栏和浏览器标签上 */
     title?: string
+    /** 只有这些角色能进；不填表示所有管理端角色都能进 */
+    roles?: string[]
   }
 }

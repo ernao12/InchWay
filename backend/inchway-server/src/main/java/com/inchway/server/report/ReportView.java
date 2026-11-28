@@ -8,7 +8,7 @@ import java.time.OffsetDateTime;
 @Schema(description = "上报")
 public record ReportView(
         @Schema(description = "上报 ID") long id,
-        @Schema(description = "状态：AI_PENDING 识别中、AI_DONE 已识别、AI_FAILED 识别失败、SUBMITTED 已提交（新事件）、MERGED 已提交（合并进已有事件）")
+        @Schema(description = "状态：AI_PENDING 识别中、AI_DONE 已识别、AI_FAILED 识别失败、IN_REVIEW 已提交、等待人工复核、SUBMITTED 已提交（新事件）、MERGED 已提交（合并进已有事件）、REJECTED 复核未通过")
         String status,
         @Schema(description = "经度") double lng,
         @Schema(description = "纬度") double lat,

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { ApiError, CODE_UNAUTHORIZED } from '../api/http'
 import { useAuthStore } from '../stores/auth'
+import { REVIEW_ROLES } from '../utils/labels'
 
 // 页面清单见规划 §7.3；W2 先做登录和事件地图，其余页面随对应功能加入
 export const router = createRouter({
@@ -22,6 +23,12 @@ export const router = createRouter({
           name: 'map',
           component: () => import('../views/EventMapView.vue'),
           meta: { title: '障碍事件地图' },
+        },
+        {
+          path: 'review',
+          name: 'review',
+          component: () => import('../views/ReviewWorkbench.vue'),
+          meta: { title: '复核工作台', roles: REVIEW_ROLES },
         },
       ],
     },
@@ -48,6 +55,9 @@ router.beforeEach(async (to) => {
   if (!auth.isAdmin) {
     await auth.logout()
     return { name: 'login', query: { reason: 'forbidden' } }
+  }
+  if (to.meta.roles && !auth.hasAnyRole(to.meta.roles)) {
+    return { name: 'map' }
   }
   return true
 })

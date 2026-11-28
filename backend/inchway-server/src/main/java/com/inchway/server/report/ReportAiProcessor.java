@@ -3,6 +3,7 @@ package com.inchway.server.report;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.inchway.server.ai.AiProperties;
 import com.inchway.server.ai.AiRecognitionPort;
+import com.inchway.server.ai.PhotoArtifacts;
 import com.inchway.server.ai.RecognitionRequest;
 import com.inchway.server.ai.RecognitionResult;
 import com.inchway.server.media.ObjectStorage;
@@ -71,6 +72,7 @@ public class ReportAiProcessor {
                     .map(t -> new RecognitionRequest.TypeOption(t.code(), t.name(), t.example()))
                     .toList();
             RecognitionResult result = ai.recognize(new RecognitionRequest(image, contentType, taxonomy));
+            storePhotoArtifacts(reportId, r.mediaKey(), result.photo());
             reports.markAiDone(reportId, mapper.writeValueAsString(result), result.model(), result.promptVersion(),
                     result.obstacleProb());
         } catch (Exception e) {
@@ -83,6 +85,26 @@ public class ReportAiProcessor {
             } catch (Exception inner) {
                 log.error("上报 {} 无法标记为 AI_FAILED", reportId, inner);
             }
+        }
+    }
+
+    /**
+     * 打码图存进公开桶（键与原图相同、扩展名改成 .jpg），pHash 记进 report_media。
+     * 这两项只是附带产出，保存失败只记日志，不影响识别结果。
+     */
+    private void storePhotoArtifacts(long reportId, String rawKey, PhotoArtifacts photo) {
+        if (photo == null) {
+            return;
+        }
+        try {
+            String publicKey = null;
+            if (photo.redactedJpeg() != null) {
+                publicKey = rawKey.replaceFirst("\\.[A-Za-z]+$", "") + ".jpg";
+                storage.put(storageProperties.publicBucket(), publicKey, photo.redactedJpeg(), "image/jpeg");
+            }
+            reports.updateMediaArtifacts(reportId, publicKey, photo.phash());
+        } catch (Exception e) {
+            log.warn("上报 {} 的打码图或 pHash 保存失败：{}", reportId, e.getMessage());
         }
     }
 }

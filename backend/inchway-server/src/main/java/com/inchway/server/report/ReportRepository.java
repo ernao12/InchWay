@@ -18,10 +18,11 @@ public class ReportRepository {
     private static final String SELECT = """
             SELECT r.id, r.user_id, r.status, ST_X(r.geom) AS lng, ST_Y(r.geom) AS lat, r.accuracy_m, r.heading_deg,
                    r.ai_result::text AS ai_result, r.ai_model, r.ai_prob, r.user_type_code, r.user_severity,
-                   r.reported_end_at, r.event_id, r.created_at, m.object_key_raw AS media_key
+                   r.reported_end_at, r.event_id, r.created_at, m.object_key_raw AS media_key,
+                   m.object_key_public AS media_public_key, m.phash
             FROM obstacle_report r
             LEFT JOIN LATERAL (
-                SELECT object_key_raw FROM report_media WHERE report_id = r.id ORDER BY id LIMIT 1
+                SELECT object_key_raw, object_key_public, phash FROM report_media WHERE report_id = r.id ORDER BY id LIMIT 1
             ) m ON TRUE
             """;
 
@@ -35,7 +36,7 @@ public class ReportRepository {
     public record ReportRow(long id, long userId, String status, double lng, double lat, Double accuracyM,
                             Double headingDeg, String aiResult, String aiModel, Double aiProb, String userTypeCode,
                             Integer userSeverity, LocalDate reportedEndAt, Long eventId, OffsetDateTime createdAt,
-                            String mediaKey) {
+                            String mediaKey, String mediaPublicKey, Long phash) {
     }
 
     public long insertDraft(long userId, LngLat p, Double accuracyM, Double headingDeg, String idempotencyKey,
@@ -103,6 +104,49 @@ public class ReportRepository {
                 .update();
     }
 
+    /** 记下打码图键和 pHash（Python AI 服务顺带产出）；传 null 的项保持原值。 */
+    public void updateMediaArtifacts(long reportId, String publicKey, Long phash) {
+        jdbc.sql("""
+                        UPDATE report_media
+                        SET object_key_public = COALESCE(CAST(:publicKey AS varchar), object_key_public),
+                            phash = COALESCE(CAST(:phash AS bigint), phash)
+                        WHERE id = (SELECT id FROM report_media WHERE report_id = :reportId ORDER BY id LIMIT 1)
+                        """)
+                .param("publicKey", publicKey).param("phash", phash).param("reportId", reportId)
+                .update();
+    }
+
+    /** AI 识别失败的草稿提交后进复核队列，审核通过前不融合（规划 v1.14）；返回 false 表示状态已变。 */
+    public boolean markInReview(long id, String typeCode, int severity, LocalDate endDate) {
+        return jdbc.sql("""
+                        UPDATE obstacle_report SET status = 'IN_REVIEW', user_type_code = :code, user_severity = :severity,
+                            reported_end_at = :endDate
+                        WHERE id = :id AND status = 'AI_FAILED'
+                        """)
+                .param("code", typeCode).param("severity", severity).param("endDate", endDate).param("id", id)
+                .update() == 1;
+    }
+
+    /** 复核通过：等待复核的上报融合进了事件。 */
+    public boolean markReviewedIntoEvent(long id, boolean merged, long eventId) {
+        return jdbc.sql("""
+                        UPDATE obstacle_report SET status = :status, event_id = :eventId
+                        WHERE id = :id AND status = 'IN_REVIEW'
+                        """)
+                .param("status", merged ? "MERGED" : "SUBMITTED").param("eventId", eventId).param("id", id)
+                .update() == 1;
+    }
+
+    /** 复核驳回。 */
+    public boolean markRejected(long id) {
+        return jdbc.sql("""
+                        UPDATE obstacle_report SET status = 'REJECTED'
+                        WHERE id = :id AND status IN ('IN_REVIEW', 'SUBMITTED', 'MERGED')
+                        """)
+                .param("id", id)
+                .update() == 1;
+    }
+
     /** 只有识别完成（成功或失败）的草稿能提交；返回 false 表示状态已变（如重复提交）。 */
     public boolean markSubmitted(long id, boolean merged, String typeCode, int severity, LocalDate endDate, long eventId) {
         return jdbc.sql("""
@@ -122,6 +166,6 @@ public class ReportRepository {
                 rs.getObject("ai_prob", Double.class), rs.getString("user_type_code"),
                 rs.getObject("user_severity", Integer.class), rs.getObject("reported_end_at", LocalDate.class),
                 rs.getObject("event_id", Long.class), rs.getObject("created_at", OffsetDateTime.class),
-                rs.getString("media_key"));
+                rs.getString("media_key"), rs.getString("media_public_key"), rs.getObject("phash", Long.class));
     }
 }

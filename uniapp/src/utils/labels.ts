@@ -3,8 +3,10 @@ export const REPORT_STATUS: Record<string, { text: string; tag: 'primary' | 'suc
   AI_PENDING: { text: '识别中', tag: 'default' },
   AI_DONE: { text: '待提交', tag: 'primary' },
   AI_FAILED: { text: '待提交（AI 未识别）', tag: 'warning' },
+  IN_REVIEW: { text: '待人工审核', tag: 'warning' },
   SUBMITTED: { text: '已提交 · 新事件', tag: 'success' },
   MERGED: { text: '已提交 · 已合并', tag: 'success' },
+  REJECTED: { text: '未通过审核', tag: 'danger' },
 }
 
 /** 事件状态（fusion-core EventStatus）。 */
