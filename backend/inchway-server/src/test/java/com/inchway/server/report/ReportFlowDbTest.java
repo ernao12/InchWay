@@ -172,6 +172,42 @@ class ReportFlowDbTest extends AbstractDbTest {
         assertEquals(expected.toInstant(), ((OffsetDateTime) toOdt(row.get("next_transition_at"))).toInstant());
     }
 
+    @Test
+    @DisplayName("管理端按地图可视范围查事件、取外包框：管理员能看到，公众被拒，范围太大报参数错误")
+    void adminMapByViewport() throws Exception {
+        String alice = token("public1");
+        double lng = BASE_LNG + 0.04;
+        long id = data(draft(alice, lng, BASE_LAT, "k-" + UUID.randomUUID())).get("id").asLong();
+        long eventId = data(submit(alice, id, Map.of("typeCode", "C01"))).at("/fusion/eventId").asLong();
+
+        String bbox = (lng - 0.005) + "," + (BASE_LAT - 0.005) + "," + (lng + 0.005) + "," + (BASE_LAT + 0.005);
+        JsonNode events = data(mvc.perform(get("/api/v1/admin/events").param("bbox", bbox)
+                .header("Authorization", token("reviewer"))).andExpect(status().isOk()));
+        boolean found = false;
+        for (JsonNode e : events) {
+            if (e.get("id").asLong() == eventId) {
+                found = true;
+                assertEquals(lng, e.get("lng").asDouble(), 1e-6, "按 GCJ02 返回，与上报时的坐标一致");
+            }
+        }
+        assertTrue(found, "可视范围内应有这个事件");
+
+        JsonNode ext = data(mvc.perform(get("/api/v1/admin/events/extent")
+                .header("Authorization", token("reviewer"))).andExpect(status().isOk()));
+        assertTrue(ext.get("count").asLong() >= 1);
+        assertTrue(ext.get("minLng").asDouble() <= lng + 1e-6 && ext.get("maxLng").asDouble() >= lng - 1e-6,
+                "外包框包含这个事件（经度）");
+        assertTrue(ext.get("minLat").asDouble() <= BASE_LAT + 1e-6 && ext.get("maxLat").asDouble() >= BASE_LAT - 1e-6,
+                "外包框包含这个事件（纬度）");
+
+        mvc.perform(get("/api/v1/admin/events").param("bbox", bbox).header("Authorization", alice))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/events/extent").header("Authorization", alice))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/events").param("bbox", "100,20,110,30").header("Authorization", token("reviewer")))
+                .andExpect(status().isBadRequest());
+    }
+
     // ------------------------------------------------------------------ 工具
 
     private ResultActions draft(String token, double lng, double lat, String key) throws Exception {

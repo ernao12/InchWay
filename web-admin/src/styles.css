@@ -1,0 +1,65 @@
+:root {
+  color-scheme: light;
+  --iw-text: #1f2329;
+  --iw-muted: #5c6370;
+  --iw-bg: #f5f6f8;
+  --iw-border: #e4e7ed;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    sans-serif;
+  color: var(--iw-text);
+  background: var(--iw-bg);
+}
+
+/* 键盘用户跳过侧边栏 */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 3000;
+  padding: 8px 12px;
+  background: #fff;
+  color: var(--el-color-primary);
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
+
+/* Leaflet 自定义图标：去掉 divIcon 默认的白底方框 */
+.iw-marker {
+  background: none;
+  border: none;
+}
+
+.iw-marker:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+
+.iw-popup strong {
+  font-size: 14px;
+}
+
+.iw-popup ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.iw-popup li {
+  line-height: 1.7;
+}
+
+.iw-popup small {
+  color: var(--iw-muted);
+}

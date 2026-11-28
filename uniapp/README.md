@@ -1,0 +1,60 @@
+# UniApp 移动端（uniapp）
+
+公众随手拍、志愿者的移动端，目标平台是微信小程序，H5 用于开发联调。uni-app（Vue 3 + Vite + TypeScript，CLI 工程）+ wot-design-uni。
+
+工程由 DCloud 官方模板 `dcloudio/uni-preset-vue#vite-ts` 生成，只保留了 H5 和微信小程序两个平台的依赖（其余小程序、App、快应用平台的包都去掉了）。
+
+## 运行
+
+```bash
+# 先启动基础设施和后端（命令见仓库根目录 AGENTS.md）
+cd uniapp
+npm install
+npm run dev:h5          # http://localhost:15174，/api 由 Vite 转发到 http://localhost:8080
+npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工具导入
+```
+
+演示账号：`public1`、`public2`（公众），`volunteer1`（志愿者），密码是 `deploy/.env` 里的 `DEMO_PASSWORD`。微信一键登录要等小程序 AppSecret。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `npm run dev:h5` / `npm run dev:mp-weixin` | 开发（H5 / 微信小程序） |
+| `npm run build:h5` / `npm run build:mp-weixin` | 构建到 `dist/build/` |
+| `npm run type-check` | vue-tsc 类型检查 |
+| `npm run api:types` | 从运行中的后端重新生成 `src/api/schema.d.ts`（铁律 6）。用 `npx openapi-typescript@7.13.0`：它要求 TypeScript 5，本工程沿用模板的 TypeScript 4.9 |
+
+## 后端地址
+
+- H5：同源 `/api/v1`，开发时由 Vite 代理。
+- 小程序：默认 `http://localhost:8080/api/v1`，在微信开发者工具里勾选“不校验合法域名”后可用；真机预览要换成手机能访问的地址。
+- 两端都可以用 `VITE_API_BASE` 覆盖，写在 `uniapp/.env.local`（不入库）。
+
+## 随手拍流程（`pages/report/create`）
+
+1. 打开页面就开始定位（统一取 WGS-84，请求声明 `crs=WGS84`，铁律 1）；定位最多等 8 秒。
+2. 拍照或从相册选一张；照片和定位都就绪后**自动上传**建草稿（带 `Idempotency-Key`，重试不会重复建）。
+3. 每秒轮询一次 AI 结论，最多等 45 秒；界面显示从开始上传到出结论的用时（M2 要求 8 秒内）。
+4. 用户确认或修正类型、严重度，可选填预计结束日期（最远 90 天），提交后显示融合结果。
+5. AI 识别失败时也能提交，由用户自己选类型。新用户的这类上报证据不足，暂时不会显示在地图上（W3 起先进人工复核队列）。
+
+开发模式下（`npm run dev:*`）定位失败时会多出手动填坐标的输入框，方便在电脑浏览器、模拟器里测试；正式构建不显示。
+
+## 已知问题
+
+- **H5 的无障碍**：uni-app 在 H5 上把 `<button>` 渲染成 `<uni-button>`，没有 role 和 tabindex，输入框也没有关联标签，读屏和键盘用不了。小程序端是原生组件，不受影响。H5 正式给用户用之前要补无障碍属性。
+- **wot-design-uni 的类型**：它发布的是 `.ts`/`.vue` 源码而不是声明文件，直接类型检查会报它内部与本工程编译选项不兼容的错误。所以 `tsconfig.json` 的 `paths` 把它指到 `src/types/wot-design-uni.d.ts`，只声明用到的 API；模板里的 `wd-*` 组件因此不做属性类型检查。
+- **sass 锁在 1.77.8**：模板用的 Vite 5.2 只支持 sass 的旧版 JS API，1.79 起每次编译都会刷屏弃用警告。
+- 不禁止页面缩放（去掉了模板里的 `user-scalable=no`），方便低视力用户放大。
+- 首页的“附近障碍地图”要等地图 Key；“我的上报”里的状态时间线、“帮助了 N 次绕行”要等对应的后端接口。
+
+## 目录
+
+```text
+src/
+├─ api/             # config.ts 后端地址；http.ts 请求与上传、统一响应拆包、登录过期处理；index.ts 接口；types.ts 生成类型的别名
+├─ pages/           # index 首页、login 登录、report/create 随手拍、report/mine 我的上报
+├─ types/           # wot-design-uni 的最小声明
+└─ utils/           # session 登录状态；labels 文字标签；format 时间（北京时间）、幂等键
+```

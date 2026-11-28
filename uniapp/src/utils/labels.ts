@@ -1,0 +1,34 @@
+/** 上报状态（后端 ReportView.status）。 */
+export const REPORT_STATUS: Record<string, { text: string; tag: 'primary' | 'success' | 'warning' | 'danger' | 'default' }> = {
+  AI_PENDING: { text: '识别中', tag: 'default' },
+  AI_DONE: { text: '待提交', tag: 'primary' },
+  AI_FAILED: { text: '待提交（AI 未识别）', tag: 'warning' },
+  SUBMITTED: { text: '已提交 · 新事件', tag: 'success' },
+  MERGED: { text: '已提交 · 已合并', tag: 'success' },
+}
+
+/** 事件状态（fusion-core EventStatus）。 */
+export const EVENT_STATUS: Record<string, string> = {
+  PENDING: '待确认',
+  ACTIVE: '生效',
+  EXPIRED: '已失效',
+  REJECTED: '已驳回',
+  RESOLVED: '已处置',
+}
+
+/** 障碍大类（规划 §3.3）。 */
+export const CATEGORY_LABEL: Record<string, string> = {
+  A: '盲道类',
+  B: '坡道与高差类',
+  C: '通行空间类',
+  D: '设施状态类',
+  E: '其他',
+}
+
+/** 严重度 3/4/5 级的名称（规划 §7.3）；1–2 级只显示级数。 */
+const SEVERITY_NAME: Record<number, string> = { 3: '警告', 4: '严重', 5: '危急' }
+
+export function severityText(severity: number): string {
+  const name = SEVERITY_NAME[severity]
+  return name ? `${severity} 级 ${name}` : `${severity} 级`
+}

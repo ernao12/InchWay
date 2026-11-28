@@ -1,0 +1,33 @@
+{
+  "name": "寸步无碍",
+  "appid": "",
+  "description": "城市微尺度无障碍障碍的众包感知与协同出行",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "transformPx": false,
+  "h5": {
+    "title": "寸步无碍",
+    "router": {
+      "mode": "hash"
+    }
+  },
+  "mp-weixin": {
+    "appid": "",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "minified": true
+    },
+    "usingComponents": true,
+    "permission": {
+      "scope.userLocation": {
+        "desc": "用于标记你拍到的障碍所在的位置"
+      }
+    },
+    "requiredPrivateInfos": ["getLocation"]
+  },
+  "uniStatistics": {
+    "enable": false
+  },
+  "vueVersion": "3"
+}

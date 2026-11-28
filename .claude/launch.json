@@ -1,0 +1,35 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "java",
+      "runtimeArgs": ["-jar", "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar"],
+      "port": 8080
+    },
+    {
+      "name": "backend-testdb",
+      "runtimeExecutable": "java",
+      "runtimeArgs": [
+        "-Dspring.datasource.url=jdbc:postgresql://localhost:15432/inchway_test",
+        "-Dinchway.demo.password=Test-Pass-2026",
+        "-Dinchway.ai.mode=mock",
+        "-jar",
+        "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar"
+      ],
+      "port": 8080
+    },
+    {
+      "name": "web-admin",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "web-admin", "run", "dev"],
+      "port": 15173
+    },
+    {
+      "name": "uniapp-h5",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "uniapp", "run", "dev:h5"],
+      "port": 15174
+    }
+  ]
+}

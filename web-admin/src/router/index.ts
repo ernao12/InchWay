@@ -1,0 +1,57 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { ApiError, CODE_UNAUTHORIZED } from '../api/http'
+import { useAuthStore } from '../stores/auth'
+
+// 页面清单见规划 §7.3；W2 先做登录和事件地图，其余页面随对应功能加入
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/LoginView.vue'),
+      meta: { public: true, title: '登录' },
+    },
+    {
+      path: '/',
+      component: () => import('../layouts/AdminLayout.vue'),
+      children: [
+        { path: '', redirect: '/map' },
+        {
+          path: 'map',
+          name: 'map',
+          component: () => import('../views/EventMapView.vue'),
+          meta: { title: '障碍事件地图' },
+        },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/map' },
+  ],
+})
+
+router.beforeEach(async (to) => {
+  if (to.meta.public) {
+    return true
+  }
+  const auth = useAuthStore()
+  if (!auth.token) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (!auth.user) {
+    try {
+      await auth.loadMe()
+    } catch (e) {
+      const expired = e instanceof ApiError && e.code === CODE_UNAUTHORIZED
+      return { name: 'login', query: { redirect: to.fullPath, reason: expired ? 'expired' : 'offline' } }
+    }
+  }
+  if (!auth.isAdmin) {
+    await auth.logout()
+    return { name: 'login', query: { reason: 'forbidden' } }
+  }
+  return true
+})
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · 寸步无碍管理端` : '寸步无碍管理端'
+})
