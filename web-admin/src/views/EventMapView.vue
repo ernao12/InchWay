@@ -2,6 +2,7 @@
 import L from 'leaflet'
 import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { fetchEventExtent, fetchEventsInViewport, type Bbox } from '../api/admin'
 import { ApiError, CODE_CANCELED } from '../api/http'
 import type { Crs, EventExtent, MapEvent } from '../api/types'
@@ -28,6 +29,9 @@ const VIEW_KEY = 'inchway.admin.mapView'
 const FALLBACK_VIEW = { lat: 39.915, lng: 116.404, zoom: 13 }
 
 const SEVERITIES = [1, 2, 3, 4, 5]
+
+const route = useRoute()
+const router = useRouter()
 const CATEGORIES = Object.keys(CATEGORY_LABEL)
 
 const mapEl = ref<HTMLDivElement | null>(null)
@@ -112,7 +116,8 @@ function popupHtml(ev: MapEvent): string {
     recurrence +
     `<li>首次发现：${formatTime(ev.firstSeenAt)}</li>` +
     `<li>最近证据：${formatTime(ev.lastEvidenceAt)}</li>` +
-    `</ul><small>事件 #${ev.id} · 时间为北京时间</small></div>`
+    `</ul><small>事件 #${ev.id} · 时间为北京时间</small>` +
+    `<p><a href="/events/${ev.id}" data-event-id="${ev.id}">查看可信度时间线</a></p></div>`
   )
 }
 
@@ -319,9 +324,22 @@ onMounted(async () => {
     saveView(m)
     scheduleLoad()
   })
+  // 弹窗里的“查看可信度时间线”走前端路由（Leaflet 会拦住弹窗内的点击冒泡，所以在弹窗打开时单独绑定）
+  m.on('popupopen', (e: L.PopupEvent) => {
+    const link = e.popup.getElement()?.querySelector<HTMLAnchorElement>('a[data-event-id]')
+    link?.addEventListener('click', (ev) => {
+      ev.preventDefault()
+      void router.push({ name: 'event-detail', params: { id: link.dataset.eventId ?? '' } })
+    })
+  })
   map = m
+  // 从事件详情点“在地图上查看”过来：定位到事件并选中
+  const focus = { lat: Number(route.query.lat), lng: Number(route.query.lng), event: Number(route.query.event) }
   const saved = readView()
-  if (saved) {
+  if (Number.isFinite(focus.lat) && Number.isFinite(focus.lng)) {
+    m.setView([focus.lat, focus.lng], 18)
+    if (Number.isFinite(focus.event)) selectedId.value = focus.event
+  } else if (saved) {
     m.setView([saved.lat, saved.lng], saved.zoom)
   } else {
     // 第一次打开：定位到现有事件；还没有事件就用默认视野

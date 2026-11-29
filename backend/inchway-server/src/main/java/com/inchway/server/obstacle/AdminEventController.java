@@ -17,6 +17,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,11 +33,13 @@ public class AdminEventController {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final FusionParams params;
+    private final EventTimelineService timelines;
 
-    public AdminEventController(JdbcClient jdbc, Clock clock, FusionParams params) {
+    public AdminEventController(JdbcClient jdbc, Clock clock, FusionParams params, EventTimelineService timelines) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.params = params;
+        this.timelines = timelines;
     }
 
     @GetMapping
@@ -103,6 +106,15 @@ public class AdminEventController {
         EventExtentView v = new EventExtentView(Math.min(sw.lng(), ne.lng()), Math.min(sw.lat(), ne.lat()),
                 Math.max(sw.lng(), ne.lng()), Math.max(sw.lat(), ne.lat()), r.n());
         return ApiResponse.ok(v, TraceIdFilter.current());
+    }
+
+    @GetMapping("/{id}/timeline")
+    @Operation(summary = "事件可信度时间线",
+            description = "P(t) 曲线（服务端按融合引擎的衰减公式采样）、迟滞阈值和每条证据的贡献（FR-W04）")
+    public ApiResponse<EventTimelineView> timeline(
+            @PathVariable long id,
+            @Parameter(description = "坐标系：GCJ02（默认）或 WGS84") @RequestParam(required = false) String crs) {
+        return ApiResponse.ok(timelines.timeline(id, Crs.parse(crs)), TraceIdFilter.current());
     }
 
     private record ExtentRow(long n, double minLng, double minLat, double maxLng, double maxLat) {

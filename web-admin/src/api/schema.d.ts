@@ -295,6 +295,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/events/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 事件可信度时间线
+         * @description P(t) 曲线（服务端按融合引擎的衰减公式采样）、迟滞阈值和每条证据的贡献（FR-W04）
+         */
+        get: operations["timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/events/extent": {
         parameters: {
             query?: never;
@@ -1136,6 +1156,200 @@ export interface components {
              */
             lastEvidenceAt: string;
         };
+        ApiResponseEventTimelineView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["EventTimelineView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 可信度曲线上的点 */
+        CurvePoint: {
+            /**
+             * Format: date-time
+             * @description 时刻
+             */
+            t: string;
+            /**
+             * Format: double
+             * @description 可信度 P(t)
+             */
+            p: number;
+        };
+        /** @description 事件可信度时间线 */
+        EventTimelineView: {
+            /** @description 事件 */
+            event: components["schemas"]["TimelineEvent"];
+            /** @description 迟滞阈值 */
+            thresholds: components["schemas"]["TimelineThresholds"];
+            /** @description P(t) 采样点，按时间排序；证据处有一对同一时刻的点（加证据前、后），画成竖直跳变 */
+            curve: components["schemas"]["CurvePoint"][];
+            /** @description 证据，按时间排序 */
+            evidence: components["schemas"]["TimelineEvidence"][];
+            /**
+             * Format: date-time
+             * @description 服务端当前时刻（演示时钟加速时随之变化）
+             */
+            now: string;
+        };
+        /** @description 时间线里的事件 */
+        TimelineEvent: {
+            /**
+             * Format: int64
+             * @description 事件 ID
+             */
+            id: number;
+            /** @description 类型编码 */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /** @description 大类 A–E */
+            category: string;
+            /**
+             * Format: int32
+             * @description 严重等级
+             */
+            severity: number;
+            /** @description 状态 */
+            status: string;
+            /**
+             * Format: double
+             * @description 当前可信度
+             */
+            credibility: number;
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat: number;
+            /** @description 坐标系 */
+            crs: string;
+            /**
+             * Format: int32
+             * @description 证据条数
+             */
+            evidenceCount: number;
+            /**
+             * Format: int32
+             * @description 独立上报人数
+             */
+            reporterCount: number;
+            /**
+             * Format: int32
+             * @description 复发次数
+             */
+            recurrenceCount: number;
+            /**
+             * Format: date-time
+             * @description 首次发现时间
+             */
+            firstSeenAt: string;
+            /**
+             * Format: date-time
+             * @description 最近一次证据的时间
+             */
+            lastEvidenceAt: string;
+            /**
+             * Format: date-time
+             * @description 预计结束时间（如施工期限），到期前不衰减
+             */
+            expectedEndAt: string | null;
+            /**
+             * Format: date-time
+             * @description 解析求出的下一次状态检查时刻（活事件才有）
+             */
+            nextTransitionAt: string | null;
+            /**
+             * Format: double
+             * @description 类型半衰期（小时）；null 表示永久类型，不衰减
+             */
+            halfLifeHours: number | null;
+            /**
+             * Format: double
+             * @description 类型先验 π，衰减的终点
+             */
+            prior: number;
+        };
+        /** @description 时间线里的证据 */
+        TimelineEvidence: {
+            /**
+             * Format: int64
+             * @description 证据 ID
+             */
+            id: number;
+            /** @description REPORT 上报、CONFIRM 确认、DENY 否认、REVIEW_APPROVE 复核通过、REVIEW_REJECT 复核驳回、ORDER_RESOLVED 工单验收 */
+            kind: string;
+            /**
+             * Format: date-time
+             * @description 时刻
+             */
+            createdAt: string;
+            /**
+             * Format: double
+             * @description 本条证据带来的对数几率变化 Δℓ（已截断）
+             */
+            deltaLogOdds: number;
+            /**
+             * Format: double
+             * @description 加这条证据前的可信度（已衰减到这一刻）
+             */
+            credibilityBefore: number;
+            /**
+             * Format: double
+             * @description 加这条证据后的可信度
+             */
+            credibilityAfter: number;
+            /** @description 处理后的事件状态 */
+            statusAfter: string;
+            /**
+             * Format: double
+             * @description 提供证据的用户的信誉；复核、验收类为 null
+             */
+            reliability: number | null;
+            /**
+             * Format: double
+             * @description 校准后的 AI 概率，只有上报有
+             */
+            aiProb: number | null;
+            /**
+             * Format: double
+             * @description 多样性折扣后的权重
+             */
+            weight: number;
+            /**
+             * Format: int64
+             * @description 对应的上报 ID
+             */
+            reportId: number | null;
+            /** @description 提供证据的用户显示名；复核、验收类为 null */
+            userName: string | null;
+        };
+        /** @description 迟滞阈值 */
+        TimelineThresholds: {
+            /**
+             * Format: double
+             * @description 待确认升为生效
+             * @example 0.75
+             */
+            on: number;
+            /**
+             * Format: double
+             * @description 生效跌破后降为待确认
+             * @example 0.6
+             */
+            keep: number;
+            /**
+             * Format: double
+             * @description 跌破后失效
+             * @example 0.4
+             */
+            off: number;
+        };
         ApiResponseEventExtentView: {
             code: string;
             message: string;
@@ -1553,6 +1767,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListMapEventView"];
+                };
+            };
+        };
+    };
+    timeline: {
+        parameters: {
+            query?: {
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventTimelineView"];
                 };
             };
         };

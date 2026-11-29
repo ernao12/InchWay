@@ -76,3 +76,29 @@ body {
   white-space: nowrap;
   border: 0;
 }
+
+/*
+ * 状态、原因标签：文字用正文色保证对比度（Element Plus 浅色标签的灰字、橙字对比度不到 4.5:1），
+ * 颜色只放在左侧小圆点上，而且总配文字，不单独表达含义。用法：<span class="iw-chip" :style="{ '--chip-color': 色值 }">文字</span>
+ */
+.iw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: #f0f2f5;
+  color: var(--iw-text);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.iw-chip::before {
+  content: '';
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-color, #8f959e);
+}

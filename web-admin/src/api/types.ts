@@ -12,6 +12,10 @@ export type MapEvent = Schemas['MapEventView']
 export type EventExtent = Schemas['EventExtentView']
 export type ObstacleType = Schemas['ObstacleTypeView']
 
+export type EventTimeline = Schemas['EventTimelineView']
+export type TimelineEvidence = Schemas['TimelineEvidence']
+export type CurvePoint = Schemas['CurvePoint']
+
 export type ReviewTaskSummary = Schemas['ReviewTaskSummary']
 export type ReviewQueuePage = Schemas['PageResultReviewTaskSummary']
 export type ReviewTaskDetail = Schemas['ReviewTaskDetail']

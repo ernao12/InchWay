@@ -38,3 +38,22 @@ const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] ?? ch)
 }
+
+const dateTimeFormat = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** 月日时分秒（北京时间），用于证据表这类同一分钟里可能有多条记录的地方。 */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) {
+    return '—'
+  }
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : dateTimeFormat.format(d)
+}

@@ -7,7 +7,14 @@ import { decideReviewTask, fetchObstacleTypes, fetchOriginalPhoto, fetchReviewQu
 import type { DecisionRequest, DecisionResult, ObstacleType, ReviewTaskDetail, ReviewTaskSummary } from '../api/types'
 import { markerSvg, severityColor } from '../map/markers'
 import { formatPercent, formatTime } from '../utils/format'
-import { CATEGORY_LABEL, REVIEW_REASON_LABEL, REVIEW_TARGET_LABEL, STATUS_LABEL, severityText } from '../utils/labels'
+import {
+  CATEGORY_LABEL,
+  REVIEW_REASON_COLOR,
+  REVIEW_REASON_LABEL,
+  REVIEW_TARGET_LABEL,
+  STATUS_LABEL,
+  severityText,
+} from '../utils/labels'
 
 /*
  * 复核工作台（FR-W03，规划 §7.3）：左栏队列按优先级排序；中栏照片（默认打码版，按住 V 看原图并记审计）和小地图；
@@ -342,9 +349,9 @@ onBeforeUnmount(() => {
           >
             <span class="qi-title">L{{ t.severity }} · {{ t.typeCode }} {{ t.typeName }}</span>
             <span class="qi-tags">
-              <el-tag v-for="r in t.reasons" :key="r" size="small" :type="r === 'AI_FAILED' ? 'warning' : 'info'">
+              <span v-for="r in t.reasons" :key="r" class="iw-chip" :style="{ '--chip-color': REVIEW_REASON_COLOR[r] }">
                 {{ REVIEW_REASON_LABEL[r] ?? r }}
-              </el-tag>
+              </span>
             </span>
             <span class="qi-meta">
               #{{ t.id }} · {{ REVIEW_TARGET_LABEL[t.targetType] ?? t.targetType }} · 等待 {{ waitingText(t.waitingMinutes) }}
@@ -404,9 +411,9 @@ onBeforeUnmount(() => {
             <template v-if="detail.report.userSeverity != null"> · {{ severityText(detail.report.userSeverity) }}</template>
           </p>
           <p class="reasons">
-            <el-tag v-for="r in detail.reasons" :key="r" size="small" :type="r === 'AI_FAILED' ? 'warning' : 'info'">
+            <span v-for="r in detail.reasons" :key="r" class="iw-chip" :style="{ '--chip-color': REVIEW_REASON_COLOR[r] }">
               {{ REVIEW_REASON_LABEL[r] ?? r }}
-            </el-tag>
+            </span>
           </p>
         </section>
 
@@ -424,7 +431,10 @@ onBeforeUnmount(() => {
         </section>
 
         <section v-if="detail.event" class="card">
-          <h2>复核的事件 #{{ detail.event.id }}</h2>
+          <h2>
+            复核的事件
+            <router-link :to="{ name: 'event-detail', params: { id: detail.event.id } }">#{{ detail.event.id }}</router-link>
+          </h2>
           <p>
             {{ detail.event.typeCode }} {{ detail.event.typeName }} ·
             {{ STATUS_LABEL[detail.event.status] ?? detail.event.status }} · 可信度

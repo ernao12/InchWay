@@ -152,6 +152,31 @@ public class EventRepository {
                 .update();
     }
 
+    /** 时间线用的一条证据（含上报人显示名）。 */
+    public record EvidenceRow(long id, EvidenceKind kind, Long userId, Long reportId, double reliability, Double aiProb,
+                              double weight, double deltaLogOdds, double logOddsAfter, EventStatus statusAfter,
+                              Instant createdAt, String userName) {
+    }
+
+    /** 事件的全部证据，按时间排序（可信度时间线，FR-W04）。 */
+    public List<EvidenceRow> findEvidence(long eventId) {
+        return jdbc.sql("""
+                        SELECT v.id, v.kind, v.user_id, v.report_id, v.reliability, v.ai_prob, v.weight,
+                               v.delta_log_odds, v.log_odds_after, v.status_after, v.created_at, u.display_name
+                        FROM obstacle_evidence v LEFT JOIN sys_user u ON u.id = v.user_id
+                        WHERE v.event_id = :id
+                        ORDER BY v.created_at, v.id
+                        """)
+                .param("id", eventId)
+                .query((rs, i) -> new EvidenceRow(rs.getLong("id"), EvidenceKind.valueOf(rs.getString("kind")),
+                        rs.getObject("user_id", Long.class), rs.getObject("report_id", Long.class),
+                        rs.getDouble("reliability"), rs.getObject("ai_prob", Double.class), rs.getDouble("weight"),
+                        rs.getDouble("delta_log_odds"), rs.getDouble("log_odds_after"),
+                        EventStatus.valueOf(rs.getString("status_after")), instant(rs, "created_at"),
+                        rs.getString("display_name")))
+                .list();
+    }
+
     /** 重建领域对象：多样性折扣需要窗口内的证据，独立上报人数需要全部上报人。 */
     public ObstacleEvent toDomain(EventRow row, Duration diversityWindow, Instant now) {
         List<EvidenceRecord> recent = jdbc.sql("""

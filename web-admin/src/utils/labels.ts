@@ -52,3 +52,28 @@ export const REVIEW_TARGET_LABEL: Record<string, string> = {
 
 /** 能做人工复核的角色（与后端 ReviewController 一致；处置单位不能复核）。 */
 export const REVIEW_ROLES = ['SUPER_ADMIN', 'OPERATOR', 'REVIEWER']
+
+/** 证据类型（fusion-core EvidenceKind）。时间线上按形状区分：▲ 上报、● 确认、▼ 否认、◆ 复核或验收（规划 §7.3）。 */
+export const EVIDENCE_LABEL: Record<string, string> = {
+  REPORT: '上报',
+  CONFIRM: '确认还在',
+  DENY: '否认（已没了）',
+  REVIEW_APPROVE: '复核通过',
+  REVIEW_REJECT: '复核驳回',
+  ORDER_RESOLVED: '工单验收',
+}
+
+/** 事件状态的点色（规划 §7.3 状态色）：生效用危急红、待确认用警告黄，已结束的用中性灰；总配文字。 */
+export const STATUS_COLOR: Record<string, string> = {
+  ACTIVE: '#d03b3b',
+  PENDING: '#fab219',
+  EXPIRED: '#8f959e',
+  REJECTED: '#8f959e',
+  RESOLVED: '#8f959e',
+}
+
+/** 复核原因的点色：识别失败用警告黄、严重度高用严重橙，其余中性灰。 */
+export const REVIEW_REASON_COLOR: Record<string, string> = {
+  AI_FAILED: '#fab219',
+  HIGH_SEVERITY: '#ec835a',
+}

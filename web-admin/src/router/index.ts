@@ -25,6 +25,12 @@ export const router = createRouter({
           meta: { title: '障碍事件地图' },
         },
         {
+          path: 'events/:id',
+          name: 'event-detail',
+          component: () => import('../views/EventDetailView.vue'),
+          meta: { title: '事件详情' },
+        },
+        {
           path: 'review',
           name: 'review',
           component: () => import('../views/ReviewWorkbench.vue'),

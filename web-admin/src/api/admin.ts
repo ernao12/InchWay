@@ -1,5 +1,5 @@
 import { request } from './http'
-import type { Crs, EventExtent, MapEvent } from './types'
+import type { Crs, EventExtent, EventTimeline, MapEvent } from './types'
 
 /** 地图可视范围（按 crs 声明的坐标系）。 */
 export interface Bbox {
@@ -18,4 +18,9 @@ export function fetchEventsInViewport(bbox: Bbox, crs: Crs, signal?: AbortSignal
 /** 全部活事件的外包框；没有活事件时为 null。 */
 export function fetchEventExtent(crs: Crs): Promise<EventExtent | null> {
   return request<EventExtent | null>({ url: '/admin/events/extent', params: { crs } })
+}
+
+/** 事件可信度时间线：P(t) 曲线、阈值、证据（FR-W04）。 */
+export function fetchEventTimeline(id: number, crs: Crs): Promise<EventTimeline> {
+  return request<EventTimeline>({ url: `/admin/events/${id}/timeline`, params: { crs } })
 }
