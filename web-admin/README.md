@@ -49,6 +49,15 @@ npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://loc
 
 处理完会提示结果和本条用时（规划的目标是每条 15 秒以内）。输入框里打字时快捷键不生效。
 
+## 事件详情（`/events/:id`）
+
+从地图弹窗的“查看可信度时间线”或复核工作台的事件编号进入。上面是事件概况，中间是可信度时间线（规划 §7.3 的答辩主图），下面是证据表（时间线的表格视图）。
+
+- 曲线由后端按融合引擎的衰减公式采样，证据处的竖直跳变就是这条证据带来的变化；三条虚线是迟滞阈值 0.75 / 0.60 / 0.40。
+- 证据标记按形状区分：▲ 上报、● 确认、▼ 否认、◆ 复核或验收。鼠标悬停或用 Tab 聚焦标记，显示 Δℓ、上报人信誉、AI 概率；悬停曲线显示那一刻的可信度。
+- 活事件每 15 秒刷新一次，曲线随时间向右延伸；“在地图上查看”回到地图并定位到这个事件。
+- 时间线图是 SVG 自绘的（`src/components/CredibilityTimeline.vue`），没有引入 ECharts。
+
 ## 目录
 
 ```text
@@ -57,7 +66,8 @@ src/
 ├─ stores/auth.ts  # 登录状态
 ├─ router/         # 路由与登录守卫
 ├─ layouts/        # AdminLayout：侧栏 + 顶栏
-├─ views/          # LoginView 登录、EventMapView 障碍事件地图、ReviewWorkbench 复核工作台
+├─ components/     # CredibilityTimeline 可信度时间线
+├─ views/          # LoginView 登录、EventMapView 障碍事件地图、ReviewWorkbench 复核工作台、EventDetailView 事件详情
 ├─ map/markers.ts  # 事件点 SVG（地图、图例、列表共用）
 └─ utils/          # 文字标签、时间格式（北京时间）
 ```
