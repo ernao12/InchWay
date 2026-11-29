@@ -1,12 +1,11 @@
 package com.inchway.server.obstacle;
 
 import com.inchway.common.api.ApiResponse;
-import com.inchway.common.api.BizException;
-import com.inchway.common.api.ErrorCode;
 import com.inchway.common.geo.CoordTransformer;
 import com.inchway.common.geo.Crs;
 import com.inchway.common.geo.LngLat;
 import com.inchway.fusion.FusionParams;
+import com.inchway.server.web.BboxParam;
 import com.inchway.server.web.TraceIdFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -50,9 +49,7 @@ public class AdminEventController {
             @RequestParam String bbox,
             @Parameter(description = "坐标系：GCJ02（默认）或 WGS84") @RequestParam(required = false) String crs) {
         Crs c = Crs.parse(crs);
-        double[] b = parseBbox(bbox);
-        LngLat sw = CoordTransformer.toWgs84(new LngLat(b[0], b[1]), c);
-        LngLat ne = CoordTransformer.toWgs84(new LngLat(b[2], b[3]), c);
+        BboxParam b = BboxParam.parse(bbox).toWgs84(c);
         List<MapEventView> rows = jdbc.sql("""
                         SELECT e.id, e.type_code, t.name, t.category, e.severity, e.status,
                                fn_credibility(e.log_odds, e.log_odds_at, e.status, t.prior, t.half_life_hours,
@@ -67,8 +64,8 @@ public class AdminEventController {
                         """)
                 .param("now", OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
                 .param("hlEnd", params.halfLifeAfterEnd().toSeconds() / 3600.0)
-                .param("minLng", Math.min(sw.lng(), ne.lng())).param("minLat", Math.min(sw.lat(), ne.lat()))
-                .param("maxLng", Math.max(sw.lng(), ne.lng())).param("maxLat", Math.max(sw.lat(), ne.lat()))
+                .param("minLng", b.minLng()).param("minLat", b.minLat())
+                .param("maxLng", b.maxLng()).param("maxLat", b.maxLat())
                 .param("limit", MAX_ROWS)
                 .query((rs, i) -> {
                     LngLat p = CoordTransformer.fromWgs84(new LngLat(rs.getDouble("lng"), rs.getDouble("lat")), c);
@@ -118,24 +115,5 @@ public class AdminEventController {
     }
 
     private record ExtentRow(long n, double minLng, double minLat, double maxLng, double maxLat) {
-    }
-
-    private static double[] parseBbox(String bbox) {
-        String[] parts = bbox.split(",");
-        if (parts.length != 4) {
-            throw new BizException(ErrorCode.PARAM_INVALID, "bbox 格式为 minLng,minLat,maxLng,maxLat");
-        }
-        double[] v = new double[4];
-        try {
-            for (int i = 0; i < 4; i++) {
-                v[i] = Double.parseDouble(parts[i].trim());
-            }
-        } catch (NumberFormatException e) {
-            throw new BizException(ErrorCode.PARAM_INVALID, "bbox 里有不是数字的值", e);
-        }
-        if (Math.abs(v[2] - v[0]) > 1 || Math.abs(v[3] - v[1]) > 1) {
-            throw new BizException(ErrorCode.PARAM_INVALID, "可视范围太大（经纬度跨度都不能超过 1 度），请放大地图");
-        }
-        return v;
     }
 }

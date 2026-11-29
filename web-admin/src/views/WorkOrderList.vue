@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { fetchWorkOrders } from '../api/workOrders'
 import type { WorkOrderStatus, WorkOrderSummary } from '../api/types'
 import { useDemoClockStore } from '../stores/demoClock'
@@ -10,11 +10,13 @@ import { WORK_ORDER_STATUS_COLOR, WORK_ORDER_STATUS_LABEL, severityText, slaText
 /** 工单列表（FR-W05，规划 §7.3 /work-orders）。超时的排前面；处置单位账号只看到本单位的。 */
 const STATUSES: (WorkOrderStatus | '')[] = ['', 'TO_DISPATCH', 'DISPATCHED', 'ACCEPTED', 'PROCESSING', 'TO_VERIFY', 'CLOSED', 'CANCELLED']
 
+const route = useRoute()
 const router = useRouter()
 // 剩余时限按服务端时刻算（演示时钟加速时同步变快）；页头已经启动了这个时钟的轮询
 const demo = useDemoClockStore()
 const status = ref<WorkOrderStatus | ''>('')
-const overdueOnly = ref(false)
+// 从看板的“超时未办”点进来时带 ?overdue=1，直接只看超时的
+const overdueOnly = ref(route.query.overdue === '1')
 const rows = ref<WorkOrderSummary[]>([])
 const total = ref(0)
 const loading = ref(false)

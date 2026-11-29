@@ -8,6 +8,7 @@ import { fetchEventExtent, fetchEventsInViewport, type Bbox } from '../api/admin
 import { ApiError, CODE_CANCELED } from '../api/http'
 import type { Crs, EventExtent, MapEvent } from '../api/types'
 import { eventIcon, markerSvg } from '../map/markers'
+import { FALLBACK_VIEW, MAP_CRS, MAX_SPAN_DEG, TILE_ATTRIBUTION, TILE_URL } from '../map/basemap'
 import { escapeHtml, formatClock, formatPercent, formatTime } from '../utils/format'
 import { CATEGORY_LABEL, STATUS_LABEL, severityText } from '../utils/labels'
 
@@ -16,20 +17,14 @@ import { CATEGORY_LABEL, STATUS_LABEL, severityText } from '../utils/labels'
  * 底图：高德 Key 申请下来之前先用 OpenStreetMap 瓦片。OSM 瓦片是 WGS-84，所以请求声明 crs=WGS84（铁律 1）；
  * 换高德底图后改成 GCJ02，坐标转换由后端在 API 边界完成，前端不做换算。
  */
-const CRS: Crs = 'WGS84'
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-const TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
-/** 与后端一致：可视范围的经纬度跨度都不能超过 1 度，最多返回 1000 条。 */
-const MAX_SPAN_DEG = 1
+const CRS: Crs = MAP_CRS
+/** 与后端一致：最多返回 1000 条。 */
 const MAX_ROWS = 1000
 /** 可信度随时间衰减，后端按请求时刻现算，所以定时刷新。 */
 const REFRESH_MS = 30_000
 /** 演示时钟加速时改为 3 秒刷新一次，衰减过程看得见（FR-W11）。 */
 const FAST_REFRESH_MS = 3_000
 const VIEW_KEY = 'inchway.admin.mapView'
-/** 没有活事件、也没有上次的视野时的默认视野：北京市中心（公开示例点，与试点无关）。 */
-const FALLBACK_VIEW = { lat: 39.915, lng: 116.404, zoom: 13 }
 
 const SEVERITIES = [1, 2, 3, 4, 5]
 

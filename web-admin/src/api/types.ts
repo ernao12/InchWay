@@ -38,5 +38,14 @@ export type WorkOrderStatus = WorkOrderSummary['status']
 export type WorkOrderAction = WorkOrderDetail['allowedActions'][number]
 export type OrgView = Schemas['OrgView']
 
+// 统计看板（FR-W06）
+export type KpiView = Schemas['KpiView']
+export type TrendDay = Schemas['TrendDay']
+export type TypeCount = Schemas['TypeCount']
+export type HexView = Schemas['HexView']
+export type HexCell = Schemas['HexCell']
+export type RecurrentPoint = Schemas['RecurrentPoint']
+export type ComplianceRow = Schemas['ComplianceRow']
+
 /** 请求声明的坐标系（铁律 1）。OSM 底图用 WGS84；换成高德底图后改用 GCJ02。 */
 export type Crs = 'GCJ02' | 'WGS84'

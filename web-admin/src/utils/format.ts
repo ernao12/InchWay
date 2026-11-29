@@ -33,6 +33,17 @@ export function formatPercent(p: number): string {
   return `${Math.round(p * 100)}%`
 }
 
+/** 时长：不到 1 小时按分钟，不到 2 天按小时（一位小数），再长按天。 */
+export function formatHours(hours: number): string {
+  if (hours < 1) {
+    return `${Math.max(1, Math.round(hours * 60))} 分钟`
+  }
+  if (hours < 48) {
+    return `${(Math.round(hours * 10) / 10).toString()} 小时`
+  }
+  return `${(Math.round((hours / 24) * 10) / 10).toString()} 天`
+}
+
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
 export function escapeHtml(s: string): string {

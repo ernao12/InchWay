@@ -399,6 +399,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stats/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 障碍类型分布
+         * @description 窗口内首次发现的事件（不含被驳回的），按数量降序
+         */
+        get: operations["types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 每日趋势
+         * @description 最近 days 天（含今天，北京时间）每天的上报数、办结工单数和按时办结数
+         */
+        get: operations["trend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/recurrent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 反复点位榜
+         * @description 复发次数 ≥ 2 的位置（同一位置出现 3 次及以上），按复发次数降序
+         */
+        get: operations["recurrent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/kpi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * KPI 行
+         * @description 活跃障碍数、今日上报、AI 初筛通过率、平均处置时长、整改及时率、超时未办；工单类指标处置单位账号只统计本单位
+         */
+        get: operations["kpi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/hex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 蜂窝聚合
+         * @description 可视范围内活事件（生效 + 疑似）按六边形格子聚合，权重 = Σ 严重度 × 当前可信度；只返回有事件的格子
+         */
+        get: operations["hex"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats/compliance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 合规统计
+         * @description 盲道连续性（A03、A05）、坡道（B01–B04）、电梯（D01）的问题数、整改率和整改后 30 天复发率
+         */
+        get: operations["compliance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/review-tasks": {
         parameters: {
             query?: never;
@@ -1215,6 +1335,280 @@ export interface components {
             records: components["schemas"]["UserView"][];
             /** Format: int64 */
             total: number;
+        };
+        ApiResponseListTypeCount: {
+            code: string;
+            message: string;
+            data: components["schemas"]["TypeCount"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 障碍类型分布的一行 */
+        TypeCount: {
+            /**
+             * @description 类型编码
+             * @example A01
+             */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /** @description 大类 A–E */
+            category: string;
+            /**
+             * Format: int64
+             * @description 事件数
+             */
+            count: number;
+        };
+        ApiResponseListTrendDay: {
+            code: string;
+            message: string;
+            data: components["schemas"]["TrendDay"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 趋势图的一天 */
+        TrendDay: {
+            /**
+             * Format: date
+             * @description 日期（北京时间）
+             * @example 2026-11-28
+             */
+            day: string;
+            /**
+             * Format: int64
+             * @description 当天提交的上报数
+             */
+            reports: number;
+            /**
+             * Format: int64
+             * @description 当天办结的工单数
+             */
+            ordersClosed: number;
+            /**
+             * Format: int64
+             * @description 其中在时限内办结的；当天的整改及时率 = ordersOnTime / ordersClosed
+             */
+            ordersOnTime: number;
+        };
+        ApiResponseListRecurrentPoint: {
+            code: string;
+            message: string;
+            data: components["schemas"]["RecurrentPoint"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 反复点位榜的一行 */
+        RecurrentPoint: {
+            /**
+             * Format: int64
+             * @description 这条复发链上最新的事件
+             */
+            eventId: number;
+            /** @description 类型编码 */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /** @description 最新事件的状态 */
+            status: string;
+            /**
+             * Format: int32
+             * @description 复发次数
+             */
+            recurrenceCount: number;
+            /**
+             * Format: date-time
+             * @description 最新事件的首次发现时间
+             */
+            firstSeenAt: string;
+            /**
+             * Format: double
+             * @description 经度（按 crs）
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度（按 crs）
+             */
+            lat: number;
+        };
+        ApiResponseKpiView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["KpiView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 统计看板 KPI 行 */
+        KpiView: {
+            /**
+             * Format: int32
+             * @description 统计窗口（天）：初筛通过率、平均处置时长、整改及时率都按最近这么多天算
+             */
+            days: number;
+            /**
+             * Format: int64
+             * @description 生效中的障碍数（主数字）
+             */
+            activeEvents: number;
+            /**
+             * Format: int64
+             * @description 疑似（待确认）的障碍数
+             */
+            pendingEvents: number;
+            /**
+             * Format: int64
+             * @description 今天（北京时间）提交的上报数
+             */
+            reportsToday: number;
+            /**
+             * Format: int64
+             * @description 窗口内提交、且 AI 给出了结论的上报数（识别失败的不计）
+             */
+            aiScreened: number;
+            /**
+             * Format: int64
+             * @description 其中 AI 判断有障碍的
+             */
+            aiPassed: number;
+            /**
+             * Format: double
+             * @description AI 初筛通过率 = aiPassed / aiScreened
+             */
+            aiPassRate: number | null;
+            /**
+             * Format: int64
+             * @description 窗口内办结（验收通过）的工单数
+             */
+            ordersClosed: number;
+            /**
+             * Format: int64
+             * @description 其中在时限内办结的
+             */
+            ordersOnTime: number;
+            /**
+             * Format: double
+             * @description 整改及时率 = ordersOnTime / ordersClosed
+             */
+            onTimeRate: number | null;
+            /**
+             * Format: double
+             * @description 平均处置时长（小时）：窗口内办结的工单从建单到办结的平均时长
+             */
+            avgHandlingHours: number | null;
+            /**
+             * Format: int64
+             * @description 未办结的工单数（不含已取消）
+             */
+            ordersOpen: number;
+            /**
+             * Format: int64
+             * @description 其中已超时的（督办对象）
+             */
+            ordersOverdue: number;
+            /**
+             * Format: int64
+             * @description 工单类指标只统计这个处置单位；null 表示全部单位
+             */
+            orgId: number | null;
+        };
+        ApiResponseHexView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["HexView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 蜂窝聚合的一个格子 */
+        HexCell: {
+            /**
+             * Format: int64
+             * @description 格网列号（ST_HexagonGrid 的 i）
+             */
+            i: number;
+            /**
+             * Format: int64
+             * @description 格网行号（ST_HexagonGrid 的 j）
+             */
+            j: number;
+            /**
+             * Format: int64
+             * @description 格子里的活事件数（生效 + 疑似）
+             */
+            count: number;
+            /**
+             * Format: double
+             * @description 风险权重：Σ 严重度 × 当前可信度
+             */
+            weight: number;
+            /** @description 六边形顶点 [lng, lat]，首尾相同，按 crs 声明的坐标系 */
+            ring: number[][];
+        };
+        /** @description 蜂窝聚合图层 */
+        HexView: {
+            /**
+             * Format: double
+             * @description 六边形边长（米，地面距离）
+             */
+            sizeM: number;
+            /**
+             * Format: double
+             * @description 格子里的最大风险权重（色阶上限）；没有格子时为 0
+             */
+            maxWeight: number;
+            /** @description 有活事件的格子，按权重降序 */
+            cells: components["schemas"]["HexCell"][];
+        };
+        ApiResponseListComplianceRow: {
+            code: string;
+            message: string;
+            data: components["schemas"]["ComplianceRow"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 合规统计的一行 */
+        ComplianceRow: {
+            /** @description 统计组：TACTILE 盲道连续性、RAMP 坡道、ELEVATOR 电梯 */
+            group: string;
+            /** @description 统计组名称 */
+            label: string;
+            /** @description 包含的类型编码 */
+            typeCodes: string[];
+            /**
+             * Format: int64
+             * @description 问题数
+             */
+            problems: number;
+            /**
+             * Format: int64
+             * @description 其中仍在生效或疑似的
+             */
+            open: number;
+            /**
+             * Format: int64
+             * @description 其中经工单验收整改的
+             */
+            rectified: number;
+            /**
+             * Format: double
+             * @description 整改率 = rectified / problems
+             */
+            rectificationRate: number | null;
+            /**
+             * Format: int64
+             * @description 整改已满 30 天的（复发率的分母）
+             */
+            observed: number;
+            /**
+             * Format: int64
+             * @description 其中整改后 30 天内同一位置复发的
+             */
+            recurred: number;
+            /**
+             * Format: double
+             * @description 整改后 30 天复发率 = recurred / observed
+             */
+            recurrenceRate: number | null;
         };
         ApiResponsePageResultReviewTaskSummary: {
             code: string;
@@ -2390,6 +2784,157 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResultUserView"];
+                };
+            };
+        };
+    };
+    types: {
+        parameters: {
+            query?: {
+                /** @description 统计窗口（天） */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListTypeCount"];
+                };
+            };
+        };
+    };
+    trend: {
+        parameters: {
+            query?: {
+                /** @description 天数 */
+                days?: number;
+                /** @description 只统计这个处置单位的工单（处置单位账号忽略此项） */
+                orgId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListTrendDay"];
+                };
+            };
+        };
+    };
+    recurrent: {
+        parameters: {
+            query?: {
+                /** @description 条数（1–100） */
+                limit?: number;
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListRecurrentPoint"];
+                };
+            };
+        };
+    };
+    kpi: {
+        parameters: {
+            query?: {
+                /** @description 统计窗口（天） */
+                days?: number;
+                /** @description 只统计这个处置单位的工单（处置单位账号忽略此项） */
+                orgId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseKpiView"];
+                };
+            };
+        };
+    };
+    hex: {
+        parameters: {
+            query: {
+                /**
+                 * @description 可视范围：minLng,minLat,maxLng,maxLat
+                 * @example 116.39,39.90,116.42,39.93
+                 */
+                bbox: string;
+                /** @description 六边形边长（米，25–5000） */
+                sizeM?: number;
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHexView"];
+                };
+            };
+        };
+    };
+    compliance: {
+        parameters: {
+            query?: {
+                /** @description 统计窗口（天） */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListComplianceRow"];
                 };
             };
         };

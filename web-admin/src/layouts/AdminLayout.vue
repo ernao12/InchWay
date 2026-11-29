@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DocumentChecked, MapLocation, Tickets } from '@element-plus/icons-vue'
+import { DataAnalysis, DocumentChecked, MapLocation, Tickets } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -65,7 +65,7 @@ async function onLogout(): Promise<void> {
         <template v-if="narrow">寸步</template>
         <template v-else>寸步无碍<span>管理端</span></template>
       </div>
-      <!-- 页面清单见规划 §7.3：复核工作台（W3）、工单（W4）、看板（W5）等随功能加入 -->
+      <!-- 页面清单见规划 §7.3：复核工作台（W3）、工单与统计看板（W4）等随功能加入 -->
       <el-menu
         :default-active="route.path"
         :collapse="narrow"
@@ -76,6 +76,10 @@ async function onLogout(): Promise<void> {
         <el-menu-item index="/map">
           <el-icon><MapLocation /></el-icon>
           <span>障碍事件地图</span>
+        </el-menu-item>
+        <el-menu-item index="/dashboard">
+          <el-icon><DataAnalysis /></el-icon>
+          <span>统计看板</span>
         </el-menu-item>
         <el-menu-item index="/work-orders">
           <el-icon><Tickets /></el-icon>
