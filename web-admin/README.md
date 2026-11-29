@@ -70,6 +70,15 @@ npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://loc
 
 详情页还有流转记录（含整改照片）和这个位置 30 米内、近 180 天的历史事件，反复点位会标出来。
 
+## 统计看板（`/dashboard`）
+
+最上面一行选统计窗口（近 7 / 30 / 90 天），作用于 KPI 里的比例和时长、按天明细、类型分布和合规统计；蜂窝图和反复点位榜看的是“现在”。各项口径见规划 §7.3。
+
+- KPI 行：生效中的障碍（主数字）、今日上报、AI 初筛通过率、平均处置时长、整改及时率、超时未办（点进去是只看超时的工单列表）。处置单位账号的工单类指标只统计本单位。
+- 类型分布用 HTML 表格画条形，本身就是表格视图；蜂窝图层随缩放换格子大小（边长 25 米–3.2 公里），色阶阈值固定，悬停看格子里的事件数和风险权重，键盘和读屏用户用下方的表格视图定位。
+- 上报量和整改及时率的折线图等引入 ECharts 后补上，现在先给汇总和按天明细。
+- 每分钟自动刷新一次，演示时钟加速时 5 秒一次。
+
 ## 演示时钟
 
 后端设置 `DEMO_CLOCK_ENABLED=true`（并建议 `FUSION_TICK_INTERVAL=2s`）后，页头会一直显示“演示时钟 ×N · 演示时间”角标，让观众知道时间被加速了（规划 §7.1）。点角标打开控制面板：倍速 ×1 / ×60 / ×3600、向前跳 1 小时 / 1 天、复位到真实时间；只有运营和超级管理员能调整。加速时地图 3 秒、事件详情 2 秒刷新一次。
@@ -80,12 +89,12 @@ npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://loc
 
 ```text
 src/
-├─ api/            # http.ts 统一响应拆包与令牌；types.ts 生成类型的别名；admin.ts 管理端接口
+├─ api/            # http.ts 统一响应拆包与令牌；types.ts 生成类型的别名；admin.ts 管理端接口；stats.ts 统计
 ├─ stores/         # auth 登录状态、demoClock 演示时钟
 ├─ router/         # 路由与登录守卫
 ├─ layouts/        # AdminLayout：侧栏 + 顶栏
-├─ components/     # CredibilityTimeline 可信度时间线
-├─ views/          # LoginView 登录、EventMapView 障碍事件地图、ReviewWorkbench 复核工作台、EventDetailView 事件详情、WorkOrderList / WorkOrderDetailView 工单
-├─ map/markers.ts  # 事件点 SVG（地图、图例、列表共用）
+├─ components/     # CredibilityTimeline 可信度时间线、HexMap 蜂窝图层、TypeBars 类型分布条形表
+├─ views/          # LoginView 登录、EventMapView 障碍事件地图、DashboardView 统计看板、ReviewWorkbench 复核工作台、EventDetailView 事件详情、WorkOrderList / WorkOrderDetailView 工单
+├─ map/            # markers.ts 事件点 SVG（地图、图例、列表共用）；basemap.ts 底图与坐标系
 └─ utils/          # 文字标签、时间格式（北京时间）
 ```
