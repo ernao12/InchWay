@@ -31,5 +31,12 @@ export type DecisionRequest = Schemas['DecisionRequest']
 export type DecisionResult = Schemas['DecisionResult']
 export type OriginalPhotoView = Schemas['OriginalPhotoView']
 
+export type WorkOrderSummary = Schemas['WorkOrderSummary']
+export type WorkOrderPage = Schemas['PageResultWorkOrderSummary']
+export type WorkOrderDetail = Schemas['WorkOrderDetail']
+export type WorkOrderStatus = WorkOrderSummary['status']
+export type WorkOrderAction = WorkOrderDetail['allowedActions'][number]
+export type OrgView = Schemas['OrgView']
+
 /** 请求声明的坐标系（铁律 1）。OSM 底图用 WGS84；换成高德底图后改用 GCJ02。 */
 export type Crs = 'GCJ02' | 'WGS84'

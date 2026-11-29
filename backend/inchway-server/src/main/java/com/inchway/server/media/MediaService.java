@@ -37,6 +37,15 @@ public class MediaService {
 
     /** 存一张上报原图，键为 reports/年/月/日/随机ID.扩展名（日期按 UTC）。 */
     public StoredMedia storeReportPhoto(byte[] content) {
+        return store("reports", content);
+    }
+
+    /** 存一张工单整改照片，键为 orders/年/月/日/随机ID.扩展名（私有桶，和上报原图同样校验）。 */
+    public StoredMedia storeOrderPhoto(byte[] content) {
+        return store("orders", content);
+    }
+
+    private StoredMedia store(String prefix, byte[] content) {
         if (content == null || content.length == 0) {
             throw new BizException(ErrorCode.PARAM_INVALID, "照片不能为空");
         }
@@ -45,7 +54,7 @@ public class MediaService {
         }
         ImageInfo info = inspect(content);
         LocalDate day = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        String key = String.format("reports/%04d/%02d/%02d/%s.%s",
+        String key = String.format("%s/%04d/%02d/%02d/%s.%s", prefix,
                 day.getYear(), day.getMonthValue(), day.getDayOfMonth(), UUID.randomUUID(), info.extension());
         storage.put(properties.rawBucket(), key, content, info.contentType());
         return new StoredMedia(properties.rawBucket(), key, info.contentType(), content.length, info.width(), info.height());

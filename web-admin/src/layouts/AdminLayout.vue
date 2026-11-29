@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DocumentChecked, MapLocation } from '@element-plus/icons-vue'
+import { DocumentChecked, MapLocation, Tickets } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -76,6 +76,10 @@ async function onLogout(): Promise<void> {
         <el-menu-item index="/map">
           <el-icon><MapLocation /></el-icon>
           <span>障碍事件地图</span>
+        </el-menu-item>
+        <el-menu-item index="/work-orders">
+          <el-icon><Tickets /></el-icon>
+          <span>工单</span>
         </el-menu-item>
         <el-menu-item v-if="canReview" index="/review">
           <el-icon><DocumentChecked /></el-icon>

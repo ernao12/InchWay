@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -24,6 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>各方法自己开事务；调用方已有事务时加入调用方的事务，让融合和“标记上报已提交”“关闭复核任务”等写入一起成败。
  * 冲突重试前都没有写入，所以在调用方的事务里重试也安全。
+ *
+ * <p>每次成功写入后发布 {@link EventUpdated}（同一事务里同步处理），工单模块据此建单或取消。
  */
 @Service
 public class FusionService {
@@ -40,12 +43,15 @@ public class FusionService {
     private final FusionEngine engine;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final ApplicationEventPublisher publisher;
 
-    public FusionService(EventRepository events, FusionEngine engine, TransactionTemplate tx, Clock clock) {
+    public FusionService(EventRepository events, FusionEngine engine, TransactionTemplate tx, Clock clock,
+                         ApplicationEventPublisher publisher) {
         this.events = events;
         this.engine = engine;
         this.tx = tx;
         this.clock = clock;
+        this.publisher = publisher;
     }
 
     /**
@@ -120,6 +126,31 @@ public class FusionService {
                 return null;
             }
             events.insertEvidence(eventId, record, reportId);
+            publisher.publishEvent(new EventUpdated(eventId, EventStatus.valueOf(row.status()), e.status(),
+                    row.severity(), row.typeCode()));
+            return Optional.of(new FusionOutcome(eventId, true, e.status(), engine.credibility(e),
+                    row.recurrenceCount()));
+        }));
+    }
+
+    /**
+     * 工单验收通过（§6.2.2）：ℓ ← logit 0.02，事件转为 RESOLVED。事件已经结束时不改动事件，返回 empty。
+     */
+    public Optional<FusionOutcome> resolveByOrder(long eventId) {
+        return withRetry(() -> tx.execute(status -> {
+            EventRepository.EventRow row = events.findById(eventId)
+                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "事件不存在"));
+            if (!isLive(row.status())) {
+                return Optional.empty();
+            }
+            ObstacleEvent e = events.toDomain(row, engine.params().diversityWindow(), clock.instant());
+            EvidenceRecord record = engine.apply(e, Evidence.orderResolved());
+            if (!events.update(row, e, 1, row.severity())) {
+                return null;
+            }
+            events.insertEvidence(eventId, record, null);
+            publisher.publishEvent(new EventUpdated(eventId, EventStatus.valueOf(row.status()), e.status(),
+                    row.severity(), row.typeCode()));
             return Optional.of(new FusionOutcome(eventId, true, e.status(), engine.credibility(e),
                     row.recurrenceCount()));
         }));
@@ -145,6 +176,8 @@ public class FusionService {
             for (EvidenceRecord record : records) {
                 events.insertEvidence(row.id(), record, reportId);
             }
+            publisher.publishEvent(new EventUpdated(row.id(), EventStatus.valueOf(row.status()), e.status(),
+                    Math.max(row.severity(), severity), row.typeCode()));
             return new FusionOutcome(row.id(), true, e.status(), engine.credibility(e), row.recurrenceCount());
         }
         Optional<EventRepository.EventRow> previous =
@@ -158,6 +191,7 @@ public class FusionService {
         for (EvidenceRecord record : records) {
             events.insertEvidence(id, record, reportId);
         }
+        publisher.publishEvent(new EventUpdated(id, null, e.status(), severity, type.code()));
         return new FusionOutcome(id, false, e.status(), engine.credibility(e), recurrence);
     }
 

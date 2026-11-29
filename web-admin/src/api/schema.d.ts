@@ -81,6 +81,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/work-orders/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 验收
+         * @description 待验收 → 办结（事件转为已处置）或回到处置中；运营、审核员、超级管理员
+         */
+        post: operations["verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/work-orders/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 开始处置
+         * @description 已接单 → 处置中；所属处置单位
+         */
+        post: operations["start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/work-orders/{id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 退回
+         * @description 已派单 → 待派单（不是本单位职责）；所属处置单位
+         */
+        post: operations["returnToDispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/work-orders/{id}/rectification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 上传整改照片
+         * @description 处置中 → 待验收；所属处置单位；照片 JPEG 或 PNG，最大 10 MB
+         */
+        post: operations["rectify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/work-orders/{id}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 派单
+         * @description 待派单 → 已派单；运营、超级管理员
+         */
+        post: operations["dispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/work-orders/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 接单
+         * @description 已派单 → 已接单；所属处置单位
+         */
+        post: operations["accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/review-tasks/{id}/decision": {
         parameters: {
             query?: never;
@@ -219,6 +339,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/work-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 工单列表
+         * @description 超时的排前面，其余按时限由近到远；处置单位只看到本单位的
+         */
+        get: operations["list_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/work-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 工单详情
+         * @description 流转记录（含整改照片）、同一位置的历史事件、当前用户能做的操作
+         */
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -230,7 +390,7 @@ export interface paths {
          * 分页列出用户
          * @description 需要管理端角色
          */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -270,7 +430,7 @@ export interface paths {
          * 复核任务详情
          * @description 照片默认给打码版；原图另外申请（会记审计）
          */
-        get: operations["detail"];
+        get: operations["detail_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -291,6 +451,26 @@ export interface paths {
          * @description 返回原图的临时链接，每次申请都记一条审计
          */
         get: operations["originalPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 组织列表
+         * @description 派单时选择处置单位用
+         */
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -576,6 +756,98 @@ export interface components {
             /** @description 状态：ACTIVE 或 DISABLED */
             status: string;
         };
+        /** @description 验收工单 */
+        VerifyRequest: {
+            /** @description 是否通过 */
+            passed: boolean;
+            /** @description 说明（不通过时建议写明原因） */
+            comment?: string;
+        };
+        ApiResponseWorkOrderSummary: {
+            code: string;
+            message: string;
+            data: components["schemas"]["WorkOrderSummary"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 工单 */
+        WorkOrderSummary: {
+            /**
+             * Format: int64
+             * @description 工单 ID
+             */
+            id: number;
+            /**
+             * Format: int64
+             * @description 事件 ID
+             */
+            eventId: number;
+            /**
+             * @description 状态
+             * @enum {string}
+             */
+            status: "TO_DISPATCH" | "DISPATCHED" | "ACCEPTED" | "PROCESSING" | "TO_VERIFY" | "CLOSED" | "CANCELLED";
+            /**
+             * Format: int32
+             * @description 建单时的严重等级（决定时限）
+             */
+            severity: number;
+            /** @description 障碍类型编码 */
+            typeCode: string;
+            /** @description 障碍类型名称 */
+            typeName: string;
+            /** @description 事件当前状态 */
+            eventStatus: string;
+            /**
+             * Format: int64
+             * @description 处置单位 ID，待派单时为 null
+             */
+            orgId: number | null;
+            /** @description 处置单位名称，待派单时为 null */
+            orgName: string | null;
+            /**
+             * Format: date-time
+             * @description 处置时限
+             */
+            slaDeadline: string;
+            /** @description 是否超时（未办结且已过时限；按服务端当前时刻现算） */
+            overdue: boolean;
+            /**
+             * Format: int32
+             * @description 该位置的复发次数，≥ 2 即反复点位
+             */
+            recurrenceCount: number;
+            /**
+             * Format: date-time
+             * @description 建单时间
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description 派单时间
+             */
+            dispatchedAt: string | null;
+            /**
+             * Format: date-time
+             * @description 办结或取消时间
+             */
+            closedAt: string | null;
+        };
+        /** @description 退回工单 */
+        ReturnRequest: {
+            /** @description 退回原因 */
+            comment: string;
+        };
+        /** @description 派单 */
+        DispatchRequest: {
+            /**
+             * Format: int64
+             * @description 处置单位 ID
+             */
+            orgId: number;
+            /** @description 说明 */
+            comment?: string;
+        };
         /** @description 复核结论 */
         DecisionRequest: {
             /**
@@ -824,6 +1096,113 @@ export interface components {
             data: components["schemas"]["UserView"];
             traceId: string;
             success: boolean;
+        };
+        ApiResponsePageResultWorkOrderSummary: {
+            code: string;
+            message: string;
+            data: components["schemas"]["PageResultWorkOrderSummary"];
+            traceId: string;
+            success: boolean;
+        };
+        PageResultWorkOrderSummary: {
+            records: components["schemas"]["WorkOrderSummary"][];
+            /** Format: int64 */
+            total: number;
+        };
+        ApiResponseWorkOrderDetail: {
+            code: string;
+            message: string;
+            data: components["schemas"]["WorkOrderDetail"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 工单位置的历史事件 */
+        LocationHistory: {
+            /**
+             * Format: int64
+             * @description 事件 ID
+             */
+            eventId: number;
+            /** @description 类型编码 */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /** @description 状态 */
+            status: string;
+            /**
+             * Format: date-time
+             * @description 首次发现时间
+             */
+            firstSeenAt: string;
+            /**
+             * Format: int32
+             * @description 复发次数
+             */
+            recurrenceCount: number;
+            /**
+             * Format: double
+             * @description 离工单位置的距离（米）
+             */
+            distanceM: number;
+        };
+        /** @description 工单详情 */
+        WorkOrderDetail: {
+            /** @description 概况 */
+            order: components["schemas"]["WorkOrderSummary"];
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat: number;
+            /** @description 坐标系 */
+            crs: string;
+            /** @description 流转记录，按时间排序 */
+            logs: components["schemas"]["WorkOrderLogView"][];
+            /** @description 同一位置 30 米内、近 180 天的其他事件（反复点位醒目标出，FR-W05） */
+            history: components["schemas"]["LocationHistory"][];
+            /** @description 当前用户现在能做的操作 */
+            allowedActions: ("CREATE" | "DISPATCH" | "RETURN" | "ACCEPT" | "START" | "RECTIFY" | "VERIFY_PASS" | "VERIFY_FAIL" | "CANCEL")[];
+        };
+        /** @description 工单流转记录 */
+        WorkOrderLogView: {
+            /**
+             * Format: int64
+             * @description 记录 ID
+             */
+            id: number;
+            /**
+             * @description 操作
+             * @enum {string}
+             */
+            action: "CREATE" | "DISPATCH" | "RETURN" | "ACCEPT" | "START" | "RECTIFY" | "VERIFY_PASS" | "VERIFY_FAIL" | "CANCEL";
+            /**
+             * @description 操作前状态；建单时为 null
+             * @enum {string|null}
+             */
+            fromStatus: "TO_DISPATCH" | "DISPATCHED" | "ACCEPTED" | "PROCESSING" | "TO_VERIFY" | "CLOSED" | "CANCELLED" | null;
+            /**
+             * @description 操作后状态
+             * @enum {string}
+             */
+            toStatus: "TO_DISPATCH" | "DISPATCHED" | "ACCEPTED" | "PROCESSING" | "TO_VERIFY" | "CLOSED" | "CANCELLED";
+            /** @description 操作人；系统自动操作为 null */
+            operatorName: string | null;
+            /** @description 派单目标单位 */
+            orgName: string | null;
+            /** @description 说明 */
+            comment: string | null;
+            /** @description 整改照片的临时链接（15 分钟有效） */
+            photoUrl: string | null;
+            /**
+             * Format: date-time
+             * @description 时间
+             */
+            createdAt: string;
         };
         ApiResponsePageResultUserView: {
             code: string;
@@ -1157,6 +1536,25 @@ export interface components {
              * @description 链接有效期（秒）
              */
             expiresInSeconds: number;
+        };
+        ApiResponseListOrgView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["OrgView"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 组织 */
+        OrgView: {
+            /**
+             * Format: int64
+             * @description 组织 ID
+             */
+            id: number;
+            /** @description 名称 */
+            name: string;
+            /** @description 类型：MUNICIPAL 市政、PROPERTY 物业、METRO 地铁运营、BIKE_SHARING 共享单车企业、NGO 公益组织、PLATFORM 平台 */
+            orgType: string;
         };
         ApiResponseListMapEventView: {
             code: string;
@@ -1575,6 +1973,163 @@ export interface operations {
             };
         };
     };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkOrderSummary"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkOrderSummary"];
+                };
+            };
+        };
+    };
+    returnToDispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkOrderSummary"];
+                };
+            };
+        };
+    };
+    rectify: {
+        parameters: {
+            query?: {
+                /** @description 整改说明 */
+                comment?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 整改后的照片
+                     */
+                    photo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkOrderSummary"];
+                };
+            };
+        };
+    };
+    dispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkOrderSummary"];
+                };
+            };
+        };
+    };
+    accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkOrderSummary"];
+                };
+            };
+        };
+    };
     decide: {
         parameters: {
             query?: never;
@@ -1765,6 +2320,60 @@ export interface operations {
     list_1: {
         parameters: {
             query?: {
+                /** @description 按状态筛选 */
+                status?: "TO_DISPATCH" | "DISPATCHED" | "ACCEPTED" | "PROCESSING" | "TO_VERIFY" | "CLOSED" | "CANCELLED";
+                /** @description 按处置单位筛选（处置单位账号忽略此项） */
+                orgId?: number;
+                /** @description 只看超时的 */
+                overdue?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePageResultWorkOrderSummary"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: {
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWorkOrderDetail"];
+                };
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: {
                 page?: number;
                 size?: number;
             };
@@ -1808,7 +2417,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    detail_1: {
         parameters: {
             query?: {
                 /** @description 坐标系：GCJ02（默认）或 WGS84 */
@@ -1851,6 +2460,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseOriginalPhotoView"];
+                };
+            };
+        };
+    };
+    list_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListOrgView"];
                 };
             };
         };

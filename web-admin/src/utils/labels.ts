@@ -77,3 +77,46 @@ export const REVIEW_REASON_COLOR: Record<string, string> = {
   AI_FAILED: '#fab219',
   HIGH_SEVERITY: '#ec835a',
 }
+
+/** 工单状态（后端 WorkOrderStatus，规划 §7.1）。 */
+export const WORK_ORDER_STATUS_LABEL: Record<string, string> = {
+  TO_DISPATCH: '待派单',
+  DISPATCHED: '已派单',
+  ACCEPTED: '已接单',
+  PROCESSING: '处置中',
+  TO_VERIFY: '待验收',
+  CLOSED: '已办结',
+  CANCELLED: '已取消',
+}
+
+/** 工单状态的点色：待办的用警告黄，处置中用主色蓝，办结用中性灰。 */
+export const WORK_ORDER_STATUS_COLOR: Record<string, string> = {
+  TO_DISPATCH: '#fab219',
+  DISPATCHED: '#fab219',
+  ACCEPTED: '#2a78d6',
+  PROCESSING: '#2a78d6',
+  TO_VERIFY: '#ec835a',
+  CLOSED: '#8f959e',
+  CANCELLED: '#8f959e',
+}
+
+/** 工单操作（后端 WorkOrderAction）。 */
+export const WORK_ORDER_ACTION_LABEL: Record<string, string> = {
+  CREATE: '建单',
+  DISPATCH: '派单',
+  RETURN: '退回',
+  ACCEPT: '接单',
+  START: '开始处置',
+  RECTIFY: '上传整改照片',
+  VERIFY_PASS: '验收通过',
+  VERIFY_FAIL: '验收不通过',
+  CANCEL: '取消',
+}
+
+/** 距时限还有多久（负数表示已超时多久），精确到小时或分钟。 */
+export function slaText(deadlineMs: number, nowMs: number): string {
+  const diff = deadlineMs - nowMs
+  const abs = Math.abs(diff)
+  const text = abs >= 3_600_000 ? `${Math.round(abs / 3_600_000)} 小时` : `${Math.max(1, Math.round(abs / 60_000))} 分钟`
+  return diff >= 0 ? `剩余 ${text}` : `超时 ${text}`
+}

@@ -31,6 +31,18 @@ export const router = createRouter({
           meta: { title: '事件详情' },
         },
         {
+          path: 'work-orders',
+          name: 'work-orders',
+          component: () => import('../views/WorkOrderList.vue'),
+          meta: { title: '工单' },
+        },
+        {
+          path: 'work-orders/:id',
+          name: 'work-order-detail',
+          component: () => import('../views/WorkOrderDetailView.vue'),
+          meta: { title: '工单详情' },
+        },
+        {
           path: 'review',
           name: 'review',
           component: () => import('../views/ReviewWorkbench.vue'),
