@@ -101,6 +101,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/demo-clock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 演示时钟状态
+         * @description 管理端页头据此显示“演示时钟 ×N”角标；没启用时 enabled 为 false
+         */
+        get: operations["status"];
+        put?: never;
+        /**
+         * 调整演示时钟
+         * @description 设置倍速、向前跳、复位到真实时间；只在 DEMO_CLOCK_ENABLED=true 时可用；运营、超级管理员
+         */
+        post: operations["update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{id}": {
         parameters: {
             query?: never;
@@ -615,6 +639,50 @@ export interface components {
             reporterReliability: number;
             /** @description 补充说明，例如“事件已经结束，只记录了审核结论” */
             note: string | null;
+        };
+        /** @description 调整演示时钟 */
+        DemoClockRequest: {
+            /**
+             * Format: int64
+             * @description 新倍速 1–86400（如 1、60、3600）；不填不改
+             * @example 3600
+             */
+            speed: number;
+            /**
+             * Format: int64
+             * @description 向前跳多少秒（0–2592000，即 30 天）；不填不跳
+             * @example 3600
+             */
+            advanceSeconds: number;
+            /** @description true 表示先复位到真实时间、倍速 ×1 */
+            reset: boolean;
+        };
+        ApiResponseDemoClockView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["DemoClockView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 演示时钟状态 */
+        DemoClockView: {
+            /** @description 是否启用了演示时钟（DEMO_CLOCK_ENABLED=true） */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description 倍速，1 表示和真实时间一样快
+             */
+            speed: number;
+            /**
+             * Format: date-time
+             * @description 服务端当前时刻（演示时间）
+             */
+            now: string;
+            /**
+             * Format: int64
+             * @description 演示时间比真实时间快了多少秒
+             */
+            offsetSeconds: number;
         };
         ApiResponsePageResultReportView: {
             code: string;
@@ -1529,6 +1597,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseDecisionResult"];
+                };
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDemoClockView"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoClockRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDemoClockView"];
                 };
             };
         };

@@ -14,6 +14,8 @@
         "-Dspring.datasource.url=jdbc:postgresql://localhost:15432/inchway_test",
         "-Dinchway.demo.password=Test-Pass-2026",
         "-Dinchway.ai.mode=mock",
+        "-Dinchway.demo.clock-enabled=true",
+        "-Dinchway.fusion.tick-interval=2s",
         "-jar",
         "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar"
       ],

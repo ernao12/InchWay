@@ -84,10 +84,13 @@ inchway:
       severity: 2
   fusion:
     scheduler-enabled: true
-    tick-interval: 60s
+    # 状态检查的间隔（真实时间）；打开演示时钟加速时调小（如 2s），否则跃迁会按演示时间晚很多才被发现
+    tick-interval: ${FUSION_TICK_INTERVAL:60s}
   demo:
     # 配置了才创建演示账号（DemoAccountSeeder），所有演示账号共用这个密码
     password: ${DEMO_PASSWORD:}
+    # 演示时钟（FR-W11）：true 时全局时钟换成可加速的演示时钟，管理端可设 ×1、×60、×3600；生产环境不要打开
+    clock-enabled: ${DEMO_CLOCK_ENABLED:false}
 
 springdoc:
   api-docs:

@@ -3,6 +3,7 @@ import L from 'leaflet'
 import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useDemoClockStore } from '../stores/demoClock'
 import { fetchEventExtent, fetchEventsInViewport, type Bbox } from '../api/admin'
 import { ApiError, CODE_CANCELED } from '../api/http'
 import type { Crs, EventExtent, MapEvent } from '../api/types'
@@ -24,6 +25,8 @@ const MAX_SPAN_DEG = 1
 const MAX_ROWS = 1000
 /** 可信度随时间衰减，后端按请求时刻现算，所以定时刷新。 */
 const REFRESH_MS = 30_000
+/** 演示时钟加速时改为 3 秒刷新一次，衰减过程看得见（FR-W11）。 */
+const FAST_REFRESH_MS = 3_000
 const VIEW_KEY = 'inchway.admin.mapView'
 /** 没有活事件、也没有上次的视野时的默认视野：北京市中心（公开示例点，与试点无关）。 */
 const FALLBACK_VIEW = { lat: 39.915, lng: 116.404, zoom: 13 }
@@ -32,6 +35,8 @@ const SEVERITIES = [1, 2, 3, 4, 5]
 
 const route = useRoute()
 const router = useRouter()
+const demo = useDemoClockStore()
+const refreshMs = computed(() => (demo.accelerated ? FAST_REFRESH_MS : REFRESH_MS))
 const CATEGORIES = Object.keys(CATEGORY_LABEL)
 
 const mapEl = ref<HTMLDivElement | null>(null)
@@ -234,11 +239,11 @@ function restartAutoRefresh(): void {
       if (!document.hidden) {
         void load()
       }
-    }, REFRESH_MS)
+    }, refreshMs.value)
   }
 }
 
-watch(autoRefresh, restartAutoRefresh)
+watch([autoRefresh, refreshMs], restartAutoRefresh)
 
 async function loadExtent(): Promise<EventExtent | null> {
   try {
@@ -397,7 +402,7 @@ onBeforeUnmount(() => {
         </el-checkbox-group>
       </div>
       <div class="actions">
-        <el-switch v-model="autoRefresh" active-text="每 30 秒刷新" />
+        <el-switch v-model="autoRefresh" :active-text="`每 ${refreshMs / 1000} 秒刷新`" />
         <el-button :loading="loading" @click="load">刷新</el-button>
         <el-button @click="showAll">查看全部事件</el-button>
       </div>

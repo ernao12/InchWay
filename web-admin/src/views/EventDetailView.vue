@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useDemoClockStore } from '../stores/demoClock'
 import { fetchEventTimeline } from '../api/admin'
 import type { EventTimeline } from '../api/types'
 import CredibilityTimeline from '../components/CredibilityTimeline.vue'
 import { formatDateTime, formatPercent, formatTime } from '../utils/format'
 import { CATEGORY_LABEL, EVIDENCE_LABEL, STATUS_COLOR, STATUS_LABEL, severityText } from '../utils/labels'
 
-/** 事件详情 + 可信度时间线（规划 §7.3 页面清单 /events/:id ★）。活事件每 15 秒刷新一次，曲线随时间向右延伸。 */
+/**
+ * 事件详情 + 可信度时间线（规划 §7.3 页面清单 /events/:id ★）。活事件每 15 秒刷新一次，曲线随时间向右延伸；
+ * 演示时钟加速时改为 2 秒一次（规划 §7.3：演示时钟加速时，曲线实时向右延伸）。
+ */
 const REFRESH_MS = 15_000
+const FAST_REFRESH_MS = 2_000
 
 const route = useRoute()
 const router = useRouter()
+const demo = useDemoClockStore()
+const refreshMs = computed(() => (demo.accelerated ? FAST_REFRESH_MS : REFRESH_MS))
 const id = computed(() => Number(route.params.id))
 const timeline = ref<EventTimeline | null>(null)
 const loading = ref(false)
@@ -47,8 +54,10 @@ function restartTimer(): void {
   window.clearInterval(timer)
   timer = window.setInterval(() => {
     if (autoRefresh.value && live.value && !document.hidden) void load()
-  }, REFRESH_MS)
+  }, refreshMs.value)
 }
+
+watch(refreshMs, restartTimer)
 
 function showOnMap(): void {
   const e = event.value
@@ -74,7 +83,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
   <section class="detail">
     <div class="topbar">
       <el-button text @click="router.back()">← 返回</el-button>
-      <el-switch v-model="autoRefresh" active-text="活事件每 15 秒刷新" />
+      <el-switch v-model="autoRefresh" :active-text="`活事件每 ${refreshMs / 1000} 秒刷新`" />
       <el-button :loading="loading" @click="load">刷新</el-button>
     </div>
 

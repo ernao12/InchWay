@@ -16,6 +16,13 @@ export type EventTimeline = Schemas['EventTimelineView']
 export type TimelineEvidence = Schemas['TimelineEvidence']
 export type CurvePoint = Schemas['CurvePoint']
 
+export type DemoClockView = Schemas['DemoClockView']
+/**
+ * 三项都可选（按“先复位、再向前跳、再设倍速”组合）。这种没有任何必填字段的请求体，OpenAPI 里没有 required 列表，
+ * 生成类型时的 --properties-required-by-default 会把字段都当成必填，所以这里用 Partial 还原。
+ */
+export type DemoClockRequest = Partial<Schemas['DemoClockRequest']>
+
 export type ReviewTaskSummary = Schemas['ReviewTaskSummary']
 export type ReviewQueuePage = Schemas['PageResultReviewTaskSummary']
 export type ReviewTaskDetail = Schemas['ReviewTaskDetail']
