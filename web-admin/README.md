@@ -58,6 +58,18 @@ npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://loc
 - 活事件每 15 秒刷新一次，曲线随时间向右延伸；“在地图上查看”回到地图并定位到这个事件。
 - 时间线图是 SVG 自绘的（`src/components/CredibilityTimeline.vue`），没有引入 ECharts。
 
+## 工单（`/work-orders`）
+
+事件生效且严重度 ≥ 3 时后端自动建单。列表里超时的排前面，处置单位账号只看到本单位的工单；详情页按后端返回的“当前用户能做的操作”显示按钮：
+
+| 角色 | 能做的 |
+|---|---|
+| 运营、超级管理员 | 待派单时选处置单位派单（组织还没画责任区，现在都靠手动派） |
+| 处置单位（所属单位） | 接单或退回（退回要写原因）→ 开始处置 → 上传整改照片 |
+| 运营、审核员、超级管理员 | 验收通过（事件转为已处置）或不通过（回到处置中） |
+
+详情页还有流转记录（含整改照片）和这个位置 30 米内、近 180 天的历史事件，反复点位会标出来。
+
 ## 演示时钟
 
 后端设置 `DEMO_CLOCK_ENABLED=true`（并建议 `FUSION_TICK_INTERVAL=2s`）后，页头会一直显示“演示时钟 ×N · 演示时间”角标，让观众知道时间被加速了（规划 §7.1）。点角标打开控制面板：倍速 ×1 / ×60 / ×3600、向前跳 1 小时 / 1 天、复位到真实时间；只有运营和超级管理员能调整。加速时地图 3 秒、事件详情 2 秒刷新一次。
@@ -73,7 +85,7 @@ src/
 ├─ router/         # 路由与登录守卫
 ├─ layouts/        # AdminLayout：侧栏 + 顶栏
 ├─ components/     # CredibilityTimeline 可信度时间线
-├─ views/          # LoginView 登录、EventMapView 障碍事件地图、ReviewWorkbench 复核工作台、EventDetailView 事件详情
+├─ views/          # LoginView 登录、EventMapView 障碍事件地图、ReviewWorkbench 复核工作台、EventDetailView 事件详情、WorkOrderList / WorkOrderDetailView 工单
 ├─ map/markers.ts  # 事件点 SVG（地图、图例、列表共用）
 └─ utils/          # 文字标签、时间格式（北京时间）
 ```
