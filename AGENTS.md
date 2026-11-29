@@ -70,7 +70,7 @@ cd uniapp && npm run api:types
 ```
 
 - 前端端口避开了 Vite 默认的 5173：Windows 重启后会重新保留一批端口，5173 曾落在保留段里（见 `deploy/README.md`）。
-- Claude 桌面版的预览配置在 `.claude/launch.json`：`backend`（开发库）、`backend-testdb`（测试库 + 测试夹具里的演示密码 + 模拟 AI，界面联调用，跑后端测试前先停掉它，测试会强制重建测试库）、`web-admin`、`uniapp-h5`。
+- Claude 桌面版的预览配置在 `.claude/launch.json`：`backend`（开发库）、`backend-testdb`（测试库 + 测试夹具里的演示密码 + 模拟 AI + 演示时钟，界面联调用，跑后端测试前先停掉它，测试会强制重建测试库）、`web-admin`、`uniapp-h5`。
 
 各模块建好后在这里补充它的构建和测试命令。
 
