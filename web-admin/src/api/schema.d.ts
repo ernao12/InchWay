@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/routes/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 路线规划
+         * @description 起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚
+         */
+        post: operations["plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{id}/submit": {
         parameters: {
             query?: never;
@@ -239,6 +259,26 @@ export interface paths {
          * @description 设置倍速、向前跳、复位到真实时间；只在 DEMO_CLOCK_ENABLED=true 时可用；运营、超级管理员
          */
         post: operations["update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 地铁站列表
+         * @description 路网里有出入口数据的地铁站，供选择终点
+         */
+        get: operations["stations"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -663,6 +703,177 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description 路线规划请求：终点给一个点，或者给地铁站名（按画像推荐出入口） */
+        PlanRequest: {
+            /** @description 起点 */
+            from: components["schemas"]["PointParam"];
+            /** @description 终点；和 stationName 二选一 */
+            to?: components["schemas"]["PointParam"] | null;
+            /** @description 终点地铁站名；和 to 二选一 */
+            stationName?: string | null;
+            /**
+             * @description 出行画像
+             * @enum {string}
+             */
+            profile: "WC_M" | "WC_E" | "STR" | "LUG" | "VI" | "ELD";
+            /** @description 坐标系：GCJ02（默认）或 WGS84 */
+            crs?: string | null;
+            /** @description 是否同时给出普通最短路做对比（默认是） */
+            compare?: boolean | null;
+        };
+        /** @description 一个点 */
+        PointParam: {
+            /**
+             * Format: double
+             * @description 经度
+             * @example 116.397
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             * @example 39.909
+             */
+            lat: number;
+        };
+        ApiResponseRoutePlan: {
+            code: string;
+            message: string;
+            data: components["schemas"]["RoutePlan"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 一个出入口对当前画像的情况 */
+        EntranceOption: {
+            /**
+             * @description 出入口编号
+             * @example D
+             */
+            code: string;
+            /** @description 有无无障碍直梯 */
+            hasElevator: boolean;
+            /** @description 扶梯方向（以进站为准）：UP、DOWN、BOTH、NONE */
+            escalator: string;
+            /** @description 有无坡道 */
+            hasRamp: boolean;
+            /** @description 当前画像能否从这个口进站 */
+            reachable: boolean;
+            /**
+             * Format: double
+             * @description 经这个口进站的画像代价（等效米）
+             */
+            costM: number | null;
+            /** @description 说明，如“电梯停用（事件 #12）”“只有楼梯” */
+            notes: string[];
+        };
+        /** @description 路线相关的活事件 */
+        RouteEvent: {
+            /**
+             * Format: int64
+             * @description 事件编号
+             */
+            eventId: number;
+            /** @description 类型编码 */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /** @description PENDING 疑似 / ACTIVE 生效 */
+            status: string;
+            /**
+             * Format: int32
+             * @description 严重度
+             */
+            severity: number;
+            /**
+             * Format: double
+             * @description 当前可信度
+             */
+            credibility: number;
+            /** @description 对当前画像是否构成阻断（生效且画像倍率为“阻断”） */
+            blocking: boolean;
+            /**
+             * Format: double
+             * @description 经度（按 crs）
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度（按 crs）
+             */
+            lat: number;
+        };
+        /** @description 路线规划结果 */
+        RoutePlan: {
+            /**
+             * @description 出行画像
+             * @enum {string}
+             */
+            profile: "WC_M" | "WC_E" | "STR" | "LUG" | "VI" | "ELD";
+            /** @description 坐标系 */
+            crs: string;
+            /** @description 按画像规划的路线；走不通时为 null */
+            route: components["schemas"]["RouteView"] | null;
+            /** @description 走不通的原因 */
+            unreachableReason: string | null;
+            /** @description 普通最短路（不考虑画像和障碍，只按长度；扶梯仍只能顺行） */
+            shortest: components["schemas"]["RouteView"] | null;
+            /** @description 最短路上会遇到、画像路线避开了的障碍 */
+            avoidedEvents: components["schemas"]["RouteEvent"][];
+            /** @description 终点是地铁站时的出入口推荐 */
+            station: components["schemas"]["StationChoice"] | null;
+        };
+        /** @description 路线上的一段（一条边） */
+        RouteSegment: {
+            /**
+             * Format: int64
+             * @description 边编号
+             */
+            edgeId: number;
+            /** @description 边类型：SIDEWALK、CROSSING、CURB_RAMP、RAMP、STAIRS、ELEVATOR、ESCALATOR、FOOTWAY */
+            edgeType: string;
+            /**
+             * Format: double
+             * @description 长度（米）
+             */
+            lengthM: number;
+            /**
+             * Format: double
+             * @description 沿行进方向的坡度（%），上坡为正
+             */
+            slopePct: number | null;
+            /** @description 过街是否有信号灯 */
+            signal: boolean | null;
+        };
+        /** @description 一条路线 */
+        RouteView: {
+            /**
+             * Format: double
+             * @description 长度（米）
+             */
+            lengthM: number;
+            /**
+             * Format: double
+             * @description 画像代价（等效米）：长度加候梯、等灯的等效长度，乘属性和障碍倍率
+             */
+            costM: number;
+            /** @description 折线顶点 [lng, lat]，按行进方向 */
+            path: number[][];
+            /** @description 逐段说明，按行进方向 */
+            segments: components["schemas"]["RouteSegment"][];
+            /** @description 沿途对当前画像有影响的活事件（沿途提示） */
+            events: components["schemas"]["RouteEvent"][];
+        };
+        /** @description 地铁站出入口推荐（§6.3） */
+        StationChoice: {
+            /** @description 站名 */
+            stationName: string;
+            /** @description 推荐的出入口编号；都走不通时为 null */
+            chosenCode: string | null;
+            /** @description 推荐理由，如“推荐 D 口：B 口电梯停用；D 口有直梯” */
+            reason: string;
+            /** @description 各出入口对当前画像的情况，按代价从低到高，走不通的排最后 */
+            entrances: components["schemas"]["EntranceOption"][];
+        };
         /** @description 提交上报 */
         SubmitRequest: {
             /**
@@ -1075,6 +1286,30 @@ export interface components {
              * @description 演示时间比真实时间快了多少秒
              */
             offsetSeconds: number;
+        };
+        ApiResponseListStationView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["StationView"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 地铁站及其出入口（供选择终点） */
+        StationView: {
+            /** @description 站名 */
+            stationName: string;
+            /** @description 出入口编号 */
+            entranceCodes: string[];
+            /**
+             * Format: double
+             * @description 第一个出入口的经度（按 crs），用于在地图上标注
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 第一个出入口的纬度（按 crs）
+             */
+            lat: number;
         };
         ApiResponsePageResultReportView: {
             code: string;
@@ -2254,6 +2489,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRoutePlan"];
+                };
+            };
+        };
+    };
     submit: {
         parameters: {
             query?: never;
@@ -2590,6 +2849,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseDemoClockView"];
+                };
+            };
+        };
+    };
+    stations: {
+        parameters: {
+            query?: {
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListStationView"];
                 };
             };
         };
