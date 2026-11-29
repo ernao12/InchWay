@@ -1,0 +1,360 @@
+package com.inchway.server.route;
+
+import com.inchway.common.api.BizException;
+import com.inchway.common.api.ErrorCode;
+import com.inchway.common.geo.CoordTransformer;
+import com.inchway.common.geo.Crs;
+import com.inchway.common.geo.LngLat;
+import com.inchway.fusion.FusionParams;
+import com.inchway.server.route.RouteDtos.EntranceOption;
+import com.inchway.server.route.RouteDtos.PlanRequest;
+import com.inchway.server.route.RouteDtos.PointParam;
+import com.inchway.server.route.RouteDtos.RouteEvent;
+import com.inchway.server.route.RouteDtos.RoutePlan;
+import com.inchway.server.route.RouteDtos.RouteSegment;
+import com.inchway.server.route.RouteDtos.RouteView;
+import com.inchway.server.route.RouteDtos.StationChoice;
+import com.inchway.server.route.RouteDtos.StationView;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+
+/**
+ * 画像化路线规划（FR-U07、FR-S06，规划 §5.6、§6.3）。起终点吸附到最近的地面节点；终点是地铁站时以站厅为终点，
+ * 路线自然会选对当前画像代价最小、走得通的出入口，再逐个出入口说明原因（如“B 口电梯停用；D 口有直梯”）。
+ */
+@Service
+public class RouteService {
+
+    /** 起终点离路网最近的节点超过这个距离就不规划（多半是不在试点范围里）。 */
+    static final double MAX_SNAP_M = 300;
+
+    static final Map<String, String> EDGE_TYPE_LABEL = Map.of(
+            "SIDEWALK", "人行道", "CROSSING", "过街", "CURB_RAMP", "缘石坡道", "RAMP", "坡道",
+            "STAIRS", "台阶", "ELEVATOR", "电梯", "ESCALATOR", "扶梯", "FOOTWAY", "步行道");
+
+    private final RouteRepository routes;
+    private final Clock clock;
+    private final FusionParams params;
+
+    public RouteService(RouteRepository routes, Clock clock, FusionParams params) {
+        this.routes = routes;
+        this.clock = clock;
+        this.params = params;
+    }
+
+    public RoutePlan plan(PlanRequest req) {
+        Crs crs = Crs.parse(req.crs());
+        boolean toStation = req.stationName() != null && !req.stationName().isBlank();
+        if (toStation == (req.to() != null)) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "终点给一个点（to）或一个地铁站名（stationName），二选一");
+        }
+        Profile profile = req.profile();
+        Instant now = clock.instant();
+        double hlEnd = params.halfLifeAfterEnd().toSeconds() / 3600.0;
+        String edges = RouteRepository.profileEdges(profile, now, hlEnd);
+        long start = snapNode(req.from(), crs, "起点");
+
+        StationContext station = null;
+        Long end;
+        if (toStation) {
+            station = stationContext(req.stationName().trim(), edges, start, profile, now, hlEnd);
+            end = station.bestHall();
+        } else {
+            end = snapNode(req.to(), crs, "终点");
+            if (end == start) {
+                throw new BizException(ErrorCode.PARAM_INVALID, "起点和终点太近，吸附到了同一个路口");
+            }
+        }
+
+        List<RouteRepository.PathRow> profileRows = end == null ? List.of() : routes.path(edges, start, end);
+        RouteView route = profileRows.isEmpty() ? null : view(profileRows, profile, now, hlEnd, crs, false);
+
+        boolean compare = req.compare() == null || req.compare();
+        Long shortestEnd = toStation ? station.nearestHallByLength(start) : end;
+        List<RouteRepository.PathRow> shortestRows = compare && shortestEnd != null
+                ? routes.path(RouteRepository.SHORTEST_EDGES, start, shortestEnd) : List.of();
+        RouteView shortest = shortestRows.isEmpty() ? null : view(shortestRows, profile, now, hlEnd, crs, true);
+
+        List<RouteEvent> avoided = List.of();
+        if (shortest != null) {
+            Set<Long> onRoute = route == null ? Set.of()
+                    : route.events().stream().map(RouteEvent::eventId).collect(Collectors.toSet());
+            avoided = shortest.events().stream().filter(e -> !onRoute.contains(e.eventId())).toList();
+        }
+
+        String reason = null;
+        if (route == null) {
+            reason = toStation ? station.choice().reason()
+                    : unreachableReason(profile, shortestRows, edges, now, hlEnd);
+        }
+        StationChoice choice = toStation ? station.choiceFor(profileRows) : null;
+        return new RoutePlan(profile, crs.name(), route, reason, shortest, avoided, choice);
+    }
+
+    public List<StationView> stations(Crs crs) {
+        Map<String, List<RouteRepository.StationRow>> byStation = new LinkedHashMap<>();
+        for (RouteRepository.StationRow r : routes.allEntrances()) {
+            byStation.computeIfAbsent(r.stationName(), k -> new ArrayList<>()).add(r);
+        }
+        return byStation.entrySet().stream()
+                .map(en -> {
+                    RouteRepository.StationRow first = en.getValue().get(0);
+                    LngLat p = CoordTransformer.fromWgs84(new LngLat(first.lng(), first.lat()), crs);
+                    return new StationView(en.getKey(),
+                            en.getValue().stream().map(RouteRepository.StationRow::code).toList(), p.lng(), p.lat());
+                })
+                .toList();
+    }
+
+    // ---- 起终点 ----
+
+    private long snapNode(PointParam point, Crs crs, String what) {
+        LngLat wgs = CoordTransformer.toWgs84(new LngLat(point.lng(), point.lat()), crs);
+        RouteRepository.NodeHit hit = routes.nearestNode(wgs.lng(), wgs.lat())
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "还没有导入路网，暂时不能规划路线"));
+        if (hit.distanceM() > MAX_SNAP_M) {
+            throw new BizException(ErrorCode.PARAM_INVALID,
+                    "%s离路网太远（%.0f 米），不在试点范围内".formatted(what, hit.distanceM()));
+        }
+        return hit.nodeId();
+    }
+
+    // ---- 路线视图 ----
+
+    private RouteView view(List<RouteRepository.PathRow> rows, Profile profile, Instant now, double hlEnd, Crs crs,
+                           boolean lengthOnly) {
+        List<double[]> path = new ArrayList<>();
+        List<RouteSegment> segments = new ArrayList<>(rows.size());
+        double length = 0;
+        double cost = 0;
+        for (RouteRepository.PathRow r : rows) {
+            for (int k = 0; k < r.xs().length; k++) {
+                double[] p = toCrs(r.xs()[k], r.ys()[k], crs);
+                if (!path.isEmpty() && k == 0 && same(path.get(path.size() - 1), p)) {
+                    continue;
+                }
+                path.add(p);
+            }
+            length += r.lengthM();
+            cost += r.cost();
+            segments.add(new RouteSegment(r.edgeId(), r.edgeType(), r.lengthM(), r.slopePct(),
+                    "CROSSING".equals(r.edgeType()) ? r.signal() : null));
+        }
+        List<Long> edgeIds = rows.stream().map(RouteRepository.PathRow::edgeId).toList();
+        List<RouteEvent> events = routes.liveEventsOnEdges(edgeIds, profile, now, hlEnd).stream()
+                .filter(e -> affects(e.effect()))
+                .map(e -> routeEvent(e, crs))
+                .toList();
+        return new RouteView(length, lengthOnly ? length : cost, path.toArray(new double[0][]), segments, events);
+    }
+
+    /** 分类表里该画像的倍率是“阻断”“按坡度规则”或大于 1 的数，才算对这个画像有影响。 */
+    static boolean affects(String effect) {
+        if (effect == null) {
+            return false;
+        }
+        if ("BLOCK".equals(effect) || "SLOPE_RULE".equals(effect)) {
+            return true;
+        }
+        try {
+            return Double.parseDouble(effect) > 1;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private static RouteEvent routeEvent(RouteRepository.EventRow e, Crs crs) {
+        double[] p = toCrs(e.lng(), e.lat(), crs);
+        return new RouteEvent(e.eventId(), e.typeCode(), e.typeName(), e.status(), e.severity(), e.credibility(),
+                "ACTIVE".equals(e.status()) && "BLOCK".equals(e.effect()), p[0], p[1]);
+    }
+
+    /** 走不通时说明最短路上卡在哪里：对该画像不可通行的路段按原因计数。 */
+    private String unreachableReason(Profile profile, List<RouteRepository.PathRow> shortestRows, String edges,
+                                     Instant now, double hlEnd) {
+        if (shortestRows.isEmpty()) {
+            return "起点和终点之间的路网不连通";
+        }
+        List<Long> ids = shortestRows.stream().map(RouteRepository.PathRow::edgeId).toList();
+        Set<Long> blockedByEvent = routes.liveEventsOnEdges(ids, profile, now, hlEnd).stream()
+                .filter(e -> "ACTIVE".equals(e.status()) && "BLOCK".equals(e.effect()))
+                .map(RouteRepository.EventRow::edgeId)
+                .collect(Collectors.toSet());
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (RouteRepository.PathRow r : shortestRows) {
+            String why;
+            if (blockedByEvent.contains(r.edgeId())) {
+                why = "生效的阻断障碍";
+            } else if ("STAIRS".equals(r.edgeType())) {
+                why = "台阶";
+            } else if ("ESCALATOR".equals(r.edgeType())) {
+                why = "扶梯";
+            } else {
+                continue;
+            }
+            counts.merge(why, 1, Integer::sum);
+        }
+        String detail = counts.isEmpty() ? "坡度、净宽或路缘高差不满足要求的路段"
+                : counts.entrySet().stream().map(e -> e.getKey() + " " + e.getValue() + " 处")
+                        .collect(Collectors.joining("、"));
+        return "按%s画像走不通：最短路线上有%s，附近没有可以替代的路段".formatted(profile.label(), detail);
+    }
+
+    // ---- 地铁站 ----
+
+    private StationContext stationContext(String name, String edges, long start, Profile profile, Instant now,
+                                          double hlEnd) {
+        List<RouteRepository.EntranceRow> entrances = routes.entrances(name);
+        if (entrances.isEmpty()) {
+            throw new BizException(ErrorCode.NOT_FOUND, "路网里没有这个地铁站：" + name);
+        }
+        List<Long> halls = routes.hallNodes(name);
+        if (halls.isEmpty()) {
+            throw new BizException(ErrorCode.NOT_FOUND, "这个站的出入口还没有连到站厅，路网数据不完整：" + name);
+        }
+        List<RouteRepository.EndCost> hallCosts = routes.reachableEnds(edges, start, halls);
+        Map<Long, Double> street = new HashMap<>();
+        for (RouteRepository.EndCost c : routes.reachableEnds(edges, start,
+                entrances.stream().map(RouteRepository.EntranceRow::nodeId).toList())) {
+            street.put(c.node(), c.cost());
+        }
+        // 起点就是某个出入口节点时，到它的代价为 0（pgr_dijkstraCost 不返回起点到自身）
+        street.putIfAbsent(start, 0.0);
+        List<RouteRepository.VerticalRow> verticals = routes.verticalLinks(edges, name);
+        List<Long> verticalIds = verticals.stream().map(RouteRepository.VerticalRow::edgeId).toList();
+        List<RouteRepository.EventRow> verticalEvents = routes.liveEventsOnEdges(verticalIds, profile, now, hlEnd);
+        return new StationContext(name, profile, entrances, halls, hallCosts, street, verticals, verticalEvents);
+    }
+
+    /** 一次规划里关于终点站的全部数据。 */
+    private final class StationContext {
+        private final String name;
+        private final Profile profile;
+        private final List<RouteRepository.EntranceRow> entrances;
+        private final List<Long> halls;
+        private final List<RouteRepository.EndCost> hallCosts;
+        private final Map<Long, Double> streetCost;
+        private final List<RouteRepository.VerticalRow> verticals;
+        private final List<RouteRepository.EventRow> verticalEvents;
+
+        StationContext(String name, Profile profile, List<RouteRepository.EntranceRow> entrances, List<Long> halls,
+                       List<RouteRepository.EndCost> hallCosts, Map<Long, Double> streetCost,
+                       List<RouteRepository.VerticalRow> verticals, List<RouteRepository.EventRow> verticalEvents) {
+            this.name = name;
+            this.profile = profile;
+            this.entrances = entrances;
+            this.halls = halls;
+            this.hallCosts = hallCosts;
+            this.streetCost = streetCost;
+            this.verticals = verticals;
+            this.verticalEvents = verticalEvents;
+        }
+
+        /** 画像代价最小、走得通的站厅；都走不通时为 null。 */
+        Long bestHall() {
+            return hallCosts.isEmpty() ? null : hallCosts.get(0).node();
+        }
+
+        /** 普通最短路的终点：按长度最近的站厅。 */
+        Long nearestHallByLength(long start) {
+            List<RouteRepository.EndCost> c = routes.reachableEnds(RouteRepository.SHORTEST_EDGES, start, halls);
+            return c.isEmpty() ? null : c.get(0).node();
+        }
+
+        StationChoice choice() {
+            return choiceFor(List.of());
+        }
+
+        /** 推荐的出入口取路线实际经过的那个竖向连接；没有路线时只给各口的情况。 */
+        StationChoice choiceFor(List<RouteRepository.PathRow> route) {
+            Set<Long> routeEdges = route.stream().map(RouteRepository.PathRow::edgeId).collect(Collectors.toSet());
+            String chosen = verticals.stream().filter(v -> routeEdges.contains(v.edgeId()))
+                    .map(RouteRepository.VerticalRow::code).findFirst().orElse(null);
+            List<EntranceOption> options = new ArrayList<>();
+            for (RouteRepository.EntranceRow en : entrances) {
+                options.add(option(en));
+            }
+            options.sort(Comparator.comparing((EntranceOption o) -> !o.reachable())
+                    .thenComparing(o -> o.costM() == null ? Double.MAX_VALUE : o.costM())
+                    .thenComparing(EntranceOption::code));
+            return new StationChoice(name, chosen, reason(chosen, options), options);
+        }
+
+        private EntranceOption option(RouteRepository.EntranceRow en) {
+            double vertical = verticals.stream()
+                    .filter(v -> v.code().equals(en.code()) && v.cost() >= 0)
+                    .mapToDouble(RouteRepository.VerticalRow::cost).min().orElse(-1);
+            Double street = streetCost.get(en.nodeId());
+            boolean reachable = street != null && vertical >= 0;
+            List<String> notes = new ArrayList<>();
+            notes.add(en.hasElevator() ? "有直梯" : "没有直梯");
+            if (en.hasRamp()) {
+                notes.add("有坡道");
+            }
+            switch (en.escalator()) {
+                case "UP" -> notes.add("扶梯只上行（进站方向）");
+                case "DOWN" -> notes.add("扶梯只下行（进站方向）");
+                case "BOTH" -> notes.add("扶梯双向");
+                default -> { }
+            }
+            Set<Long> ownEdges = verticals.stream().filter(v -> v.code().equals(en.code()))
+                    .map(RouteRepository.VerticalRow::edgeId).collect(Collectors.toSet());
+            for (RouteRepository.EventRow e : verticalEvents) {
+                if (!ownEdges.contains(e.edgeId()) || !affects(e.effect())) {
+                    continue;
+                }
+                boolean blocking = "ACTIVE".equals(e.status()) && "BLOCK".equals(e.effect());
+                notes.add("%s%s（事件 #%d）".formatted(e.typeName(), blocking ? "" : "，待确认", e.eventId()));
+            }
+            if (!reachable && street == null) {
+                notes.add("到这个口的路走不通");
+            } else if (!reachable && profile.wheelchair()) {
+                notes.add("进站只有台阶或扶梯，轮椅走不通");
+            } else if (!reachable) {
+                notes.add("进站走不通");
+            }
+            return new EntranceOption(en.code(), en.hasElevator(), en.escalator(), en.hasRamp(), reachable,
+                    reachable ? street + vertical : null, notes);
+        }
+
+        private String reason(String chosen, List<EntranceOption> options) {
+            List<String> others = options.stream()
+                    .filter(o -> !o.code().equals(chosen) && !o.reachable())
+                    .map(o -> o.code() + " 口" + blockingNote(o))
+                    .toList();
+            if (chosen == null) {
+                return "按%s画像，%s的出入口都走不通：%s".formatted(profile.label(), name,
+                        options.stream().map(o -> o.code() + " 口" + blockingNote(o)).collect(Collectors.joining("；")));
+            }
+            EntranceOption c = options.stream().filter(o -> o.code().equals(chosen)).findFirst().orElseThrow();
+            String facility = c.hasElevator() ? "有直梯" : c.hasRamp() ? "有坡道" : "代价最小";
+            String tail = others.isEmpty() ? "" : "；" + String.join("；", others);
+            return "推荐 %s 口：%s%s".formatted(chosen, facility, tail);
+        }
+
+        /** 一个口走不通的主要原因：优先说事件，其次说缺设施。 */
+        private String blockingNote(EntranceOption o) {
+            return o.notes().stream().filter(n -> n.contains("事件 #") && !n.contains("待确认")).findFirst()
+                    .or(() -> o.notes().stream().filter(n -> n.contains("走不通")).findFirst())
+                    .orElse("代价更高");
+        }
+    }
+
+    private static double[] toCrs(double lng, double lat, Crs crs) {
+        LngLat p = CoordTransformer.fromWgs84(new LngLat(lng, lat), crs);
+        return new double[] {p.lng(), p.lat()};
+    }
+
+    private static boolean same(double[] a, double[] b) {
+        return Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+    }
+}
