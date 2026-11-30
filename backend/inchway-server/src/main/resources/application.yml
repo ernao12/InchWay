@@ -23,8 +23,16 @@ spring:
       max-request-size: 12MB
   jackson:
     default-property-inclusion: always
+  # Redis：登录会话（Sa-Token）和求助模块的志愿者位置（GEO）；开发库用 0 号库，测试用 1 号库
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:16379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
 
-# 鉴权：请求头 Authorization: Bearer <token>（规划 §4.6）；会话先存内存，重启后需要重新登录，W4 改存 Redis
+# 鉴权：请求头 Authorization: Bearer <token>（规划 §4.6）；会话存 Redis（sa-token-redis-jackson），服务重启后不用重新登录
 sa-token:
   token-name: Authorization
   token-prefix: Bearer

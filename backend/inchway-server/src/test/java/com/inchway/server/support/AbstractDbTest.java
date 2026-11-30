@@ -17,13 +17,14 @@ public abstract class AbstractDbTest {
     public static final String DEMO_PASSWORD = "Test-Pass-2026";
 
     @DynamicPropertySource
-    static void testDatabase(DynamicPropertyRegistry registry) {
+    public static void testDatabase(DynamicPropertyRegistry registry) {
         DbSettings s = DbSettings.get();
         s.recreateTestDatabaseOnce();
         registry.add("spring.datasource.url", s::testUrl);
         registry.add("spring.datasource.username", s::user);
         registry.add("spring.datasource.password", s::password);
         registry.add("inchway.demo.password", () -> DEMO_PASSWORD);
+        registry.add("spring.data.redis.database", () -> DbSettings.TEST_REDIS_DATABASE);
         // 测试里 AI 用模拟模式并同步执行；关掉状态跃迁定时任务，避免和测试数据互相干扰
         registry.add("inchway.ai.mode", () -> "mock");
         registry.add("inchway.ai.async", () -> "false");

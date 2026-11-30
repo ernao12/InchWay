@@ -77,6 +77,11 @@
         <version>${sa-token.version}</version>
       </dependency>
       <dependency>
+        <groupId>cn.dev33</groupId>
+        <artifactId>sa-token-redis-jackson</artifactId>
+        <version>${sa-token.version}</version>
+      </dependency>
+      <dependency>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>s3</artifactId>
         <version>${aws-sdk.version}</version>
@@ -140,6 +145,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
           <version>${maven-surefire-plugin.version}</version>
+          <configuration>
+            <!-- 测试 JVM 限内存：数据库测试会起两个 Spring 上下文（另一个是 WebSocket 的随机端口服务），
+                 开发机同时开着 IDE、鸿蒙模拟器和 Docker 时，不限内存曾因申请不到本机内存而崩溃 -->
+            <argLine>-Xmx1g -XX:MaxMetaspaceSize=384m</argLine>
+          </configuration>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>

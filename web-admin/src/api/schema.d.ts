@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/v1/volunteers/me/online": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 志愿者上线 / 心跳
+         * @description 每 10 秒上报一次位置；60 秒没有心跳自动算下线
+         */
+        post: operations["online"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/volunteers/me/offline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 志愿者下线 */
+        post: operations["offline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/plan": {
         parameters: {
             query?: never;
@@ -58,6 +95,126 @@ export interface paths {
          * @description 必须带请求头 Idempotency-Key；同一个 Key 重复请求返回同一条草稿。识别在后台进行，轮询 GET /reports/{id} 取结果
          */
         post: operations["createDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发起求助
+         * @description 必须带请求头 Idempotency-Key；向 1 公里内在线、空闲的志愿者推送，60 秒无人接单扩大到 3 公里，仍无人接单结束广播（HELP_ESCALATED）。一个人同时只能有一个进行中的求助
+         */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-requests/{id}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 共享位置
+         * @description 接单后双方每 3–5 秒上报一次，转发给对方；相距 15 米以内自动判定到达
+         */
+        post: operations["location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-requests/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 结束服务
+         * @description 求助者或志愿者；共享位置随即删除
+         */
+        post: operations["finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 取消求助
+         * @description 求助者在广播中或接单后可取消；志愿者在接单后、到达前可取消
+         */
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-requests/{id}/arrive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 志愿者确认到达
+         * @description 已接单 → 服务中
+         */
+        post: operations["arrive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-requests/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 志愿者接单
+         * @description 先到先得；要先上线，且在求助的广播范围内
+         */
+        post: operations["accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -214,7 +371,7 @@ export interface paths {
          * 接单
          * @description 已派单 → 已接单；所属处置单位
          */
-        post: operations["accept"];
+        post: operations["accept_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -259,6 +416,23 @@ export interface paths {
          * @description 设置倍速、向前跳、复位到真实时间；只在 DEMO_CLOCK_ENABLED=true 时可用；运营、超级管理员
          */
         post: operations["update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/volunteers/me/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 志愿者在线状态 */
+        get: operations["presence"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -342,6 +516,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/help-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 求助详情
+         * @description 只有求助者和接单志愿者能看；含对方最新位置和双方距离
+         */
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-requests/nearby": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 附近正在广播的求助
+         * @description 志愿者用：半径覆盖到自己位置的求助，按距离排序（推送断线时轮询）
+         */
+        get: operations["nearby"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/help-requests/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我进行中的求助
+         * @description 作为求助者或接单志愿者；没有时 data 为 null（应用重新打开时恢复界面用）
+         */
+        get: operations["current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/nearby": {
         parameters: {
             query?: never;
@@ -353,7 +587,7 @@ export interface paths {
          * 附近的活事件（生效和待确认）
          * @description 可信度用数据库函数 fn_credibility 按当前时刻现算，与融合引擎一致；按距离由近到远，最多 200 条
          */
-        get: operations["nearby"];
+        get: operations["nearby_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -410,7 +644,7 @@ export interface paths {
          * 工单详情
          * @description 流转记录（含整改照片）、同一位置的历史事件、当前用户能做的操作
          */
-        get: operations["detail"];
+        get: operations["detail_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -590,7 +824,7 @@ export interface paths {
          * 复核任务详情
          * @description 照片默认给打码版；原图另外申请（会记审计）
          */
-        get: operations["detail_1"];
+        get: operations["detail_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -703,6 +937,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description 上报位置（志愿者在线心跳，或求助进行中的位置共享） */
+        LocationRequest: {
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat: number;
+            /** @description 坐标系：GCJ02（默认）或 WGS84 */
+            crs: string | null;
+        };
+        ApiResponsePresenceView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["PresenceView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 志愿者在线状态 */
+        PresenceView: {
+            /** @description 是否在线（60 秒内有心跳） */
+            online: boolean;
+            /**
+             * Format: int32
+             * @description 心跳间隔建议（秒）
+             */
+            heartbeatSeconds: number;
+        };
         /** @description 路线规划请求：终点给一个点，或者给地铁站名（按画像推荐出入口） */
         PlanRequest: {
             /** @description 起点 */
@@ -1015,6 +1281,134 @@ export interface components {
              * @description 创建时间
              */
             createdAt: string;
+        };
+        /** @description 发起求助 */
+        CreateRequest: {
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng?: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat?: number;
+            /** @description 坐标系：GCJ02（默认）或 WGS84 */
+            crs?: string | null;
+            /**
+             * @description 求助类型
+             * @enum {string}
+             */
+            needType: "GUIDE_CROSSING" | "FIND_ENTRANCE" | "CARRY" | "OTHER";
+            /** @description 补充说明，最多 200 字 */
+            note?: string | null;
+        };
+        ApiResponseCreateResult: {
+            code: string;
+            message: string;
+            data: components["schemas"]["CreateResult"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 发起求助的结果 */
+        CreateResult: {
+            /** @description 求助 */
+            help: components["schemas"]["HelpView"];
+            /**
+             * Format: int32
+             * @description 这次收到推送的在线志愿者人数（1 公里内）
+             */
+            notified: number;
+        };
+        /** @description 一个求助（求助者和接单志愿者看到的内容） */
+        HelpView: {
+            /**
+             * Format: int64
+             * @description 求助编号
+             */
+            id: number;
+            /**
+             * @description 状态
+             * @enum {string}
+             */
+            status: "BROADCASTING" | "MATCHED" | "IN_SERVICE" | "FINISHED" | "CANCELLED" | "ESCALATED";
+            /**
+             * @description 求助类型
+             * @enum {string}
+             */
+            needType: "GUIDE_CROSSING" | "FIND_ENTRANCE" | "CARRY" | "OTHER";
+            /** @description 求助类型名称 */
+            needLabel: string;
+            /** @description 补充说明 */
+            note: string | null;
+            /**
+             * @description 当前用户的身份
+             * @enum {string}
+             */
+            party: "REQUESTER" | "VOLUNTEER";
+            /**
+             * Format: int32
+             * @description 当前广播半径（米）
+             */
+            radiusM: number;
+            /** @description 求助者昵称 */
+            requesterName: string;
+            /** @description 接单志愿者昵称 */
+            volunteerName: string | null;
+            /**
+             * Format: double
+             * @description 求助者位置：广播中为发起时的位置，接单后为最新共享的位置（按 crs）
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 求助者位置纬度（按 crs）
+             */
+            lat: number;
+            /** @description 对方最新共享的位置（按 crs）；还没有时为 null */
+            counterpart: components["schemas"]["PointView"] | null;
+            /**
+             * Format: double
+             * @description 双方距离（米）；不知道对方位置时为 null
+             */
+            distanceM: number | null;
+            /** @description 坐标系 */
+            crs: string;
+            /**
+             * Format: date-time
+             * @description 发起时间
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description 接单时间
+             */
+            matchedAt: string | null;
+            /**
+             * Format: date-time
+             * @description 到达时间
+             */
+            arrivedAt: string | null;
+            /**
+             * Format: date-time
+             * @description 结束时间
+             */
+            finishedAt: string | null;
+        };
+        /** @description 一个点 */
+        PointView: {
+            /** Format: double */
+            lng: number;
+            /** Format: double */
+            lat: number;
+        };
+        ApiResponseHelpView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["HelpView"];
+            traceId: string;
+            success: boolean;
         };
         ApiResponseVoid: {
             code: string;
@@ -1376,6 +1770,50 @@ export interface components {
             profileEffect: {
                 [key: string]: unknown;
             };
+        };
+        ApiResponseListNearbyHelpView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["NearbyHelpView"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 志愿者附近正在广播的求助（推送断线时轮询用） */
+        NearbyHelpView: {
+            /**
+             * Format: int64
+             * @description 求助编号
+             */
+            id: number;
+            /**
+             * @description 求助类型
+             * @enum {string}
+             */
+            needType: "GUIDE_CROSSING" | "FIND_ENTRANCE" | "CARRY" | "OTHER";
+            /** @description 求助类型名称 */
+            needLabel: string;
+            /** @description 补充说明 */
+            note: string | null;
+            /**
+             * Format: double
+             * @description 离志愿者的距离（米）
+             */
+            distanceM: number;
+            /**
+             * Format: double
+             * @description 求助者位置（按 crs）
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 求助者位置纬度（按 crs）
+             */
+            lat: number;
+            /**
+             * Format: date-time
+             * @description 发起时间
+             */
+            createdAt: string;
         };
         ApiResponseListNearbyEventView: {
             code: string;
@@ -2489,6 +2927,50 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    online: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePresenceView"];
+                };
+            };
+        };
+    };
+    offline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePresenceView"];
+                };
+            };
+        };
+    };
     plan: {
         parameters: {
             query?: never;
@@ -2578,6 +3060,158 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseReportView"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCreateResult"];
+                };
+            };
+        };
+    };
+    location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHelpView"];
+                };
+            };
+        };
+    };
+    finish: {
+        parameters: {
+            query?: {
+                /** @description 坐标系 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHelpView"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: {
+                /** @description 坐标系 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHelpView"];
+                };
+            };
+        };
+    };
+    arrive: {
+        parameters: {
+            query?: {
+                /** @description 坐标系 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHelpView"];
+                };
+            };
+        };
+    };
+    accept: {
+        parameters: {
+            query?: {
+                /** @description 坐标系 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHelpView"];
                 };
             };
         };
@@ -2761,7 +3395,7 @@ export interface operations {
             };
         };
     };
-    accept: {
+    accept_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -2849,6 +3483,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseDemoClockView"];
+                };
+            };
+        };
+    };
+    presence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePresenceView"];
                 };
             };
         };
@@ -2944,7 +3598,80 @@ export interface operations {
             };
         };
     };
+    detail: {
+        parameters: {
+            query?: {
+                /** @description 坐标系 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHelpView"];
+                };
+            };
+        };
+    };
     nearby: {
+        parameters: {
+            query: {
+                lng: number;
+                lat: number;
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListNearbyHelpView"];
+                };
+            };
+        };
+    };
+    current: {
+        parameters: {
+            query?: {
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseHelpView"];
+                };
+            };
+        };
+    };
+    nearby_1: {
         parameters: {
             query: {
                 /** @description 经度 */
@@ -3022,7 +3749,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    detail_1: {
         parameters: {
             query?: {
                 /** @description 坐标系：GCJ02（默认）或 WGS84 */
@@ -3244,7 +3971,7 @@ export interface operations {
             };
         };
     };
-    detail_1: {
+    detail_2: {
         parameters: {
             query?: {
                 /** @description 坐标系：GCJ02（默认）或 WGS84 */

@@ -60,6 +60,24 @@
       <groupId>cn.dev33</groupId>
       <artifactId>sa-token-spring-boot3-starter</artifactId>
     </dependency>
+    <!-- 登录会话存 Redis（服务重启不掉线）；求助模块的志愿者位置也用 Redis GEO（规划 §4.4、FR-S07） -->
+    <dependency>
+      <groupId>cn.dev33</groupId>
+      <artifactId>sa-token-redis-jackson</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-redis</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-pool2</artifactId>
+    </dependency>
+    <!-- 求助模块的实时推送（规划 §4.4） -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-websocket</artifactId>
+    </dependency>
     <!-- 只用它的 BCrypt 密码哈希（Sa-Token 自带的 BCrypt 已弃用），不引入 Spring Security 的过滤器链 -->
     <dependency>
       <groupId>org.springframework.security</groupId>

@@ -13,6 +13,7 @@
       "runtimeArgs": [
         "-Dspring.datasource.url=jdbc:postgresql://localhost:15432/inchway_test",
         "-Dinchway.demo.password=Test-Pass-2026",
+        "-Dspring.data.redis.database=1",
         "-Dinchway.ai.mode=mock",
         "-Dinchway.demo.clock-enabled=true",
         "-Dinchway.fusion.tick-interval=2s",
