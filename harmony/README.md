@@ -48,7 +48,19 @@ DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/node/node.exe" 
 4. 应用里：设置 → 用求助用户账号（如 `assisted1`）登录，密码是 `deploy/.env` 里的 `DEMO_PASSWORD`（用 `backend-testdb` 时是测试夹具里的密码）。
 5. 首页 → 开始出行。模拟器上默认用轨迹回放：`resources/rawfile/replay/demo-track.json`，北京市中心向东步行约 340 米（公开示例点，与试点无关）。前方 30 米（轮椅 50 米）内有事件时播报，10 米内再播一次；振动用波形条表示。
 
+### 用命令行点按和截屏（自动化验证）
+
+```bash
+export MSYS_NO_PATHCONV=1      # Git Bash 不要把 /data/... 改写成 Windows 路径
+"$HDC" shell uitest uiInput click 660 1823                 # 坐标是设备像素（Pura 90 为 1320×2856）
+"$HDC" shell uitest uiInput inputText 660 1140 assisted1   # 往指定位置的输入框输入
+"$HDC" shell snapshot_display -f /data/local/tmp/s.jpeg && "$HDC" file recv /data/local/tmp/s.jpeg s.jpeg
+```
+
+- 往密码框输入前先点眼睛图标切成明文，否则安全键盘下输入的字符会不对。
+- 键盘弹出时按键可能点到键盘上；编辑密码时截屏是黑的（系统隐私保护）。先点键盘上的“完成”收起键盘再操作。
+
 ## 现状（W5 第一步）
 
-- 已完成：首页、出行模式（预警引擎、轨迹回放、语音、振动波形）、设置与登录、呼叫志愿者的防误触倒计时。
+- 已完成并在模拟器上验证（11-29）：首页、出行模式（预警引擎、轨迹回放、语音、振动波形）、设置与登录、呼叫志愿者的防误触倒计时。
 - 待做：求助接口接通（后端求助模块）、桌面卡片联动、锁屏提示（AlertPresenter：实况窗 / 常驻通知 / 应用内横幅）、后台定位长时任务、试点轨迹回放、盲道偏离（W6）。
