@@ -1,158 +1,88 @@
-// W0 模拟器能力验证页面：打开即自动检测，定位和通知由按钮触发（需要用户授权）。
-// 每个结果卡片都合并成一个读屏焦点，读屏时一次念出“名称、状态、说明”。
-import { common } from '@kit.AbilityKit';
-import {
-  logResult,
-  probeLocationFix,
-  probeNotificationPublish,
-  ProbeResult,
-  runAutoProbes,
-  STATUS_FAIL,
-  STATUS_MANUAL,
-  STATUS_OK
-} from '../probe/CapabilityProbe';
+// 首页（规划 §7.5 Home）：单列大按钮，朗读顺序等于视觉顺序。主操作按钮宽 90%、高 120 vp。
+import { appContext } from '../common/AppContext';
+import { AppSettings } from '../common/AppSettings';
 
 @Entry
 @Component
 struct Index {
-  @State results: ProbeResult[] = [];
-  @State running: boolean = false;
-  @StorageProp('cardAction') cardAction: string = '';
+  @State statusText: string = '正在读取设置…';
+  @State loggedIn: boolean = false;
 
-  aboutToAppear(): void {
-    this.runAll();
+  onPageShow(): void {
+    this.refreshStatus();
   }
 
-  private abilityContext(): common.UIAbilityContext {
-    return getContext(this) as common.UIAbilityContext;
-  }
-
-  private upsert(r: ProbeResult): void {
-    const next: ProbeResult[] = this.results.slice();
-    const idx: number = next.findIndex((x: ProbeResult) => x.id === r.id);
-    if (idx >= 0) {
-      next[idx] = r;
-    } else {
-      next.push(r);
-    }
-    this.results = next;
-  }
-
-  private async runAll(): Promise<void> {
-    if (this.running) {
-      return;
-    }
-    this.running = true;
-    this.results = [];
-    await runAutoProbes(this.abilityContext(), (r: ProbeResult) => {
-      this.upsert(r);
-    });
-    this.running = false;
-  }
-
-  private async runLocation(): Promise<void> {
-    const r: ProbeResult = await probeLocationFix(this.abilityContext());
-    logResult(r);
-    this.upsert(r);
-  }
-
-  private async runNotification(): Promise<void> {
-    const r: ProbeResult = await probeNotificationPublish(this.abilityContext());
-    logResult(r);
-    this.upsert(r);
-  }
-
-  private statusColor(status: string): ResourceColor {
-    if (status === STATUS_OK) {
-      return '#006300';
-    }
-    if (status === STATUS_FAIL) {
-      return '#D03B3B';
-    }
-    if (status === STATUS_MANUAL) {
-      return '#52514E';
-    }
-    return '#898781';
+  private async refreshStatus(): Promise<void> {
+    const s: AppSettings = await AppSettings.load(appContext());
+    this.loggedIn = s.token.length > 0;
+    const who: string = this.loggedIn ? `已登录 ${s.username}` : '还没登录，请先到设置里登录';
+    const profile: string = s.profile === 'VI' ? '视障' : '轮椅';
+    const source: string = s.useReplay ? '轨迹回放' : '实时定位';
+    this.statusText = `${who}；出行画像：${profile}；定位：${source}`;
   }
 
   build() {
-    Column({ space: 12 }) {
-      Text('寸步无碍 · 模拟器能力检测')
-        .fontSize(24)
+    Column({ space: 20 }) {
+      Text('寸步无碍')
+        .fontSize(34)
         .fontWeight(FontWeight.Bold)
-        .width('100%')
+        .width('90%')
+        .accessibilityLevel('yes')
 
-      if (this.cardAction.length > 0) {
-        Text(`已从桌面卡片拉起：${this.cardAction}`)
-          .fontSize(16)
-          .fontColor('#0A59F7')
-          .width('100%')
-      }
+      Text(this.statusText)
+        .fontSize(18)
+        .fontColor('#52514E')
+        .width('90%')
 
-      Row({ space: 8 }) {
-        Button(this.running ? '检测中…' : '重新检测')
-          .layoutWeight(1)
-          .height(48)
-          .fontSize(15)
-          .enabled(!this.running)
-          .accessibilityText(this.running ? '正在检测' : '重新检测全部能力')
-          .onClick(() => {
-            this.runAll();
-          })
-        Button('获取定位')
-          .layoutWeight(1)
-          .height(48)
-          .fontSize(15)
-          .accessibilityText('获取一次定位')
-          .onClick(() => {
-            this.runLocation();
-          })
-        Button('测试通知')
-          .layoutWeight(1)
-          .height(48)
-          .fontSize(15)
-          .accessibilityText('发送一条测试通知')
-          .onClick(() => {
-            this.runNotification();
-          })
-      }
-      .width('100%')
+      Button('开始出行')
+        .width('90%')
+        .height(120)
+        .fontSize(32)
+        .fontWeight(FontWeight.Bold)
+        .accessibilityText('开始出行')
+        .accessibilityDescription('打开出行模式，前方有障碍时用语音和振动提醒')
+        .onClick(() => {
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/Travel' });
+        })
 
-      List({ space: 8 }) {
-        ForEach(this.results, (r: ProbeResult) => {
-          ListItem() {
-            Column({ space: 4 }) {
-              Row() {
-                Text(r.name)
-                  .fontSize(17)
-                  .fontWeight(FontWeight.Medium)
-                  .layoutWeight(1)
-                Text(r.status)
-                  .fontSize(15)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.statusColor(r.status))
-              }
-              .width('100%')
+      Button('呼叫志愿者')
+        .width('90%')
+        .height(120)
+        .fontSize(32)
+        .fontWeight(FontWeight.Bold)
+        .backgroundColor('#1C5CAB')
+        .accessibilityText('呼叫志愿者')
+        .accessibilityDescription('双击后 3 秒内向附近志愿者发出求助，再次双击可以取消')
+        .onClick(() => {
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/HelpCall' });
+        })
 
-              Text(r.detail)
-                .fontSize(13)
-                .fontColor('#52514E')
-                .width('100%')
-            }
-            .padding(12)
-            .borderRadius(12)
-            .backgroundColor('#F2F3F5')
-            .width('100%')
-            .accessibilityGroup(true)
-            .accessibilityText(`${r.name}，${r.status}。${r.detail}`)
-          }
-        }, (r: ProbeResult) => `${r.id}-${r.status}-${r.detail.length}`)
-      }
-      .layoutWeight(1)
-      .width('100%')
+      Button('设置')
+        .width('90%')
+        .height(96)
+        .fontSize(26)
+        .backgroundColor('#52514E')
+        .accessibilityText('设置')
+        .accessibilityDescription('登录账号、选择出行画像和定位方式')
+        .onClick(() => {
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/Settings' });
+        })
+
+      Blank()
+
+      Button('能力检测（开发用）')
+        .width('90%')
+        .height(56)
+        .fontSize(18)
+        .backgroundColor('#F2F3F5')
+        .fontColor('#0B0B0B')
+        .accessibilityText('能力检测，开发用')
+        .onClick(() => {
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/ProbePage' });
+        })
     }
-    .padding(16)
     .width('100%')
     .height('100%')
+    .padding({ top: 32, bottom: 24 })
   }
 }

@@ -1,0 +1,36 @@
+// 播报文案和振动词汇表（规划 §7.5）。文案先说结论，再说距离，最后说建议；只用模板，不在运行时调用大模型。
+
+/** 振动模式（毫秒：振-停-振…）。 */
+export const PATTERN_START: number[] = [50];
+export const PATTERN_FAR: number[] = [300];
+export const PATTERN_NEAR: number[] = [200, 100, 200, 100, 200];
+export const PATTERN_DANGER: number[] = [600, 100, 600, 100, 600];
+export const PATTERN_CONFIRM: number[] = [30];
+
+/** 远处的距离按 5 米取整，说“约 30 米”。 */
+export function roundFar(distanceM: number): number {
+  return Math.max(5, Math.round(distanceM / 5) * 5);
+}
+
+/** 障碍在右侧就建议靠左，在左侧建议靠右；几乎正前方时不给左右建议。 */
+export function sideAdvice(relativeDeg: number): string {
+  if (relativeDeg >= 8) {
+    return '，建议靠左';
+  }
+  if (relativeDeg <= -8) {
+    return '，建议靠右';
+  }
+  return '';
+}
+
+export function farText(typeName: string, distanceM: number, relativeDeg: number): string {
+  return `${typeName}，前方约 ${roundFar(distanceM)} 米${sideAdvice(relativeDeg)}`;
+}
+
+export function nearText(typeName: string, distanceM: number, relativeDeg: number): string {
+  return `注意，${typeName}，${Math.max(1, Math.round(distanceM))} 米${sideAdvice(relativeDeg)}`;
+}
+
+export function dangerText(typeName: string, distanceM: number): string {
+  return `危险：前方${typeName}，${Math.max(1, Math.round(distanceM))} 米，请停下`;
+}

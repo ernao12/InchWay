@@ -2,6 +2,7 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { PROBE_TAG } from '../probe/CapabilityProbe';
+import { ABILITY_CONTEXT_KEY } from '../common/AppContext';
 
 const DOMAIN = 0x0000;
 
@@ -12,6 +13,7 @@ export default class EntryAbility extends UIAbility {
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
+    AppStorage.setOrCreate(ABILITY_CONTEXT_KEY, this.context);
     this.handleCardWant(want);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }

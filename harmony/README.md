@@ -1,0 +1,54 @@
+# 鸿蒙原生端（视障与行动障碍者辅助）
+
+ArkTS，Stage 模型，单个 entry 模块按目录分层（规划 §7.5）。目标 SDK 6.1.1（API 24），兼容到 5.0.0（API 12）。
+
+```text
+entry/src/main/ets/
+├─ entryability/   # EntryAbility：启动时把 context 放进 AppStorage；承接桌面卡片的 router 事件
+├─ pages/          # Index 首页、Travel 出行模式、HelpCall 呼叫志愿者、Settings 设置、ProbePage 能力检测（开发用）
+├─ alert/          # 预警引擎（纯逻辑，有单测）：Geo 距离方位、Phrases 文案与振动词汇表、AlertEngine
+├─ sensors/        # LocationSource：GnssLocationSource 实时定位、ReplayLocationSource 轨迹回放（1 Hz 插值）
+├─ feedback/       # Speaker（读屏开着走无障碍播报，关着用语音合成）、Haptics（振动模式）
+├─ components/     # Waveform 振动波形条（模拟器没有振动体感时用它表示）
+├─ net/            # ApiClient：统一响应拆包、登录、附近事件
+├─ common/         # 数据结构、设置（preferences）、AppContext
+├─ probe/          # W0 模拟器能力检测
+└─ widget/         # 2×2 服务卡片“呼叫志愿者”（W0 版本，求助接口上线后接通）
+```
+
+## 构建与单测
+
+在仓库根目录的 Git Bash 里执行（DevEco Studio 装在 `D:\DevEco Studio`）：
+
+```bash
+cd harmony
+# 构建：没有签名配置时跳过签名，产出 entry/build/default/outputs/default/entry-default-unsigned.hap
+DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/node/node.exe" \
+  "/d/DevEco Studio/tools/hvigor/bin/hvigorw.js" --mode module -p module=entry@default \
+  -p product=default -p buildMode=debug assembleHap --no-daemon
+# 本地单测（Hypium，不用模拟器）：结果在 entry/.test/default/intermediates/test/coverage_data/test_result.txt
+DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/node/node.exe" \
+  "/d/DevEco Studio/tools/hvigor/bin/hvigorw.js" --mode module -p module=entry@default \
+  -p product=default test --no-daemon
+```
+
+## 在模拟器上跑
+
+1. 在 DevEco Studio 的 Device Manager 里启动模拟器（命令行启动会卡住）。
+2. 启动后端（`backend` 用开发库；界面联调用 `backend-testdb`，见 `.claude/launch.json`）。
+3. 安装并把模拟器里的 8080 端口转到电脑上（应用默认的服务器地址是 `http://127.0.0.1:8080/api/v1`）：
+
+   ```bash
+   HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
+   "$HDC" install -r harmony/entry/build/default/outputs/default/entry-default-unsigned.hap
+   "$HDC" rport tcp:8080 tcp:8080
+   "$HDC" shell aa start -a EntryAbility -b com.inchway.assist
+   ```
+
+4. 应用里：设置 → 用求助用户账号（如 `assisted1`）登录，密码是 `deploy/.env` 里的 `DEMO_PASSWORD`（用 `backend-testdb` 时是测试夹具里的密码）。
+5. 首页 → 开始出行。模拟器上默认用轨迹回放：`resources/rawfile/replay/demo-track.json`，北京市中心向东步行约 340 米（公开示例点，与试点无关）。前方 30 米（轮椅 50 米）内有事件时播报，10 米内再播一次；振动用波形条表示。
+
+## 现状（W5 第一步）
+
+- 已完成：首页、出行模式（预警引擎、轨迹回放、语音、振动波形）、设置与登录、呼叫志愿者的防误触倒计时。
+- 待做：求助接口接通（后端求助模块）、桌面卡片联动、锁屏提示（AlertPresenter：实况窗 / 常驻通知 / 应用内横幅）、后台定位长时任务、试点轨迹回放、盲道偏离（W6）。
