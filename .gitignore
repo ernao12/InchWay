@@ -16,6 +16,8 @@ desktop.ini
 
 # ===== Java（backend） =====
 target/
+# jqwik 记录失败样本的本地文件
+.jqwik-database
 *.class
 hs_err_pid*
 
