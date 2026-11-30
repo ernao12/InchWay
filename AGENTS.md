@@ -36,9 +36,14 @@ cd harmony && DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/n
   "/d/DevEco Studio/tools/hvigor/bin/hvigorw.js" --mode module -p module=entry@default \
   -p product=default -p buildMode=debug assembleHap --no-daemon
 
+# 鸿蒙本地单测（Hypium，不用模拟器）：结果在 entry/.test/default/intermediates/test/coverage_data/test_result.txt
+cd harmony && DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/node/node.exe" \
+  "/d/DevEco Studio/tools/hvigor/bin/hvigorw.js" --mode module -p module=entry@default -p product=default test --no-daemon
+
 # 装到模拟器并运行（模拟器先在 DevEco 的 Device Manager 里启动；命令行启动模拟器会卡住）
 HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
 "$HDC" install -r harmony/entry/build/default/outputs/default/entry-default-unsigned.hap
+"$HDC" rport tcp:8080 tcp:8080                # 应用默认连 http://127.0.0.1:8080，转到电脑上的后端
 "$HDC" shell aa force-stop com.inchway.assist && "$HDC" shell aa start -a EntryAbility -b com.inchway.assist
 "$HDC" shell hilog | grep INCHWAY_PROBE      # 能力检测结果；看到 done| 后按 Ctrl+C 结束
 ```
