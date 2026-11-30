@@ -130,7 +130,8 @@ onMounted(async () => {
     return
   }
   // 键盘方向键留给页面滚动；这张图只看分布，交互走表格视图
-  const m = L.map(mapEl.value, { zoomControl: true, keyboard: false })
+  // 看板是长页面：滚轮留给页面滚动，地图用 +/− 按钮或双击缩放
+  const m = L.map(mapEl.value, { zoomControl: true, keyboard: false, scrollWheelZoom: false })
   L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(m)
   layer.addTo(m)
   m.on('moveend', scheduleLoad)

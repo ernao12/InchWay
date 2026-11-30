@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import HexMap from '../components/HexMap.vue'
+import TrendLine, { type TrendPoint } from '../components/TrendLine.vue'
 import TypeBars from '../components/TypeBars.vue'
 import { fetchCompliance, fetchKpi, fetchRecurrent, fetchTrend, fetchTypeCounts } from '../api/stats'
 import type { ComplianceRow, KpiView, RecurrentPoint, TrendDay, TypeCount } from '../api/types'
@@ -14,7 +15,8 @@ import { STATUS_LABEL } from '../utils/labels'
  * 统计看板（FR-W06，规划 §7.3 /dashboard）。筛选只有一行、放在最上面：统计窗口作用于 KPI 里的比例和时长、
  * 每日明细、类型分布和合规统计；蜂窝图和反复点位榜看的是“现在”，标题里写明了。
  * KPI 行是数字卡片，不画成图表；活跃障碍数是唯一的主数字。
- * 上报量和整改及时率的折线图（两张独立的图，不用双 Y 轴）等引入 ECharts 后补上，现在先给汇总和按天明细表。
+ * 上报量和整改及时率是两张独立的折线图（量纲不同，不用双 Y 轴）；按天明细表是它们的表格视图。
+ * 每天办结的工单很少，单日及时率大多没有值，所以及时率画 7 天滚动值。
  */
 const WINDOWS = [7, 30, 90] as const
 const REFRESH_MS = 60_000
@@ -44,6 +46,36 @@ const trendTotals = computed(() => {
   return { reports, closed, onTime, perDay: trend.value.length ? reports / trend.value.length : 0 }
 })
 
+const ROLLING_DAYS = 7
+
+const reportPoints = computed<TrendPoint[]>(() =>
+  trend.value.map((d) => ({ label: shortDay(d.day), value: d.reports })),
+)
+
+/** 每天往前 7 天（含当天）办结工单里按时的比例；这 7 天没有办结的为空（折线断开）。 */
+const ratePoints = computed<TrendPoint[]>(() =>
+  trend.value.map((d, i) => {
+    const window = trend.value.slice(Math.max(0, i - ROLLING_DAYS + 1), i + 1)
+    const closed = window.reduce((s, x) => s + x.ordersClosed, 0)
+    const onTime = window.reduce((s, x) => s + x.ordersOnTime, 0)
+    return { label: shortDay(d.day), value: closed ? onTime / closed : null }
+  }),
+)
+
+const reportSummary = computed(() => {
+  if (trend.value.length === 0) return '每天上报量折线图：暂无数据'
+  const peak = trend.value.reduce((m, d) => (d.reports > m.reports ? d : m), trend.value[0])
+  return `每天上报量折线图：近 ${trend.value.length} 天共 ${trendTotals.value.reports} 条，`
+    + `最多一天 ${peak.reports} 条（${dayText(peak.day)}）。各天数值见按天明细表`
+})
+
+const rateSummary = computed(() => {
+  const last = [...ratePoints.value].reverse().find((p) => p.value !== null)
+  if (!last || last.value === null) return '整改及时率折线图：这段时间没有办结的工单'
+  return `整改及时率（7 天滚动）折线图：截至 ${last.label} 为 ${formatPercent(last.value)}；`
+    + `近 ${trend.value.length} 天办结 ${trendTotals.value.closed} 张，按时 ${trendTotals.value.onTime} 张`
+})
+
 /** 明细表新的日期在上面。 */
 const trendRows = computed(() => [...trend.value].reverse())
 
@@ -59,6 +91,12 @@ function hoursParts(h: number): [string, string] {
 
 function dayRate(d: TrendDay): string {
   return d.ordersClosed === 0 ? '—' : formatPercent(d.ordersOnTime / d.ordersClosed)
+}
+
+/** 横轴用的短日期，如 11/28。 */
+function shortDay(iso: string): string {
+  const [, m, d] = iso.split('-')
+  return `${Number(m)}/${Number(d)}`
 }
 
 function dayText(iso: string): string {
@@ -183,9 +221,19 @@ onBeforeUnmount(() => window.clearInterval(timer))
     </div>
 
     <div class="grid">
-      <section class="card" aria-labelledby="trend-title">
+      <section class="card wide" aria-labelledby="trend-title">
         <h2 id="trend-title">上报与整改（近 {{ days }} 天）</h2>
         <div :class="{ stale: loading }">
+          <div class="charts">
+            <figure class="chart">
+              <figcaption>每天上报量</figcaption>
+              <TrendLine :points="reportPoints" kind="count" series-name="上报量" :summary="reportSummary" />
+            </figure>
+            <figure class="chart">
+              <figcaption>整改及时率（7 天滚动）</figcaption>
+              <TrendLine :points="ratePoints" kind="percent" series-name="整改及时率" :summary="rateSummary" />
+            </figure>
+          </div>
           <p class="summary">
             共 <strong>{{ trendTotals.reports }}</strong> 条上报，日均 {{ trendTotals.perDay.toFixed(1) }} 条；
             办结工单 <strong>{{ trendTotals.closed }}</strong> 张，其中按时
@@ -193,7 +241,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
             {{ trendTotals.closed ? formatPercent(trendTotals.onTime / trendTotals.closed) : '—' }}）。
           </p>
           <details>
-            <summary>按天明细</summary>
+            <summary>按天明细（表格视图）</summary>
             <table class="data">
               <thead>
                 <tr>
@@ -222,6 +270,40 @@ onBeforeUnmount(() => window.clearInterval(timer))
         <h2 id="types-title">障碍类型分布（近 {{ days }} 天新发现）</h2>
         <div :class="{ stale: loading }">
           <TypeBars :rows="types" />
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="recurrent-title">
+        <h2 id="recurrent-title">反复点位榜（同一位置出现 3 次及以上）</h2>
+        <p v-if="recurrent.length === 0" class="muted">还没有反复点位。</p>
+        <div v-else :class="{ stale: loading }" class="table-scroll">
+          <table class="data recurrent">
+            <thead>
+              <tr>
+                <th scope="col" class="num">排名</th>
+                <th scope="col">类型</th>
+                <th scope="col" class="num">复发次数</th>
+                <th scope="col">最新状态</th>
+                <th scope="col">最近发现</th>
+                <th scope="col"><span class="sr-only">操作</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(p, i) in recurrent" :key="p.eventId">
+                <td class="num">{{ i + 1 }}</td>
+                <th scope="row">{{ p.typeCode }} {{ p.typeName }}</th>
+                <td class="num">{{ p.recurrenceCount }}</td>
+                <td>{{ STATUS_LABEL[p.status] ?? p.status }}</td>
+                <td>{{ formatTime(p.firstSeenAt) }}</td>
+                <td class="actions">
+                  <router-link :to="{ name: 'event-detail', params: { id: p.eventId } }">可信度时间线</router-link>
+                  <router-link :to="{ name: 'map', query: { lat: p.lat, lng: p.lng, event: p.eventId } }">
+                    在地图上查看
+                  </router-link>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -266,39 +348,6 @@ onBeforeUnmount(() => window.clearInterval(timer))
         </p>
       </section>
 
-      <section class="card wide" aria-labelledby="recurrent-title">
-        <h2 id="recurrent-title">反复点位榜（同一位置出现 3 次及以上）</h2>
-        <p v-if="recurrent.length === 0" class="muted">还没有反复点位。</p>
-        <div v-else :class="{ stale: loading }" class="table-scroll">
-          <table class="data">
-            <thead>
-              <tr>
-                <th scope="col" class="num">排名</th>
-                <th scope="col">类型</th>
-                <th scope="col" class="num">复发次数</th>
-                <th scope="col">最新状态</th>
-                <th scope="col">最近发现</th>
-                <th scope="col"><span class="sr-only">操作</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(p, i) in recurrent" :key="p.eventId">
-                <td class="num">{{ i + 1 }}</td>
-                <th scope="row">{{ p.typeCode }} {{ p.typeName }}</th>
-                <td class="num">{{ p.recurrenceCount }}</td>
-                <td>{{ STATUS_LABEL[p.status] ?? p.status }}</td>
-                <td>{{ formatTime(p.firstSeenAt) }}</td>
-                <td class="actions">
-                  <router-link :to="{ name: 'event-detail', params: { id: p.eventId } }">可信度时间线</router-link>
-                  <router-link :to="{ name: 'map', query: { lat: p.lat, lng: p.lng, event: p.eventId } }">
-                    在地图上查看
-                  </router-link>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
   </section>
 </template>
@@ -407,6 +456,23 @@ onBeforeUnmount(() => window.clearInterval(timer))
   font-size: 16px;
 }
 
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.chart {
+  margin: 0;
+  min-width: 0;
+}
+
+.chart figcaption {
+  font-size: 13px;
+  color: #52514e;
+}
+
 .summary {
   margin: 0 0 8px;
   font-size: 14px;
@@ -451,9 +517,20 @@ details summary {
   font-variant-numeric: tabular-nums;
 }
 
+.recurrent th,
+.recurrent td {
+  padding: 6px;
+}
+
+.recurrent tbody th {
+  white-space: normal;
+}
+
+/* 半行宽的反复点位榜里，两个链接上下排，表格不出横向滚动条 */
 .actions {
   display: flex;
-  gap: 12px;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .note {
@@ -468,7 +545,8 @@ details summary {
 }
 
 @media (max-width: 900px) {
-  .grid {
+  .grid,
+  .charts {
     grid-template-columns: minmax(0, 1fr);
   }
 }
