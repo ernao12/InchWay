@@ -6,6 +6,8 @@ export const PATTERN_FAR: number[] = [300];
 export const PATTERN_NEAR: number[] = [200, 100, 200, 100, 200];
 export const PATTERN_DANGER: number[] = [600, 100, 600, 100, 600];
 export const PATTERN_CONFIRM: number[] = [30];
+/** 志愿者已接单：100-200-100，重复 2 次。 */
+export const PATTERN_ACCEPTED: number[] = [100, 200, 100, 400, 100, 200, 100];
 
 /** 远处的距离按 5 米取整，说“约 30 米”。 */
 export function roundFar(distanceM: number): number {

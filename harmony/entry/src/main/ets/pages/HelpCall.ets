@@ -1,31 +1,131 @@
-// 呼叫志愿者（规划 §7.5 无障碍规范第 5 条）：防误触倒计时“3 秒后发出求助，再按一次取消”。
-// 求助接口（W5 后端求助模块）还没上线：倒计时结束后如实说明没有发出，不假装成功。
-import { PATTERN_CONFIRM } from '../alert/Phrases';
+// 呼叫志愿者（FR-H04、FR-H05，规划 §7.5）：防误触倒计时“3 秒后发出求助，再按一次取消”，然后发起求助；
+// 志愿者接单、靠近、到达、结束都用语音播报（读屏开着走无障碍播报）并配振动；接单后每 5 秒共享一次位置。
+// 离开本页求助不会取消，回来时按“我进行中的求助”恢复。
+import { abilityAccessCtrl, Permissions } from '@kit.AbilityKit';
+import { geoLocationManager } from '@kit.LocationKit';
+import { PATTERN_ACCEPTED, PATTERN_CONFIRM, PATTERN_NEAR } from '../alert/Phrases';
+import { appContext } from '../common/AppContext';
+import { AppSettings } from '../common/AppSettings';
 import { Haptics } from '../feedback/Haptics';
 import { Speaker } from '../feedback/Speaker';
+import { ApiError, cancelHelp, createHelp, CreatedHelp, currentHelp, finishHelp, HelpInfo,
+  shareHelpLocation } from '../net/ApiClient';
+import { HelpSocket, PushMessage } from '../net/HelpSocket';
+import { loadTrack, TrackPoint } from '../sensors/LocationSource';
 
 const COUNTDOWN_S: number = 3;
+const SHARE_MS: number = 5000;
+const DEMO_TRACK: string = 'replay/demo-track.json';
+/** 志愿者靠近时按这些距离各播一次。 */
+const DISTANCE_MARKS: number[] = [200, 100, 50, 20];
+const LOCATION_PERMISSIONS: Permissions[] = ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'];
+
+type Phase = 'IDLE' | 'COUNTDOWN' | 'SENDING' | 'BROADCASTING' | 'MATCHED' | 'IN_SERVICE';
+
+interface NeedOption {
+  code: string;
+  label: string;
+}
+
+const NEEDS: NeedOption[] = [
+  { code: 'GUIDE_CROSSING', label: '引导过街' },
+  { code: 'FIND_ENTRANCE', label: '找出入口' },
+  { code: 'CARRY', label: '搬抬' }
+];
+
+interface RouteParams {
+  autoStart?: boolean;
+}
+
+class LngLatFix {
+  lng: number;
+  lat: number;
+
+  constructor(lng: number, lat: number) {
+    this.lng = lng;
+    this.lat = lat;
+  }
+}
 
 @Entry
 @Component
 struct HelpCall {
+  @State phase: Phase = 'IDLE';
   @State remaining: number = 0;
-  @State stateText: string = '按下大按钮后 3 秒发出求助，期间再按一次可以取消';
+  @State needType: string = 'GUIDE_CROSSING';
+  @State stateText: string = '选好需要的帮助，按下大按钮后 3 秒发出求助，期间再按一次可以取消';
+  @State volunteerName: string = '';
+  @State distanceM: number = -1;
+  @State errorText: string = '';
 
   private timer: number = -1;
+  private shareTimer: number = -1;
+  private helpId: number = -1;
+  private nextMark: number = 0;
+  private settings: AppSettings = new AppSettings();
   private speaker: Speaker = new Speaker();
   private haptics: Haptics = new Haptics();
+  private socket: HelpSocket = new HelpSocket();
 
-  aboutToAppear(): void {
+  async aboutToAppear(): Promise<void> {
     this.speaker.init();
+    this.settings = await AppSettings.load(appContext());
+    if (this.settings.token.length === 0) {
+      this.errorText = '还没登录：请先到设置里登录';
+      return;
+    }
+    await this.resume();
+    const params: RouteParams | undefined = this.getUIContext().getRouter().getParams() as RouteParams | undefined;
+    if (params !== undefined && params.autoStart === true && this.phase === 'IDLE') {
+      this.startCountdown();
+    }
   }
 
   aboutToDisappear(): void {
-    this.cancel(false);
+    this.clearCountdown();
+    this.stopSharing();
+    this.socket.close();
     this.speaker.shutdown();
   }
 
-  private start(): void {
+  /** 有进行中的求助就恢复界面和推送。 */
+  private async resume(): Promise<void> {
+    try {
+      const h: HelpInfo | null = await currentHelp(this.settings.baseUrl, this.settings.token);
+      if (h === null) {
+        return;
+      }
+      this.helpId = h.id;
+      this.volunteerName = h.volunteerName ?? '';
+      this.distanceM = h.distanceM ?? -1;
+      this.applyStatus(h.status);
+      this.openSocket();
+      if (this.phase === 'MATCHED' || this.phase === 'IN_SERVICE') {
+        this.startSharing();
+      }
+    } catch (e) {
+      this.errorText = this.describe(e);
+    }
+  }
+
+  private applyStatus(status: string): void {
+    if (status === 'BROADCASTING') {
+      this.phase = 'BROADCASTING';
+      this.stateText = '正在等待附近志愿者接单';
+    } else if (status === 'MATCHED') {
+      this.phase = 'MATCHED';
+      this.stateText = `${this.volunteerName}已接单，正在赶来`;
+    } else if (status === 'IN_SERVICE') {
+      this.phase = 'IN_SERVICE';
+      this.stateText = `${this.volunteerName}已到达`;
+    }
+  }
+
+  // ---------------------------------------------------------------- 倒计时与发起
+
+  private startCountdown(): void {
+    this.errorText = '';
+    this.phase = 'COUNTDOWN';
     this.remaining = COUNTDOWN_S;
     this.stateText = `${this.remaining} 秒后发出求助，再按一次取消`;
     this.speaker.speak(this.stateText);
@@ -36,27 +136,233 @@ struct HelpCall {
         this.stateText = `${this.remaining} 秒后发出求助，再按一次取消`;
         return;
       }
-      clearInterval(this.timer);
-      this.timer = -1;
-      this.stateText = '求助接口还在开发中（W5 后端求助模块），这次没有发出';
-      this.speaker.speak(this.stateText);
+      this.clearCountdown();
+      this.send();
     }, 1000);
   }
 
-  private cancel(announce: boolean): void {
+  private clearCountdown(): void {
     if (this.timer >= 0) {
       clearInterval(this.timer);
       this.timer = -1;
-      this.remaining = 0;
-      this.stateText = '已取消';
-      if (announce) {
-        this.speaker.speak('已取消');
+    }
+  }
+
+  private async send(): Promise<void> {
+    this.phase = 'SENDING';
+    this.stateText = '正在发出求助…';
+    try {
+      const fix: LngLatFix = await this.locate();
+      const key: string = `help-${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
+      const created: CreatedHelp = await createHelp(this.settings.baseUrl, this.settings.token, fix.lng, fix.lat,
+        this.needType, key);
+      this.helpId = created.help.id;
+      this.phase = 'BROADCASTING';
+      this.stateText = created.notified > 0 ? `已通知附近 ${created.notified} 位志愿者，等待接单`
+        : '附近 1 公里内暂时没有在线志愿者，1 分钟后扩大到 3 公里';
+      this.speaker.speak(this.stateText);
+      this.openSocket();
+    } catch (e) {
+      this.phase = 'IDLE';
+      this.errorText = this.describe(e);
+      this.stateText = '求助没有发出';
+      this.speaker.speak(`求助没有发出：${this.errorText}`);
+    }
+  }
+
+  // ---------------------------------------------------------------- 推送
+
+  private openSocket(): void {
+    this.socket.open(this.settings.baseUrl, this.settings.token, (m: PushMessage) => this.onPush(m));
+  }
+
+  private onPush(m: PushMessage): void {
+    if (m.payload.helpId !== undefined && m.payload.helpId !== this.helpId) {
+      return;
+    }
+    if (m.type === 'HELP_ACCEPTED') {
+      this.volunteerName = m.payload.volunteerName ?? '志愿者';
+      this.distanceM = m.payload.distanceM ?? -1;
+      this.nextMark = DISTANCE_MARKS.findIndex((d: number) => this.distanceM < 0 || d < this.distanceM);
+      this.phase = 'MATCHED';
+      this.stateText = this.distanceM >= 0 ? `${this.volunteerName}已接单，距离约 ${Math.round(this.distanceM)} 米`
+        : `${this.volunteerName}已接单`;
+      this.speaker.speak(this.stateText);
+      this.haptics.play(PATTERN_ACCEPTED);
+      this.startSharing();
+    } else if (m.type === 'LOC_UPDATE' && m.payload.from === 'VOLUNTEER') {
+      const d: number | null | undefined = m.payload.distanceM;
+      if (d !== null && d !== undefined) {
+        this.onDistance(d);
       }
+    } else if (m.type === 'HELP_ARRIVED') {
+      this.phase = 'IN_SERVICE';
+      this.stateText = `${this.volunteerName}已到达`;
+      this.speaker.speak(this.stateText);
+      this.haptics.play(PATTERN_NEAR);
+    } else if (m.type === 'HELP_FINISHED') {
+      this.reset('服务已结束，谢谢使用');
+    } else if (m.type === 'HELP_CANCELLED') {
+      this.reset('志愿者取消了这次帮助，可以重新呼叫');
+    } else if (m.type === 'HELP_ESCALATED') {
+      this.reset(m.payload.message ?? '附近暂时没有志愿者接单，请拨打紧急联系人');
+    }
+  }
+
+  /** 志愿者靠近时，越过 200 / 100 / 50 / 20 米各播一次。 */
+  private onDistance(d: number): void {
+    this.distanceM = d;
+    while (this.nextMark >= 0 && this.nextMark < DISTANCE_MARKS.length && d <= DISTANCE_MARKS[this.nextMark]) {
+      this.speaker.speak(`志愿者距离约 ${Math.round(d)} 米`);
+      this.nextMark++;
+    }
+  }
+
+  // ---------------------------------------------------------------- 位置共享
+
+  private startSharing(): void {
+    this.stopSharing();
+    this.shareTimer = setInterval(() => {
+      this.share();
+    }, SHARE_MS);
+    this.share();
+  }
+
+  private stopSharing(): void {
+    if (this.shareTimer >= 0) {
+      clearInterval(this.shareTimer);
+      this.shareTimer = -1;
+    }
+  }
+
+  private async share(): Promise<void> {
+    if (this.helpId < 0) {
+      return;
+    }
+    try {
+      const fix: LngLatFix = await this.locate();
+      const h: HelpInfo = await shareHelpLocation(this.settings.baseUrl, this.settings.token, this.helpId, fix.lng,
+        fix.lat);
+      if (h.distanceM !== null) {
+        this.onDistance(h.distanceM);
+      }
+      if (h.status === 'IN_SERVICE' && this.phase === 'MATCHED') {
+        this.phase = 'IN_SERVICE';
+        this.stateText = `${this.volunteerName}已到达`;
+      }
+    } catch (e) {
+      this.errorText = `位置共享失败：${this.describe(e)}`;
+    }
+  }
+
+  // ---------------------------------------------------------------- 取消与结束
+
+  private async cancel(): Promise<void> {
+    if (this.phase === 'COUNTDOWN') {
+      this.clearCountdown();
+      this.phase = 'IDLE';
+      this.stateText = '已取消';
+      this.speaker.speak('已取消');
+      return;
+    }
+    try {
+      await cancelHelp(this.settings.baseUrl, this.settings.token, this.helpId);
+      this.reset('已取消求助');
+    } catch (e) {
+      this.errorText = this.describe(e);
+    }
+  }
+
+  private async finish(): Promise<void> {
+    try {
+      await finishHelp(this.settings.baseUrl, this.settings.token, this.helpId);
+      this.reset('服务已结束，谢谢使用');
+    } catch (e) {
+      this.errorText = this.describe(e);
+    }
+  }
+
+  private reset(message: string): void {
+    this.stopSharing();
+    this.socket.close();
+    this.helpId = -1;
+    this.phase = 'IDLE';
+    this.volunteerName = '';
+    this.distanceM = -1;
+    this.stateText = message;
+    this.speaker.speak(message);
+  }
+
+  // ---------------------------------------------------------------- 辅助
+
+  /** 当前位置：模拟器用回放轨迹的起点，真机用一次定位。 */
+  private async locate(): Promise<LngLatFix> {
+    if (this.settings.useReplay) {
+      const points: TrackPoint[] = await loadTrack(appContext(), DEMO_TRACK);
+      return new LngLatFix(points[0].lng, points[0].lat);
+    }
+    let allowed: boolean = false;
+    try {
+      const atManager: abilityAccessCtrl.AtManager = abilityAccessCtrl.createAtManager();
+      const granted = await atManager.requestPermissionsFromUser(appContext(), LOCATION_PERMISSIONS);
+      allowed = granted.authResults.every((r: number) => r === 0);
+    } catch (e) {
+      allowed = false;
+    }
+    if (!allowed) {
+      throw new Error('没有定位权限');
+    }
+    try {
+      const request: geoLocationManager.CurrentLocationRequest = {
+        priority: geoLocationManager.LocationRequestPriority.FIRST_FIX,
+        scenario: geoLocationManager.LocationRequestScenario.UNSET,
+        maxAccuracy: 0
+      };
+      const loc: geoLocationManager.Location = await geoLocationManager.getCurrentLocation(request);
+      return new LngLatFix(loc.longitude, loc.latitude);
+    } catch (e) {
+      throw new Error('定位失败：请打开系统位置开关后重试');
+    }
+  }
+
+  private describe(e: Object): string {
+    if (e instanceof ApiError) {
+      return (e as ApiError).message;
+    }
+    if (e instanceof Error) {
+      return (e as Error).message;
+    }
+    return `${e}`;
+  }
+
+  private mainLabel(): string {
+    switch (this.phase) {
+      case 'COUNTDOWN':
+        return `取消（${this.remaining}）`;
+      case 'SENDING':
+        return '正在发出…';
+      case 'BROADCASTING':
+      case 'MATCHED':
+        return '取消求助';
+      case 'IN_SERVICE':
+        return '结束求助';
+      default:
+        return '呼叫志愿者';
+    }
+  }
+
+  private onMain(): void {
+    if (this.phase === 'IDLE') {
+      this.startCountdown();
+    } else if (this.phase === 'IN_SERVICE') {
+      this.finish();
+    } else if (this.phase !== 'SENDING') {
+      this.cancel();
     }
   }
 
   build() {
-    Column({ space: 24 }) {
+    Column({ space: 20 }) {
       Row() {
         Button('返回')
           .height(48)
@@ -74,25 +380,70 @@ struct HelpCall {
       }
       .width('90%')
 
-      Button(this.remaining > 0 ? `取消（${this.remaining}）` : '呼叫志愿者')
+      if (this.phase === 'IDLE') {
+        // 单列排列（无障碍规范第 3 条）：三个并排时文字会被截断，读屏也更好按顺序找
+        Column({ space: 8 }) {
+          ForEach(NEEDS, (n: NeedOption) => {
+            Button(this.needType === n.code ? `✓ ${n.label}` : n.label)
+              .width('100%')
+              .height(64)
+              .fontSize(22)
+              .backgroundColor(this.needType === n.code ? '#1C5CAB' : '#F2F3F5')
+              .fontColor(this.needType === n.code ? '#FFFFFF' : '#0B0B0B')
+              .accessibilityText(this.needType === n.code ? `${n.label}，已选中` : n.label)
+              .onClick(() => {
+                this.needType = n.code;
+              })
+          }, (n: NeedOption) => n.code)
+        }
+        .width('90%')
+      }
+
+      Button(this.mainLabel())
         .width('90%')
         .height(160)
         .fontSize(36)
         .fontWeight(FontWeight.Bold)
-        .backgroundColor(this.remaining > 0 ? '#D03B3B' : '#1C5CAB')
-        .accessibilityText(this.remaining > 0 ? `取消求助，还剩 ${this.remaining} 秒` : '呼叫志愿者')
-        .accessibilityDescription('双击后 3 秒内向附近志愿者发出求助，再次双击可以取消')
+        .enabled(this.phase !== 'SENDING')
+        .backgroundColor(this.phase === 'IDLE' ? '#1C5CAB' : this.phase === 'IN_SERVICE' ? '#006300' : '#D03B3B')
+        .accessibilityText(this.phase === 'COUNTDOWN' ? `取消求助，还剩 ${this.remaining} 秒` : this.mainLabel())
+        .accessibilityDescription(this.phase === 'IDLE' ? '双击后 3 秒内向附近志愿者发出求助，再次双击可以取消' : '')
         .onClick(() => {
-          if (this.remaining > 0) {
-            this.cancel(true);
-          } else {
-            this.start();
-          }
+          this.onMain();
         })
 
-      Text(this.stateText)
-        .fontSize(22)
-        .width('90%')
+      if (this.phase === 'MATCHED') {
+        Button('志愿者已在身边，结束求助')
+          .width('90%')
+          .height(72)
+          .fontSize(22)
+          .backgroundColor('#006300')
+          .accessibilityText('志愿者已在身边，结束求助')
+          .onClick(() => {
+            this.finish();
+          })
+      }
+
+      Column({ space: 8 }) {
+        Text(this.stateText)
+          .fontSize(24)
+          .width('100%')
+        if (this.volunteerName.length > 0 && this.distanceM >= 0) {
+          Text(`${this.volunteerName} · 距离约 ${Math.round(this.distanceM)} 米`)
+            .fontSize(20)
+            .fontColor('#1C5CAB')
+            .width('100%')
+        }
+      }
+      .width('90%')
+      .accessibilityGroup(true)
+
+      if (this.errorText.length > 0) {
+        Text(this.errorText)
+          .fontSize(16)
+          .fontColor('#B42318')
+          .width('90%')
+      }
     }
     .width('100%')
     .height('100%')

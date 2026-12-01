@@ -2,7 +2,7 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { PROBE_TAG } from '../probe/CapabilityProbe';
-import { ABILITY_CONTEXT_KEY } from '../common/AppContext';
+import { ABILITY_CONTEXT_KEY, CARD_CALL_KEY } from '../common/AppContext';
 
 const DOMAIN = 0x0000;
 
@@ -44,8 +44,12 @@ export default class EntryAbility extends UIAbility {
     if (action === '') {
       return;
     }
-    const label: string = action === 'callVolunteer' ? '呼叫志愿者（演示）' : action;
+    const label: string = action === 'callVolunteer' ? '呼叫志愿者' : action;
     AppStorage.setOrCreate<string>('cardAction', label);
+    if (action === 'callVolunteer') {
+      // 首页监听这个时间戳，变化时打开求助页并直接开始倒计时
+      AppStorage.setOrCreate<number>(CARD_CALL_KEY, Date.now());
+    }
     hilog.info(DOMAIN, PROBE_TAG, '%{public}s', `card|${action}|已从桌面卡片拉起`);
   }
 

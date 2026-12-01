@@ -1,5 +1,5 @@
 // 首页（规划 §7.5 Home）：单列大按钮，朗读顺序等于视觉顺序。主操作按钮宽 90%、高 120 vp。
-import { appContext } from '../common/AppContext';
+import { appContext, CARD_CALL_KEY } from '../common/AppContext';
 import { AppSettings } from '../common/AppSettings';
 
 @Entry
@@ -7,9 +7,24 @@ import { AppSettings } from '../common/AppSettings';
 struct Index {
   @State statusText: string = '正在读取设置…';
   @State loggedIn: boolean = false;
+  /** 桌面卡片点“呼叫志愿者”时 EntryAbility 写入的时间戳：变化时打开求助页并直接开始倒计时。 */
+  @StorageLink(CARD_CALL_KEY) @Watch('onCardCall') cardCallAt: number = 0;
+  private handledCardCall: number = 0;
 
   onPageShow(): void {
     this.refreshStatus();
+    this.onCardCall();
+  }
+
+  onCardCall(): void {
+    if (this.cardCallAt > this.handledCardCall) {
+      this.handledCardCall = this.cardCallAt;
+      try {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/HelpCall', params: { autoStart: true } });
+      } catch (e) {
+        // 页面栈满或正在跳转时打不开，用户可以手动点“呼叫志愿者”
+      }
+    }
   }
 
   private async refreshStatus(): Promise<void> {

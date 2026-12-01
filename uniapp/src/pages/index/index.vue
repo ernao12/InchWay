@@ -22,6 +22,10 @@ function goMine(): void {
   uni.navigateTo({ url: '/pages/report/mine' })
 }
 
+function goVolunteer(): void {
+  uni.navigateTo({ url: '/pages/volunteer/home' })
+}
+
 async function onLogout(): Promise<void> {
   try {
     await logout()
@@ -44,6 +48,7 @@ async function onLogout(): Promise<void> {
       <text class="big-sub">拍照 → AI 识别 → 确认提交</text>
     </button>
     <wd-cell-group border>
+      <wd-cell v-if="user?.role === 'VOLUNTEER'" title="志愿者模式" label="上线后接收附近的求助" is-link @click="goVolunteer" />
       <wd-cell title="我的上报" is-link @click="goMine" />
       <wd-cell title="退出登录" is-link @click="onLogout" />
     </wd-cell-group>

@@ -15,3 +15,15 @@ function defaultBase(): string {
 }
 
 export const API_BASE: string = (import.meta.env.VITE_API_BASE as string | undefined) || defaultBase()
+
+/** 求助推送的 WebSocket 地址（H5 走 Vite 代理的同源 /ws；小程序写完整地址），可用 VITE_WS_BASE 覆盖。 */
+function defaultWsBase(): string {
+  // #ifdef H5
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
+  // #endif
+  // #ifndef H5
+  return 'ws://localhost:8080/ws'
+  // #endif
+}
+
+export const WS_BASE: string = (import.meta.env.VITE_WS_BASE as string | undefined) || defaultWsBase()

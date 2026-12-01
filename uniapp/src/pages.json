@@ -25,6 +25,12 @@
       }
     },
     {
+      "path": "pages/volunteer/home",
+      "style": {
+        "navigationBarTitleText": "志愿者模式"
+      }
+    },
+    {
       "path": "pages/report/mine",
       "style": {
         "navigationBarTitleText": "我的上报",

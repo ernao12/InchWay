@@ -41,12 +41,17 @@ interface NearbyItem {
 const TIMEOUT_MS: number = 8000;
 
 async function call(baseUrl: string, path: string, method: http.RequestMethod, token: string,
-  body: string | undefined): Promise<Object | null> {
+  body: string | undefined, extraHeader?: Record<string, string>): Promise<Object | null> {
   const req: http.HttpRequest = http.createHttp();
   try {
     const header: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token.length > 0) {
       header['Authorization'] = `Bearer ${token}`;
+    }
+    if (extraHeader !== undefined) {
+      Object.keys(extraHeader).forEach((k: string) => {
+        header[k] = extraHeader[k];
+      });
     }
     const opts: http.HttpRequestOptions = {
       method: method,
@@ -103,4 +108,78 @@ export async function nearbyHazards(baseUrl: string, token: string, lng: number,
     };
     return h;
   });
+}
+
+// ---------------------------------------------------------------- 求助（FR-H04、FR-H05）
+
+/** 求助的状态和对方信息（后端 HelpView 的子集）。 */
+export interface HelpInfo {
+  id: number;
+  status: string;
+  needType: string;
+  needLabel: string;
+  volunteerName: string | null;
+  distanceM: number | null;
+}
+
+interface CreateHelpBody {
+  lng: number;
+  lat: number;
+  crs: string;
+  needType: string;
+}
+
+interface CreateHelpData {
+  help: HelpInfo;
+  notified: number;
+}
+
+interface LocationBody {
+  lng: number;
+  lat: number;
+  crs: string;
+}
+
+export interface CreatedHelp {
+  help: HelpInfo;
+  notified: number;
+}
+
+/** 发起求助；同一个 idempotencyKey 重试返回同一个求助。 */
+export async function createHelp(baseUrl: string, token: string, lng: number, lat: number, needType: string,
+  idempotencyKey: string): Promise<CreatedHelp> {
+  const body: CreateHelpBody = { lng: lng, lat: lat, crs: 'WGS84', needType: needType };
+  const header: Record<string, string> = { 'Idempotency-Key': idempotencyKey };
+  const data: Object | null = await call(baseUrl, '/help-requests', http.RequestMethod.POST, token,
+    JSON.stringify(body), header);
+  const d: CreateHelpData = data as CreateHelpData;
+  const result: CreatedHelp = { help: d.help, notified: d.notified };
+  return result;
+}
+
+/** 我进行中的求助；没有时为 null。 */
+export async function currentHelp(baseUrl: string, token: string): Promise<HelpInfo | null> {
+  const data: Object | null = await call(baseUrl, '/help-requests/current?crs=WGS84', http.RequestMethod.GET, token,
+    undefined);
+  return data === null ? null : data as HelpInfo;
+}
+
+export async function shareHelpLocation(baseUrl: string, token: string, id: number, lng: number,
+  lat: number): Promise<HelpInfo> {
+  const body: LocationBody = { lng: lng, lat: lat, crs: 'WGS84' };
+  const data: Object | null = await call(baseUrl, `/help-requests/${id}/location`, http.RequestMethod.POST, token,
+    JSON.stringify(body));
+  return data as HelpInfo;
+}
+
+export async function cancelHelp(baseUrl: string, token: string, id: number): Promise<HelpInfo> {
+  const data: Object | null = await call(baseUrl, `/help-requests/${id}/cancel?crs=WGS84`, http.RequestMethod.POST,
+    token, undefined);
+  return data as HelpInfo;
+}
+
+export async function finishHelp(baseUrl: string, token: string, id: number): Promise<HelpInfo> {
+  const data: Object | null = await call(baseUrl, `/help-requests/${id}/finish?crs=WGS84`, http.RequestMethod.POST,
+    token, undefined);
+  return data as HelpInfo;
 }

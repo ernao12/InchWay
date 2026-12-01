@@ -17,3 +17,9 @@ export type ObstacleType = Schemas['ObstacleTypeView']
 
 /** 请求声明的坐标系（铁律 1）。上报统一取 WGS-84 定位并声明 WGS84，由后端在 API 边界处理。 */
 export type Crs = 'GCJ02' | 'WGS84'
+
+// 求助（FR-U08 志愿者模式）
+export type HelpView = Schemas['HelpView']
+export type HelpStatus = HelpView['status']
+export type NearbyHelpView = Schemas['NearbyHelpView']
+export type PresenceView = Schemas['PresenceView']
