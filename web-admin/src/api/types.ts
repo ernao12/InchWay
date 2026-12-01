@@ -38,6 +38,15 @@ export type WorkOrderStatus = WorkOrderSummary['status']
 export type WorkOrderAction = WorkOrderDetail['allowedActions'][number]
 export type OrgView = Schemas['OrgView']
 
+// 用户与角色、志愿者审核（/system/users、/volunteers）
+export type AdminUserView = Schemas['AdminUserView']
+export type AdminUserPage = Schemas['PageResultAdminUserView']
+export type ChangeRoleRequest = Schemas['ChangeRoleRequest']
+export type UserRole = ChangeRoleRequest['role']
+export type VolunteerView = Schemas['AdminView']
+export type VolunteerPage = Schemas['PageResultAdminView']
+export type VolunteerStatus = VolunteerView['status']
+
 // 统计看板（FR-W06）
 export type KpiView = Schemas['KpiView']
 export type TrendDay = Schemas['TrendDay']

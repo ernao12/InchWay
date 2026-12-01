@@ -58,6 +58,19 @@ public class UserService {
         users.updateById(u);
     }
 
+    /** 改角色；处置单位要带所属组织，其他角色清空组织。 */
+    public void updateRole(long id, Role role, Long orgId) {
+        users.update(null, Wrappers.<UserEntity>lambdaUpdate()
+                .set(UserEntity::getRole, role.name())
+                .set(UserEntity::getOrgId, role == Role.ORG_HANDLER ? orgId : null)
+                .eq(UserEntity::getId, id));
+    }
+
+    /** 启用或停用账号（ACTIVE / DISABLED）。 */
+    public void setStatus(long id, String status) {
+        users.update(null, Wrappers.<UserEntity>lambdaUpdate().set(UserEntity::getStatus, status).eq(UserEntity::getId, id));
+    }
+
     /** 分页列出用户（page 从 1 开始）。 */
     public PageResult<UserView> page(int page, int size) {
         if (page < 1 || size < 1 || size > 100) {

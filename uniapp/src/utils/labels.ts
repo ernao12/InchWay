@@ -34,3 +34,11 @@ export function severityText(severity: number): string {
   const name = SEVERITY_NAME[severity]
   return name ? `${severity} 级 ${name}` : `${severity} 级`
 }
+
+/** 求助类型（后端 NeedType），志愿者申请时选擅长的类型。 */
+export const NEED_TYPES: { value: 'GUIDE_CROSSING' | 'FIND_ENTRANCE' | 'CARRY' | 'OTHER'; label: string }[] = [
+  { value: 'GUIDE_CROSSING', label: '引导过街' },
+  { value: 'FIND_ENTRANCE', label: '找出入口' },
+  { value: 'CARRY', label: '搬抬' },
+  { value: 'OTHER', label: '其他' },
+]

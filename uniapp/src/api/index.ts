@@ -6,11 +6,17 @@ import type {
   ReportPage,
   ReportView,
   SubmitRequest,
+  UserView,
   SubmitResult,
 } from './types'
 
 export function login(username: string, password: string): Promise<LoginResult> {
   return request<LoginResult>({ url: '/auth/login', method: 'POST', data: { username, password } })
+}
+
+/** 当前登录用户（角色可能已被后台改过，比如志愿者申请通过）。 */
+export function fetchMe(): Promise<UserView> {
+  return request<UserView>({ url: '/auth/me' })
 }
 
 export function logout(): Promise<null> {

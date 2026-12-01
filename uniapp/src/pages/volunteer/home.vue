@@ -98,6 +98,10 @@ async function restore(): Promise<void> {
   }
 }
 
+function goApply(): void {
+  uni.redirectTo({ url: '/pages/volunteer/apply' })
+}
+
 function stopAll(): void {
   stopHeartbeat()
   stopSharing()
@@ -342,7 +346,8 @@ function endActive(message: string): void {
     <wd-toast />
     <view v-if="!isVolunteer" class="card">
       <text class="title">志愿者模式</text>
-      <text class="muted">只有志愿者账号能使用。想成为志愿者，请联系平台运营。</text>
+      <text class="muted">只有志愿者账号能使用。公众账号可以先申请，平台运营审核通过后就能上线接单。</text>
+      <button class="btn primary" @click="goApply">申请成为志愿者</button>
     </view>
 
     <template v-else>

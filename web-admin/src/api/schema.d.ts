@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/admin/users/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 改角色
+         * @description 超级管理员；不能改自己；处置单位要选组织；记审计日志
+         */
+        put: operations["changeRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/volunteers/me/online": {
         parameters: {
             query?: never;
@@ -35,6 +55,30 @@ export interface paths {
         put?: never;
         /** 志愿者下线 */
         post: operations["offline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/volunteers/me/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我的志愿者申请
+         * @description 没有申请过时 data 为 null
+         */
+        get: operations["myApplication"];
+        put?: never;
+        /**
+         * 申请成为志愿者
+         * @description 公众账号可申请；审核中可以修改，被驳回后可以重新申请。审核通过后账号角色改为志愿者
+         */
+        post: operations["apply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -378,6 +422,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/volunteers/{userId}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 停用
+         * @description 已通过 → 已停用，角色改回公众并强制下线；正在服务中的不能停用；记审计日志
+         */
+        post: operations["suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/volunteers/{userId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 驳回
+         * @description 待审核 → 已驳回，必须写原因；记审计日志
+         */
+        post: operations["reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/volunteers/{userId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 通过
+         * @description 待审核或已停用 → 已通过，账号角色改为志愿者；记审计日志
+         */
+        post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 启用账号
+         * @description 超级管理员；记审计日志
+         */
+        post: operations["enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 停用账号
+         * @description 超级管理员；登录被拒，已登录的会话踢下线；记审计日志
+         */
+        post: operations["disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/review-tasks/{id}/decision": {
         parameters: {
             query?: never;
@@ -653,6 +797,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/volunteers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 志愿者申请列表
+         * @description 运营和超级管理员；按申请时间倒序
+         */
+        get: operations["list_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -662,9 +826,9 @@ export interface paths {
         };
         /**
          * 分页列出用户
-         * @description 需要管理端角色
+         * @description 运营和超级管理员；按角色、用户名或显示名筛选
          */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -864,7 +1028,7 @@ export interface paths {
          * 组织列表
          * @description 派单时选择处置单位用
          */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -937,6 +1101,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description 改角色 */
+        ChangeRoleRequest: {
+            /**
+             * @description 新角色
+             * @enum {string}
+             */
+            role: "SUPER_ADMIN" | "OPERATOR" | "REVIEWER" | "ORG_HANDLER" | "VOLUNTEER" | "PUBLIC" | "ASSISTED";
+            /**
+             * Format: int64
+             * @description 所属组织；处置单位必填，其他角色忽略
+             */
+            orgId?: number | null;
+        };
+        ApiResponseVoid: {
+            code: string;
+            message: string;
+            data: unknown;
+            traceId: string;
+            success: boolean;
+        };
         /** @description 上报位置（志愿者在线心跳，或求助进行中的位置共享） */
         LocationRequest: {
             /**
@@ -968,6 +1152,46 @@ export interface components {
              * @description 心跳间隔建议（秒）
              */
             heartbeatSeconds: number;
+        };
+        /** @description 申请成为志愿者 */
+        ApplyRequest: {
+            /** @description 擅长的求助类型，至少选一项 */
+            skills: ("GUIDE_CROSSING" | "FIND_ENTRANCE" | "CARRY" | "OTHER")[];
+            /** @description 自我介绍，最多 200 字 */
+            intro?: string | null;
+        };
+        ApiResponseApplicationView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["ApplicationView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 我的志愿者申请 */
+        ApplicationView: {
+            /**
+             * @description 状态：PENDING 审核中、APPROVED 已通过、REJECTED 已驳回、SUSPENDED 已停用
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+            /** @description 擅长的求助类型 */
+            skills: ("GUIDE_CROSSING" | "FIND_ENTRANCE" | "CARRY" | "OTHER")[];
+            /** @description 求助类型名称 */
+            skillLabels: string[];
+            /** @description 自我介绍 */
+            intro: string | null;
+            /**
+             * Format: date-time
+             * @description 申请时间
+             */
+            appliedAt: string;
+            /**
+             * Format: date-time
+             * @description 审核时间
+             */
+            reviewedAt: string | null;
+            /** @description 驳回或停用的原因 */
+            reviewComment: string | null;
         };
         /** @description 路线规划请求：终点给一个点，或者给地铁站名（按画像推荐出入口） */
         PlanRequest: {
@@ -1410,13 +1634,6 @@ export interface components {
             traceId: string;
             success: boolean;
         };
-        ApiResponseVoid: {
-            code: string;
-            message: string;
-            data: unknown;
-            traceId: string;
-            success: boolean;
-        };
         /** @description 账号密码登录 */
         LoginRequest: {
             /**
@@ -1572,6 +1789,54 @@ export interface components {
             orgId: number;
             /** @description 说明 */
             comment?: string;
+        };
+        /** @description 审核意见：驳回时必填（告诉申请人原因），停用时可选 */
+        ReviewRequest: null;
+        /** @description 管理端看到的一条志愿者申请 */
+        AdminView: {
+            /**
+             * Format: int64
+             * @description 用户 ID
+             */
+            userId: number;
+            /** @description 用户名 */
+            username: string;
+            /** @description 显示名 */
+            displayName: string;
+            /** @description 当前角色 */
+            role: string;
+            /**
+             * @description 资格状态
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+            /** @description 擅长的求助类型 */
+            skills: ("GUIDE_CROSSING" | "FIND_ENTRANCE" | "CARRY" | "OTHER")[];
+            /** @description 求助类型名称 */
+            skillLabels: string[];
+            /** @description 自我介绍 */
+            intro: string | null;
+            /**
+             * Format: date-time
+             * @description 申请时间
+             */
+            appliedAt: string;
+            /**
+             * Format: date-time
+             * @description 审核时间
+             */
+            reviewedAt: string | null;
+            /** @description 审核人 */
+            reviewerName: string | null;
+            /** @description 驳回或停用的原因 */
+            reviewComment: string | null;
+        };
+        ApiResponseAdminView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["AdminView"];
+            traceId: string;
+            success: boolean;
         };
         /** @description 复核结论 */
         DecisionRequest: {
@@ -1997,15 +2262,60 @@ export interface components {
              */
             createdAt: string;
         };
-        ApiResponsePageResultUserView: {
+        ApiResponsePageResultAdminView: {
             code: string;
             message: string;
-            data: components["schemas"]["PageResultUserView"];
+            data: components["schemas"]["PageResultAdminView"];
             traceId: string;
             success: boolean;
         };
-        PageResultUserView: {
-            records: components["schemas"]["UserView"][];
+        PageResultAdminView: {
+            records: components["schemas"]["AdminView"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description 管理端看到的一个用户 */
+        AdminUserView: {
+            /**
+             * Format: int64
+             * @description 用户 ID
+             */
+            id: number;
+            /** @description 用户名 */
+            username: string;
+            /** @description 显示名 */
+            displayName: string;
+            /** @description 角色 */
+            role: string;
+            /**
+             * Format: int64
+             * @description 所属组织 ID
+             */
+            orgId: number | null;
+            /** @description 所属组织名称 */
+            orgName: string | null;
+            /** @description ACTIVE 正常 / DISABLED 已停用 */
+            status: string;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description 最近登录时间
+             */
+            lastLoginAt: string | null;
+        };
+        ApiResponsePageResultAdminUserView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["PageResultAdminUserView"];
+            traceId: string;
+            success: boolean;
+        };
+        PageResultAdminUserView: {
+            records: components["schemas"]["AdminUserView"][];
             /** Format: int64 */
             total: number;
         };
@@ -2927,6 +3237,32 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    changeRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     online: {
         parameters: {
             query?: never;
@@ -2967,6 +3303,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePresenceView"];
+                };
+            };
+        };
+    };
+    myApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseApplicationView"];
+                };
+            };
+        };
+    };
+    apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseApplicationView"];
                 };
             };
         };
@@ -3417,6 +3797,124 @@ export interface operations {
             };
         };
     };
+    suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminView"];
+                };
+            };
+        };
+    };
+    reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminView"];
+                };
+            };
+        };
+    };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminView"];
+                };
+            };
+        };
+    };
+    enable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     decide: {
         parameters: {
             query?: never;
@@ -3777,6 +4275,8 @@ export interface operations {
     list_2: {
         parameters: {
             query?: {
+                /** @description 按状态筛选 */
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
                 page?: number;
                 size?: number;
             };
@@ -3792,7 +4292,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponsePageResultUserView"];
+                    "*/*": components["schemas"]["ApiResponsePageResultAdminView"];
+                };
+            };
+        };
+    };
+    list_3: {
+        parameters: {
+            query?: {
+                /** @description 按角色筛选 */
+                role?: "SUPER_ADMIN" | "OPERATOR" | "REVIEWER" | "ORG_HANDLER" | "VOLUNTEER" | "PUBLIC" | "ASSISTED";
+                /** @description 用户名或显示名包含 */
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePageResultAdminUserView"];
                 };
             };
         };
@@ -4018,7 +4545,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: never;
             header?: never;

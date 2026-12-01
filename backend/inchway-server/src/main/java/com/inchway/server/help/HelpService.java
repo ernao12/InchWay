@@ -82,6 +82,16 @@ public class HelpService {
         return new PresenceView(redis.isOnline(c.userId()), HEARTBEAT_SECONDS);
     }
 
+    /** 这位志愿者是否正在服务（已接单或服务中）；停用志愿者前检查。 */
+    public boolean isServing(long volunteerId) {
+        return helps.findOpenByVolunteer(volunteerId).isPresent();
+    }
+
+    /** 强制下线（停用志愿者资格、停用账号时调用）。 */
+    public void forceOffline(long userId) {
+        redis.offline(userId);
+    }
+
     // ---------------------------------------------------------------- 发起
 
     /** 发起求助。同一个 Idempotency-Key 重复请求返回同一个求助（移动网络会重试，§4.6）。 */

@@ -25,6 +25,12 @@
       }
     },
     {
+      "path": "pages/volunteer/apply",
+      "style": {
+        "navigationBarTitleText": "成为志愿者"
+      }
+    },
+    {
       "path": "pages/volunteer/home",
       "style": {
         "navigationBarTitleText": "志愿者模式"

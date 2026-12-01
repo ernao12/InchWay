@@ -27,6 +27,21 @@ export const ROLE_LABEL: Record<string, string> = {
   ASSISTED: '求助用户',
 }
 
+/** 志愿者资格状态。 */
+export const VOLUNTEER_STATUS_LABEL: Record<string, string> = {
+  PENDING: '待审核',
+  APPROVED: '已通过',
+  REJECTED: '已驳回',
+  SUSPENDED: '已停用',
+}
+
+export const VOLUNTEER_STATUS_COLOR: Record<string, string> = {
+  PENDING: '#eda100',
+  APPROVED: '#1baf7a',
+  REJECTED: '#898781',
+  SUSPENDED: '#d03b3b',
+}
+
 /** 严重度 3/4/5 级的名称（规划 §7.3）；1–2 级只显示级数。 */
 const SEVERITY_NAME: Record<number, string> = { 3: '警告', 4: '严重', 5: '危急' }
 

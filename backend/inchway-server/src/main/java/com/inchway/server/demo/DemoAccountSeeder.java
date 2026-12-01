@@ -5,6 +5,7 @@ import com.inchway.server.user.OrgEntity;
 import com.inchway.server.user.OrgMapper;
 import com.inchway.server.user.Role;
 import com.inchway.server.user.UserService;
+import com.inchway.server.volunteer.VolunteerService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import org.slf4j.Logger;
@@ -27,13 +28,15 @@ public class DemoAccountSeeder implements ApplicationRunner {
 
     private final UserService users;
     private final OrgMapper orgs;
+    private final VolunteerService volunteers;
     private final Clock clock;
     private final String password;
 
-    public DemoAccountSeeder(UserService users, OrgMapper orgs, Clock clock,
+    public DemoAccountSeeder(UserService users, OrgMapper orgs, VolunteerService volunteers, Clock clock,
                              @Value("${inchway.demo.password:}") String password) {
         this.users = users;
         this.orgs = orgs;
+        this.volunteers = volunteers;
         this.clock = clock;
         this.password = password;
     }
@@ -58,6 +61,14 @@ public class DemoAccountSeeder implements ApplicationRunner {
         created += ensureUser("public1", "小李", Role.PUBLIC, null);
         created += ensureUser("public2", "王女士", Role.PUBLIC, null);
         created += ensureUser("assisted1", "林阿姨", Role.ASSISTED, null);
+        // 演示志愿者视为已通过审核（V10 的补录只覆盖迁移时已存在的账号）
+        for (String name : new String[] {"volunteer1", "volunteer2"}) {
+            users.findByUsername(name).ifPresent(u -> {
+                if (volunteers.myApplication(u.getId()).isEmpty()) {
+                    volunteers.ensureApproved(u.getId(), null);
+                }
+            });
+        }
         log.info("演示账号就绪，本次新建 {} 个", created);
     }
 

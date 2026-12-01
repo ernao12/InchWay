@@ -49,6 +49,18 @@ export const router = createRouter({
           meta: { title: '工单详情' },
         },
         {
+          path: 'volunteers',
+          name: 'volunteers',
+          component: () => import('../views/VolunteerReview.vue'),
+          meta: { title: '志愿者审核', roles: ['SUPER_ADMIN', 'OPERATOR'] },
+        },
+        {
+          path: 'system/users',
+          name: 'system-users',
+          component: () => import('../views/UserAdmin.vue'),
+          meta: { title: '用户与角色', roles: ['SUPER_ADMIN', 'OPERATOR'] },
+        },
+        {
           path: 'review',
           name: 'review',
           component: () => import('../views/ReviewWorkbench.vue'),

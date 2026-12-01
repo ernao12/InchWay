@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
-import { logout } from '../../api'
+import { fetchMe, logout } from '../../api'
 import type { UserView } from '../../api/types'
-import { clearSession, getUser, requireLogin } from '../../utils/session'
+import { clearSession, getUser, requireLogin, saveUser } from '../../utils/session'
 
 // 规划 §7.4 的首页是“附近障碍地图 + 随手拍大按钮”；地图要等高德 / 腾讯地图的 Key，W2 先做入口
 const user = ref<UserView | null>(null)
@@ -11,6 +11,15 @@ const user = ref<UserView | null>(null)
 onShow(() => {
   if (requireLogin()) {
     user.value = getUser()
+    // 角色可能在后台改过（志愿者申请通过、被停用），回到首页时刷新一下
+    fetchMe()
+      .then((me) => {
+        saveUser(me)
+        user.value = me
+      })
+      .catch(() => {
+        // 网络不好时先用缓存
+      })
   }
 })
 
@@ -24,6 +33,10 @@ function goMine(): void {
 
 function goVolunteer(): void {
   uni.navigateTo({ url: '/pages/volunteer/home' })
+}
+
+function goApply(): void {
+  uni.navigateTo({ url: '/pages/volunteer/apply' })
 }
 
 async function onLogout(): Promise<void> {
@@ -49,6 +62,7 @@ async function onLogout(): Promise<void> {
     </button>
     <wd-cell-group border>
       <wd-cell v-if="user?.role === 'VOLUNTEER'" title="志愿者模式" label="上线后接收附近的求助" is-link @click="goVolunteer" />
+      <wd-cell v-if="user?.role === 'PUBLIC'" title="成为志愿者" label="帮附近的视障、轮椅用户过街、找出入口" is-link @click="goApply" />
       <wd-cell title="我的上报" is-link @click="goMine" />
       <wd-cell title="退出登录" is-link @click="onLogout" />
     </wd-cell-group>

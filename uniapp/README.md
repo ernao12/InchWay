@@ -41,6 +41,13 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 
 开发模式下（`npm run dev:*`）定位失败时会多出手动填坐标的输入框，方便在电脑浏览器、模拟器里测试；正式构建不显示。
 
+## 成为志愿者（`pages/volunteer/apply`）
+
+公众账号在首页能看到“成为志愿者”入口（FR-W10 的申请端）：选擅长的求助类型（引导过街、找出入口、搬抬、其他，可多选），写一句自我介绍（可选，最多 200 字），提交后由运营在管理端 `/volunteers` 审核。只收这两项，不收身份证号、手机号。
+
+- 审核中可以修改；被驳回会显示原因，修改后可以重新申请；资格被停用时显示原因。
+- 首页每次显示时调 `/auth/me` 刷新缓存的用户信息，审核通过后回到首页就出现“志愿者模式”入口，不用重新登录。
+
 ## 志愿者模式（`pages/volunteer/home`）
 
 志愿者账号在首页能看到入口（FR-U08，规划 §7.4）：
@@ -63,7 +70,7 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 ```text
 src/
 ├─ api/             # config.ts 后端地址；http.ts 请求与上传、统一响应拆包、登录过期处理；index.ts 接口；types.ts 生成类型的别名
-├─ pages/           # index 首页、login 登录、report/create 随手拍、report/mine 我的上报
+├─ pages/           # index 首页、login 登录、report/create 随手拍、report/mine 我的上报、volunteer/apply 成为志愿者、volunteer/home 志愿者模式
 ├─ types/           # wot-design-uni 的最小声明
 └─ utils/           # session 登录状态；labels 文字标签；format 时间（北京时间）、幂等键
 ```

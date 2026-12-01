@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DataAnalysis, DocumentChecked, MapLocation, Tickets } from '@element-plus/icons-vue'
+import { Avatar, DataAnalysis, DocumentChecked, MapLocation, Tickets, User } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -25,6 +25,7 @@ const canReview = computed(() => auth.hasAnyRole(REVIEW_ROLES))
 // 演示时钟（FR-W11）：启用后页头一直显示角标，让观众知道时间被加速了（规划 §7.1）
 const demo = useDemoClockStore()
 const canControlClock = computed(() => auth.hasAnyRole(['SUPER_ADMIN', 'OPERATOR']))
+const canManage = computed(() => auth.hasAnyRole(['SUPER_ADMIN', 'OPERATOR']))
 const demoFormat = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   month: '2-digit',
@@ -88,6 +89,14 @@ async function onLogout(): Promise<void> {
         <el-menu-item v-if="canReview" index="/review">
           <el-icon><DocumentChecked /></el-icon>
           <span>复核工作台</span>
+        </el-menu-item>
+        <el-menu-item v-if="canManage" index="/volunteers">
+          <el-icon><Avatar /></el-icon>
+          <span>志愿者审核</span>
+        </el-menu-item>
+        <el-menu-item v-if="canManage" index="/system/users">
+          <el-icon><User /></el-icon>
+          <span>用户与角色</span>
         </el-menu-item>
       </el-menu>
     </el-aside>

@@ -18,6 +18,11 @@ export function saveSession(token: string, user: UserView): void {
   uni.setStorageSync(USER_KEY, user)
 }
 
+/** 只更新缓存的用户信息（令牌不变）。 */
+export function saveUser(user: UserView): void {
+  uni.setStorageSync(USER_KEY, user)
+}
+
 export function clearSession(): void {
   uni.removeStorageSync(TOKEN_KEY)
   uni.removeStorageSync(USER_KEY)
