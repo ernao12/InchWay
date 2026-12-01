@@ -6,6 +6,8 @@ import { textToSpeech } from '@kit.CoreSpeechKit';
 
 const DOMAIN: number = 0x0001;
 const BUNDLE: string = 'com.inchway.assist';
+/** 最近一次播报的文字（AppStorage），首页“重复播报”读它。 */
+export const LAST_SPOKEN_KEY: string = 'lastSpoken';
 
 export class Speaker {
   private engine: textToSpeech.TextToSpeechEngine | undefined = undefined;
@@ -38,6 +40,7 @@ export class Speaker {
   }
 
   speak(text: string): void {
+    AppStorage.setOrCreate<string>(LAST_SPOKEN_KEY, text);
     if (this.screenReaderOn()) {
       this.announce(text);
       return;

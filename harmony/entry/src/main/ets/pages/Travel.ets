@@ -12,12 +12,17 @@ import { Haptics } from '../feedback/Haptics';
 import { Speaker } from '../feedback/Speaker';
 import { ApiError, nearbyHazards } from '../net/ApiClient';
 import { GnssLocationSource, loadTrack, LocationSource, ReplayLocationSource, TrackPoint } from '../sensors/LocationSource';
+import { AlertPresenter, choosePresenter, InAppPresenter } from '../presenter/AlertPresenter';
+import { startLocationTask, stopLocationTask } from '../sensors/BackgroundTask';
 
 const REFRESH_DISTANCE_M: number = 100;
 const REFRESH_INTERVAL_MS: number = 60000;
 const FETCH_RADIUS_M: number = 500;
 const DEMO_TRACK: string = 'replay/demo-track.json';
 const LOCATION_PERMISSIONS: Permissions[] = ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'];
+/** 锁屏提示最多每 5 秒更新一次（规划 §7.5 预警引擎第 6 条）。 */
+const PRESENTER_MIN_INTERVAL_MS: number = 5000;
+const PRESENTER_TITLE: string = '寸步无碍 · 出行中';
 
 @Entry
 @Component
@@ -30,6 +35,7 @@ struct Travel {
   @State alertPattern: number[] = [];
   @State hapticNote: string = '';
   @State errorText: string = '';
+  @State lockScreenText: string = '';
 
   private settings: AppSettings = new AppSettings();
   private engine: AlertEngine = new AlertEngine('VI');
@@ -40,6 +46,8 @@ struct Travel {
   private lastFetchFix: Fix | undefined = undefined;
   private lastFetchMs: number = 0;
   private fetching: boolean = false;
+  private presenter: AlertPresenter = new InAppPresenter();
+  private lastPresenterMs: number = 0;
 
   aboutToAppear(): void {
     this.speaker.init();
@@ -82,6 +90,11 @@ struct Travel {
     }
     this.sourceLabel = this.source.label();
     this.running = true;
+    this.presenter = await choosePresenter(this.context());
+    await this.presenter.show(PRESENTER_TITLE, '前方暂无障碍提醒');
+    this.lastPresenterMs = Date.now();
+    const background: boolean = await startLocationTask(this.context());
+    this.lockScreenText = `锁屏提示：${this.presenter.label()}；后台定位：${background ? '已开启' : '不可用，请保持本页在前台'}`;
     this.speaker.speak('开始出行');
     this.showPattern(PATTERN_START);
     this.source.start((fix: Fix) => this.onFix(fix), () => this.stopTravel(true));
@@ -90,6 +103,9 @@ struct Travel {
   private stopTravel(announce: boolean): void {
     this.source?.stop();
     this.source = undefined;
+    this.presenter.clear();
+    stopLocationTask(this.context());
+    this.lockScreenText = '';
     if (this.running && announce) {
       this.speaker.speak('结束出行');
     }
@@ -115,6 +131,10 @@ struct Travel {
       this.alertText = alert.text;
       this.speaker.speak(alert.text);
       this.showPattern(alert.pattern);
+      if (Date.now() - this.lastPresenterMs >= PRESENTER_MIN_INTERVAL_MS) {
+        this.lastPresenterMs = Date.now();
+        this.presenter.update(PRESENTER_TITLE, alert.text);
+      }
     }
   }
 
@@ -206,6 +226,13 @@ struct Travel {
       .backgroundColor('#F2F3F5')
       .accessibilityGroup(true)
       .accessibilityText(`最近一次提醒：${this.alertText.length > 0 ? this.alertText : '暂无'}`)
+
+      if (this.lockScreenText.length > 0) {
+        Text(this.lockScreenText)
+          .fontSize(15)
+          .fontColor('#52514E')
+          .width('90%')
+      }
 
       Column({ space: 6 }) {
         Text(this.hazardText)

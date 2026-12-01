@@ -1,6 +1,7 @@
 // 首页（规划 §7.5 Home）：单列大按钮，朗读顺序等于视觉顺序。主操作按钮宽 90%、高 120 vp。
 import { appContext, CARD_CALL_KEY } from '../common/AppContext';
 import { AppSettings } from '../common/AppSettings';
+import { LAST_SPOKEN_KEY, Speaker } from '../feedback/Speaker';
 
 @Entry
 @Component
@@ -10,6 +11,20 @@ struct Index {
   /** 桌面卡片点“呼叫志愿者”时 EntryAbility 写入的时间戳：变化时打开求助页并直接开始倒计时。 */
   @StorageLink(CARD_CALL_KEY) @Watch('onCardCall') cardCallAt: number = 0;
   private handledCardCall: number = 0;
+  private speaker: Speaker = new Speaker();
+
+  aboutToAppear(): void {
+    this.speaker.init();
+  }
+
+  aboutToDisappear(): void {
+    this.speaker.shutdown();
+  }
+
+  private repeatLast(): void {
+    const last: string | undefined = AppStorage.get<string>(LAST_SPOKEN_KEY);
+    this.speaker.speak(last !== undefined && last.length > 0 ? last : '还没有播报过内容');
+  }
 
   onPageShow(): void {
     this.refreshStatus();
@@ -72,11 +87,24 @@ struct Index {
           this.getUIContext().getRouter().pushUrl({ url: 'pages/HelpCall' });
         })
 
+      Button('重复播报')
+        .width('90%')
+        .height(120)
+        .fontSize(32)
+        .fontWeight(FontWeight.Bold)
+        .backgroundColor('#52514E')
+        .accessibilityText('重复播报')
+        .accessibilityDescription('再听一遍最近一次的语音提醒')
+        .onClick(() => {
+          this.repeatLast();
+        })
+
       Button('设置')
         .width('90%')
-        .height(96)
-        .fontSize(26)
-        .backgroundColor('#52514E')
+        .height(72)
+        .fontSize(24)
+        .backgroundColor('#F2F3F5')
+        .fontColor('#0B0B0B')
         .accessibilityText('设置')
         .accessibilityDescription('登录账号、选择出行画像和定位方式')
         .onClick(() => {

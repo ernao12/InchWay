@@ -5,6 +5,7 @@ ArkTS，Stage 模型，单个 entry 模块按目录分层（规划 §7.5）。�
 ```text
 entry/src/main/ets/
 ├─ entryability/   # EntryAbility：启动时把 context 放进 AppStorage；承接桌面卡片的 router 事件
+├─ presenter/      # AlertPresenter 锁屏提示：实况窗 / 常驻通知 / 仅应用内
 ├─ pages/          # Index 首页、Travel 出行模式、HelpCall 呼叫志愿者、Settings 设置、ProbePage 能力检测（开发用）
 ├─ alert/          # 预警引擎（纯逻辑，有单测）：Geo 距离方位、Phrases 文案与振动词汇表、AlertEngine
 ├─ sensors/        # LocationSource：GnssLocationSource 实时定位、ReplayLocationSource 轨迹回放（1 Hz 插值）
@@ -64,4 +65,5 @@ export MSYS_NO_PATHCONV=1      # Git Bash 不要把 /data/... 改写成 Windows 
 
 - 已完成并在模拟器上验证（11-29）：首页、出行模式（预警引擎、轨迹回放、语音、振动波形）、设置与登录、呼叫志愿者的防误触倒计时。
 - 已完成并联调（11-30）：呼叫志愿者接通后端：选求助类型 → 倒计时 → 发起；推送（WebSocket）转语音和振动，志愿者靠近到 200 / 100 / 50 / 20 米各播一次；每 5 秒共享位置；取消、结束；重新打开时恢复进行中的求助。桌面卡片点“呼叫志愿者”直接进入倒计时（可以用 `aa start -a EntryAbility -b com.inchway.assist --ps params '{"action":"callVolunteer"}'` 模拟）。
-- 待做：锁屏提示（AlertPresenter：实况窗 / 常驻通知 / 应用内横幅）、后台定位长时任务、试点轨迹回放、一键拨号（要先存手机号）、盲道偏离（W6）。
+- 已完成并在模拟器上验证（11-30）：锁屏提示 `presenter/AlertPresenter.ets`（实况窗 → 常驻通知 → 仅应用内，按能力选择；实况窗发不出去时自动降级，未签名的调试包没有 AGC 实况窗权限，模拟器上实际用的是常驻通知），出行中通知随最新提醒更新（最多每 5 秒一次）；出行时申请 location 类型长时任务（`sensors/BackgroundTask.ets`）；首页“重复播报”再播一遍最近一次的提醒。
+- 待做：实况窗真机验证（要签名和 AGC 权限）、试点轨迹回放、一键拨号（要先存手机号）、盲道偏离（W6）。
