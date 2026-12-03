@@ -95,7 +95,8 @@ class AuthApiDbTest extends AbstractDbTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total", greaterThanOrEqualTo(10)))
                 .andExpect(jsonPath("$.data.records.length()").value(5));
-        mvc.perform(get("/api/v1/admin/users?size=500").header("Authorization", bearer("reviewer")))
+        // 用户列表只对运营和超级管理员开放（v1.27），审核员会先被拒（403），所以用运营测分页参数校验
+        mvc.perform(get("/api/v1/admin/users?size=500").header("Authorization", bearer("operator")))
                 .andExpect(status().isBadRequest());
     }
 
