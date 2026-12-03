@@ -61,15 +61,20 @@ public class RouteService {
         Instant now = clock.instant();
         double hlEnd = params.halfLifeAfterEnd().toSeconds() / 3600.0;
         String edges = RouteRepository.profileEdges(profile, now, hlEnd);
-        long start = snapNode(req.from(), crs, "起点");
+        RouteRepository.NodeHit from = snapNode(req.from(), crs, "起点");
+        long start = from.nodeId();
 
         StationContext station = null;
         Long end;
         if (toStation) {
-            station = stationContext(req.stationName().trim(), edges, start, profile, now, hlEnd);
+            String name = req.stationName().trim();
+            routes.stationZone(name).ifPresent(z -> requireSameZone(from.zone(), from.zoneName(), z.code(), z.name()));
+            station = stationContext(name, edges, start, profile, now, hlEnd);
             end = station.bestHall();
         } else {
-            end = snapNode(req.to(), crs, "终点");
+            RouteRepository.NodeHit to = snapNode(req.to(), crs, "终点");
+            requireSameZone(from.zone(), from.zoneName(), to.zone(), to.zoneName());
+            end = to.nodeId();
             if (end == start) {
                 throw new BizException(ErrorCode.PARAM_INVALID, "起点和终点太近，吸附到了同一个路口");
             }
@@ -117,7 +122,15 @@ public class RouteService {
 
     // ---- 起终点 ----
 
-    private long snapNode(PointParam point, Crs crs, String what) {
+    /** 试点路网分成互不相连的片区（规划 v1.28），起终点不在同一个片区时直接说明，不去跑一遍注定失败的最短路。 */
+    private static void requireSameZone(String fromZone, String fromName, String toZone, String toName) {
+        if (fromZone != null && toZone != null && !fromZone.equals(toZone)) {
+            throw new BizException(ErrorCode.PARAM_INVALID,
+                    "起点在%s、终点在%s，不在同一个试点片区，两片之间没有步行路网".formatted(fromName, toName));
+        }
+    }
+
+    private RouteRepository.NodeHit snapNode(PointParam point, Crs crs, String what) {
         LngLat wgs = CoordTransformer.toWgs84(new LngLat(point.lng(), point.lat()), crs);
         RouteRepository.NodeHit hit = routes.nearestNode(wgs.lng(), wgs.lat())
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "还没有导入路网，暂时不能规划路线"));
@@ -125,7 +138,7 @@ public class RouteService {
             throw new BizException(ErrorCode.PARAM_INVALID,
                     "%s离路网太远（%.0f 米），不在试点范围内".formatted(what, hit.distanceM()));
         }
-        return hit.nodeId();
+        return hit;
     }
 
     // ---- 路线视图 ----
@@ -232,7 +245,9 @@ public class RouteService {
         List<RouteRepository.VerticalRow> verticals = routes.verticalLinks(edges, name);
         List<Long> verticalIds = verticals.stream().map(RouteRepository.VerticalRow::edgeId).toList();
         List<RouteRepository.EventRow> verticalEvents = routes.liveEventsOnEdges(verticalIds, profile, now, hlEnd);
-        return new StationContext(name, profile, entrances, halls, hallCosts, street, verticals, verticalEvents);
+        List<RouteRepository.ClosureRow> closures = routes.closures(verticalIds, profile);
+        return new StationContext(name, profile, entrances, halls, hallCosts, street, verticals, verticalEvents,
+                closures);
     }
 
     /** 一次规划里关于终点站的全部数据。 */
@@ -245,10 +260,12 @@ public class RouteService {
         private final Map<Long, Double> streetCost;
         private final List<RouteRepository.VerticalRow> verticals;
         private final List<RouteRepository.EventRow> verticalEvents;
+        private final List<RouteRepository.ClosureRow> closures;
 
         StationContext(String name, Profile profile, List<RouteRepository.EntranceRow> entrances, List<Long> halls,
                        List<RouteRepository.EndCost> hallCosts, Map<Long, Double> streetCost,
-                       List<RouteRepository.VerticalRow> verticals, List<RouteRepository.EventRow> verticalEvents) {
+                       List<RouteRepository.VerticalRow> verticals, List<RouteRepository.EventRow> verticalEvents,
+                       List<RouteRepository.ClosureRow> closures) {
             this.name = name;
             this.profile = profile;
             this.entrances = entrances;
@@ -257,6 +274,7 @@ public class RouteService {
             this.streetCost = streetCost;
             this.verticals = verticals;
             this.verticalEvents = verticalEvents;
+            this.closures = closures;
         }
 
         /** 画像代价最小、走得通的站厅；都走不通时为 null。 */
@@ -277,8 +295,9 @@ public class RouteService {
         /** 推荐的出入口取路线实际经过的那个竖向连接；没有路线时只给各口的情况。 */
         StationChoice choiceFor(List<RouteRepository.PathRow> route) {
             Set<Long> routeEdges = route.stream().map(RouteRepository.PathRow::edgeId).collect(Collectors.toSet());
-            String chosen = verticals.stream().filter(v -> routeEdges.contains(v.edgeId()))
-                    .map(RouteRepository.VerticalRow::code).findFirst().orElse(null);
+            RouteRepository.VerticalRow used = verticals.stream().filter(v -> routeEdges.contains(v.edgeId()))
+                    .findFirst().orElse(null);
+            String chosen = used == null ? null : used.code();
             List<EntranceOption> options = new ArrayList<>();
             for (RouteRepository.EntranceRow en : entrances) {
                 options.add(option(en));
@@ -286,7 +305,8 @@ public class RouteService {
             options.sort(Comparator.comparing((EntranceOption o) -> !o.reachable())
                     .thenComparing(o -> o.costM() == null ? Double.MAX_VALUE : o.costM())
                     .thenComparing(EntranceOption::code));
-            return new StationChoice(name, chosen, reason(chosen, options), options);
+            return new StationChoice(name, chosen, reason(chosen, used == null ? null : used.edgeType(), options),
+                    options);
         }
 
         private EntranceOption option(RouteRepository.EntranceRow en) {
@@ -295,8 +315,16 @@ public class RouteService {
                     .mapToDouble(RouteRepository.VerticalRow::cost).min().orElse(-1);
             Double street = streetCost.get(en.nodeId());
             boolean reachable = street != null && vertical >= 0;
+            Set<Long> ownEdges = verticals.stream().filter(v -> v.code().equals(en.code()))
+                    .map(RouteRepository.VerticalRow::edgeId).collect(Collectors.toSet());
+            // 人工封闭（如“直梯暂停使用”）：直梯被封闭时用原因代替“有直梯”
+            List<RouteRepository.ClosureRow> closed = closures.stream().filter(c -> ownEdges.contains(c.edgeId())).toList();
+            boolean elevatorClosed = closed.stream().anyMatch(c -> "ELEVATOR".equals(c.edgeType()));
             List<String> notes = new ArrayList<>();
-            notes.add(en.hasElevator() ? "有直梯" : "没有直梯");
+            if (!elevatorClosed) {
+                notes.add(en.hasElevator() ? "有直梯" : "没有直梯");
+            }
+            closed.forEach(c -> notes.add(c.note()));
             if (en.hasRamp()) {
                 notes.add("有坡道");
             }
@@ -306,8 +334,6 @@ public class RouteService {
                 case "BOTH" -> notes.add("扶梯双向");
                 default -> { }
             }
-            Set<Long> ownEdges = verticals.stream().filter(v -> v.code().equals(en.code()))
-                    .map(RouteRepository.VerticalRow::edgeId).collect(Collectors.toSet());
             for (RouteRepository.EventRow e : verticalEvents) {
                 if (!ownEdges.contains(e.edgeId()) || !affects(e.effect())) {
                     continue;
@@ -317,6 +343,8 @@ public class RouteService {
             }
             if (!reachable && street == null) {
                 notes.add("到这个口的路走不通");
+            } else if (!reachable && !closed.isEmpty()) {
+                // 封闭原因已经说明了为什么走不通
             } else if (!reachable && profile.wheelchair()) {
                 notes.add("进站只有台阶或扶梯，轮椅走不通");
             } else if (!reachable) {
@@ -326,7 +354,8 @@ public class RouteService {
                     reachable ? street + vertical : null, notes);
         }
 
-        private String reason(String chosen, List<EntranceOption> options) {
+        /** chosenType 是路线实际经过的竖向连接（电梯、扶梯、楼梯），按它说明推荐理由。 */
+        private String reason(String chosen, String chosenType, List<EntranceOption> options) {
             List<String> others = options.stream()
                     .filter(o -> !o.code().equals(chosen) && !o.reachable())
                     .map(o -> o.code() + " 口" + blockingNote(o))
@@ -336,14 +365,24 @@ public class RouteService {
                         options.stream().map(o -> o.code() + " 口" + blockingNote(o)).collect(Collectors.joining("；")));
             }
             EntranceOption c = options.stream().filter(o -> o.code().equals(chosen)).findFirst().orElseThrow();
-            String facility = c.hasElevator() ? "有直梯" : c.hasRamp() ? "有坡道" : "代价最小";
+            String facility = switch (chosenType == null ? "" : chosenType) {
+                case "ELEVATOR" -> "有直梯";
+                case "ESCALATOR" -> "有扶梯";
+                case "STAIRS" -> "走楼梯进站";
+                default -> c.hasElevator() ? "有直梯" : c.hasRamp() ? "有坡道" : "代价最小";
+            };
+            // 推荐的口本身有封闭的设施（如直梯暂停使用、只能走楼梯）时也说一句
+            Set<String> closureNotes = closures.stream().map(RouteRepository.ClosureRow::note).collect(Collectors.toSet());
+            String own = c.notes().stream().filter(closureNotes::contains).map(n -> "，" + n).collect(Collectors.joining());
             String tail = others.isEmpty() ? "" : "；" + String.join("；", others);
-            return "推荐 %s 口：%s%s".formatted(chosen, facility, tail);
+            return "推荐 %s 口：%s%s%s".formatted(chosen, facility, own, tail);
         }
 
-        /** 一个口走不通的主要原因：优先说事件，其次说缺设施。 */
+        /** 一个口走不通的主要原因：优先说事件，其次说人工封闭的原因，再次说缺设施。 */
         private String blockingNote(EntranceOption o) {
+            Set<String> closureNotes = closures.stream().map(RouteRepository.ClosureRow::note).collect(Collectors.toSet());
             return o.notes().stream().filter(n -> n.contains("事件 #") && !n.contains("待确认")).findFirst()
+                    .or(() -> o.notes().stream().filter(closureNotes::contains).findFirst())
                     .or(() -> o.notes().stream().filter(n -> n.contains("走不通")).findFirst())
                     .orElse("代价更高");
         }

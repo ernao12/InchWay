@@ -17,6 +17,7 @@
     <module>inchway-common</module>
     <module>fusion-core</module>
     <module>inchway-server</module>
+    <module>network-import</module>
   </modules>
 
   <properties>

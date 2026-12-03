@@ -23,7 +23,16 @@ public class RouteRepository {
     /** “按坡度规则”类事件（B02 坡道坡度超标）没有实测坡度时，按 1:12–1:8 一档的上坡倍率算。 */
     static final double SLOPE_RULE_FACTOR = 3;
 
-    record NodeHit(long nodeId, double distanceM) {
+    /** 吸附到的节点；zone 是试点片区代码（测试里手工造的路网为 null），zoneName 是片区名称。 */
+    record NodeHit(long nodeId, double distanceM, String zone, String zoneName) {
+    }
+
+    /** 片区代码和名称。 */
+    record ZoneRow(String code, String name) {
+    }
+
+    /** 人工封闭（edge_penalty.blocked）且写了原因的边。 */
+    record ClosureRow(long edgeId, String edgeType, String note) {
     }
 
     record PathRow(long edgeId, String edgeType, double lengthM, double cost, Double slopePct, Boolean signal,
@@ -101,18 +110,51 @@ public class RouteRepository {
     /** 最近的地面节点（不吸附到站厅节点，也不吸附到没有边的孤立节点）。 */
     Optional<NodeHit> nearestNode(double lng, double lat) {
         return jdbc.sql("""
-                        SELECT n.id,
+                        SELECT n.id, n.zone, z.name AS zone_name,
                                ST_Distance(n.geom::geography,
                                            ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography) AS d
                         FROM ped_node n
+                        LEFT JOIN pilot_zone z ON z.code = n.zone
                         WHERE n.node_type <> 'STATION_HALL'
                           AND EXISTS (SELECT 1 FROM ped_edge e WHERE e.source = n.id OR e.target = n.id)
                         ORDER BY n.geom <-> ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)
                         LIMIT 1
                         """)
                 .param("lng", lng).param("lat", lat)
-                .query((rs, i) -> new NodeHit(rs.getLong("id"), rs.getDouble("d")))
+                .query((rs, i) -> new NodeHit(rs.getLong("id"), rs.getDouble("d"), rs.getString("zone"),
+                        rs.getString("zone_name")))
                 .optional();
+    }
+
+    /** 地铁站所在的试点片区；测试里手工造的车站没有片区。 */
+    Optional<ZoneRow> stationZone(String stationName) {
+        return jdbc.sql("""
+                        SELECT n.zone, z.name
+                        FROM metro_entrance me
+                        JOIN ped_node n ON n.id = me.node_id
+                        JOIN pilot_zone z ON z.code = n.zone
+                        WHERE me.station_name = :station
+                        LIMIT 1
+                        """)
+                .param("station", stationName)
+                .query((rs, i) -> new ZoneRow(rs.getString("zone"), rs.getString("name")))
+                .optional();
+    }
+
+    /** 这些边里对该画像人工封闭、并写了原因的（如停用的直梯）。 */
+    List<ClosureRow> closures(List<Long> edgeIds, Profile profile) {
+        if (edgeIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT ep.edge_id, e.edge_type, ep.note
+                        FROM edge_penalty ep JOIN ped_edge e ON e.id = ep.edge_id
+                        WHERE ep.edge_id IN (:ids) AND ep.profile = :profile AND ep.blocked AND ep.note IS NOT NULL
+                        ORDER BY ep.edge_id
+                        """)
+                .param("ids", edgeIds).param("profile", profile.name())
+                .query((rs, i) -> new ClosureRow(rs.getLong("edge_id"), rs.getString("edge_type"), rs.getString("note")))
+                .list();
     }
 
     /** 一对一最短路径，按行进方向返回每条边（几何已按行进方向排好）。走不通时为空列表。 */

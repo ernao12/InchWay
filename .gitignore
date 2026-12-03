@@ -56,6 +56,7 @@ ml/**/weights/
 ml/**/datasets/
 data/raw/
 data/videos/
+data/pilot/osm/
 *.pt
 *.pth
 *.onnx

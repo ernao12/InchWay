@@ -74,6 +74,13 @@ cd uniapp && npm run type-check && npm run build:h5 && npm run build:mp-weixin
 cd uniapp && npm run api:types
 ```
 
+```bash
+# 试点路网（两个片区：校园 + 花庄站）：下载 OSM 数据并生成 R__pilot_network.sql 和 data/pilot/network.geojson，详见 data/pilot/README.md
+cd backend && ./mvnw -q -pl network-import -am package -DskipTests && cd ..
+java -jar backend/network-import/target/network-import-0.1.0-SNAPSHOT.jar fetch
+java -jar backend/network-import/target/network-import-0.1.0-SNAPSHOT.jar build
+```
+
 - 前端端口避开了 Vite 默认的 5173：Windows 重启后会重新保留一批端口，5173 曾落在保留段里（见 `deploy/README.md`）。
 - Claude 桌面版的预览配置在 `.claude/launch.json`：`backend`（开发库）、`backend-testdb`（测试库 + 测试夹具里的演示密码 + 模拟 AI + 演示时钟，界面联调用，跑后端测试前先停掉它，测试会强制重建测试库）、`web-admin`、`uniapp-h5`。
 
