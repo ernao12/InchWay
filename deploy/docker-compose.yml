@@ -99,7 +99,7 @@ services:
   #     postgres: { condition: service_healthy }
   #     redis: { condition: service_healthy }
   #     rustfs: { condition: service_healthy }
-  #   ports: ["127.0.0.1:8080:8080"]
+  #   ports: ["127.0.0.1:18080:18080"]
   #
   # nginx:                      # 唯一对局域网开放的入口：手机和模拟器通过它访问
   #   image: nginx:1.27-alpine

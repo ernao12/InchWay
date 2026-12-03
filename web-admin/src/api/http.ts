@@ -37,7 +37,7 @@ export const tokenStorage = {
   clear: (): void => localStorage.removeItem(TOKEN_KEY),
 }
 
-// 开发时 Vite 把 /api 转发到 http://localhost:8080（vite.config.ts）
+// 开发时 Vite 把 /api 转发到 http://localhost:18080（vite.config.ts）
 const http = axios.create({ baseURL: '/api/v1', timeout: 15_000 })
 
 http.interceptors.request.use((config) => {

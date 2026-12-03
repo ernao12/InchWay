@@ -9,7 +9,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
-    "api:types": "openapi-typescript http://localhost:8080/v3/api-docs --properties-required-by-default -o src/api/schema.d.ts"
+    "api:types": "openapi-typescript http://localhost:18080/v3/api-docs --properties-required-by-default -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@element-plus/icons-vue": "2.3.2",

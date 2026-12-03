@@ -12,7 +12,7 @@
 |---|---|---|
 | `backend/` | Spring Boot 3（Maven 多模块：inchway-common、fusion-core、fusion-sim、inchway-server） | W2 |
 | `ai-service/` | Python FastAPI：多模型识别、隐私打码、图片去重 | W2 |
-| `web-admin/` | Vue 3 + Vite + TypeScript + Element Plus + ECharts + 高德 JS API（高德 Key 到位前地图用 Leaflet + OSM） | W2 |
+| `web-admin/` | Vue 3 + Vite + TypeScript + Element Plus + ECharts + 高德 JS API（“试点路网”页已用高德，其余地图仍是 Leaflet + OSM，之后再迁） | W2 |
 | `uniapp/` | uni-app（Vue 3 + Vite + TS，CLI 工程，只编 H5 和微信小程序）+ wot-design-uni | W2 |
 | `harmony/` | 鸿蒙原生工程（ArkTS，Stage 模型），由 DevEco Studio 向导创建 | W0 |
 | `ml/` | 评测、众包仿真、盲道模型训练脚本与实验报告 | W1 起 |
@@ -43,7 +43,7 @@ cd harmony && DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/n
 # 装到模拟器并运行（模拟器先在 DevEco 的 Device Manager 里启动；命令行启动模拟器会卡住）
 HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
 "$HDC" install -r harmony/entry/build/default/outputs/default/entry-default-unsigned.hap
-"$HDC" rport tcp:8080 tcp:8080                # 应用默认连 http://127.0.0.1:8080，转到电脑上的后端
+"$HDC" rport tcp:8080 tcp:18080               # 应用默认连模拟器里的 http://127.0.0.1:8080，转到电脑上的后端 18080
 "$HDC" shell aa force-stop com.inchway.assist && "$HDC" shell aa start -a EntryAbility -b com.inchway.assist
 "$HDC" shell hilog | grep INCHWAY_PROBE      # 能力检测结果；看到 done| 后按 Ctrl+C 结束
 ```
@@ -52,7 +52,7 @@ HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
 # 后端（Maven 多模块，Java 17）：编译 + 全部测试 + 打包；不用装 Maven，mvnw 会用缓存或自动下载
 cd backend && ./mvnw verify
 # 数据库测试（@RequiresDatabase）要先启动上面的 docker compose（PostgreSQL 和 Redis），连不上时自动跳过；测试库 inchway_test 和 Redis 1 号库每次重建
-# 启动服务端（首次启动会在开发库 inchway 上执行 Flyway 迁移）；接口文档 http://localhost:8080/swagger-ui.html
+# 启动服务端（首次启动会在开发库 inchway 上执行 Flyway 迁移）；接口文档 http://localhost:18080/swagger-ui.html
 cd backend && ./mvnw -DskipTests package && java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
 ```
 
@@ -63,7 +63,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 ```
 
 ```bash
-# Web 管理端：开发服务器 http://localhost:15173（/api 转发到 8080）；登录要管理端账号
+# Web 管理端：开发服务器 http://localhost:15173（/api 转发到 18080）；登录要管理端账号
 cd web-admin && npm install && npm run dev
 cd web-admin && npm run build          # vue-tsc 类型检查 + 打包
 cd web-admin && npm run api:types      # 后端接口改了以后，从运行中的后端重新生成 src/api/schema.d.ts（铁律 6）
@@ -81,7 +81,7 @@ java -jar backend/network-import/target/network-import-0.1.0-SNAPSHOT.jar fetch
 java -jar backend/network-import/target/network-import-0.1.0-SNAPSHOT.jar build
 ```
 
-- 前端端口避开了 Vite 默认的 5173：Windows 重启后会重新保留一批端口，5173 曾落在保留段里（见 `deploy/README.md`）。
+- 本机开发端口都放在 1xxxx 段（后端 18080、Web 15173、H5 15174）：Windows 重启或 Docker/WSL 启动后会重新保留一批端口，5173、8080 都曾落在保留段里（`netsh interface ipv4 show excludedportrange protocol=tcp` 可查，见 `deploy/README.md`）。后端端口可用环境变量 `SERVER_PORT` 改。
 - Claude 桌面版的预览配置在 `.claude/launch.json`：`backend`（开发库）、`backend-testdb`（测试库 + 测试夹具里的演示密码 + 模拟 AI + 演示时钟，界面联调用，跑后端测试前先停掉它，测试会强制重建测试库）、`web-admin`、`uniapp-h5`。
 
 各模块建好后在这里补充它的构建和测试命令。

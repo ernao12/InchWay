@@ -10,7 +10,7 @@
 # 先启动基础设施和后端（命令见仓库根目录 AGENTS.md）
 cd uniapp
 npm install
-npm run dev:h5          # http://localhost:15174，/api 由 Vite 转发到 http://localhost:8080
+npm run dev:h5          # http://localhost:15174，/api 由 Vite 转发到 http://localhost:18080
 npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工具导入
 ```
 
@@ -28,7 +28,7 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 ## 后端地址
 
 - H5：同源 `/api/v1`，开发时由 Vite 代理。
-- 小程序：默认 `http://localhost:8080/api/v1`，在微信开发者工具里勾选“不校验合法域名”后可用；真机预览要换成手机能访问的地址。
+- 小程序：默认 `http://localhost:18080/api/v1`，在微信开发者工具里勾选“不校验合法域名”后可用；真机预览要换成手机能访问的地址。
 - 两端都可以用 `VITE_API_BASE` 覆盖，写在 `uniapp/.env.local`（不入库）。
 
 ## 随手拍流程（`pages/report/create`）
@@ -54,7 +54,7 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 
 - 上线后每 10 秒上报一次位置（后端 60 秒没收到算下线），附近 1 公里（无人接单时扩大到 3 公里）有人求助会通过 WebSocket 推送过来，振动提醒；推送断开时按退避重连，并在每次心跳时轮询附近求助兜底。
 - 接单后每 5 秒共享位置，相距 15 米以内后端自动判定到达；可以手动点“已到达”，结束服务或在到达前取消。
-- 推送地址：H5 走 Vite 代理的同源 `/ws`，小程序默认 `ws://localhost:8080/ws`，可用 `VITE_WS_BASE` 覆盖。小程序切到后台推送会断开，在线期间要保持本页在前台。
+- 推送地址：H5 走 Vite 代理的同源 `/ws`，小程序默认 `ws://localhost:18080/ws`，可用 `VITE_WS_BASE` 覆盖。小程序切到后台推送会断开，在线期间要保持本页在前台。
 - 一键拨号暂缓：系统里还没有存手机号（要先做号码保护）。
 
 ## 已知问题

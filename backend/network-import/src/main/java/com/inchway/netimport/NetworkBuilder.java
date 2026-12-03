@@ -28,6 +28,8 @@ public final class NetworkBuilder {
     static final int MAX_SEGMENTS = 500;
     static final double BARRIER_WIDTH_M = 0.6;
     static final double DEFAULT_GAP_M = 25;
+    /** 人工连接的两端离路线节点的最大距离。 */
+    static final double MAX_MANUAL_SNAP_M = 30;
 
     private final OsmData osm;
 
@@ -96,6 +98,20 @@ public final class NetworkBuilder {
             }
         }
 
+        // 人工核实的连接：两端吸附到最近的路线节点，也作为断点
+        List<long[]> manual = new ArrayList<>();
+        for (Config.LinkSpec link : zone.manualLinks()) {
+            long a = nearestRunNode(usage.keySet(), link.from());
+            long b = nearestRunNode(usage.keySet(), link.to());
+            if (a < 0 || b < 0 || a == b) {
+                throw new IllegalStateException("%s 的人工连接（%s）两端要各在路线节点 %.0f 米以内，且不能吸附到同一个节点"
+                        .formatted(zone.code(), link.note(), MAX_MANUAL_SNAP_M));
+            }
+            manual.add(new long[] {a, b});
+            forced.add(a);
+            forced.add(b);
+        }
+
         // 补缺口：连接线的两端也作为断点
         double gapM = zone.gapM() == null ? DEFAULT_GAP_M : zone.gapM();
         List<long[]> connectors = closeGaps(runsByWay.values(), gapM);
@@ -141,13 +157,28 @@ public final class NetworkBuilder {
             List<double[]> coords = List.of(new double[] {a.lng(), a.lat()}, new double[] {b.lng(), b.lat()});
             NetEdge c = new NetEdge(connectorBase - k - 1, a.id(), b.id(), "FOOTWAY", Geo.lengthM(coords), null, null,
                     null, false, null, null, null, coords, zone.code());
-            c.connector = true;
+            c.origin = "GAP";
             longest = Math.max(longest, c.lengthM);
             edges.add(c);
         }
         if (!connectors.isEmpty()) {
             net.notes.add("%s：补了 %d 条连接线（最长 %.0f 米），把相距 %.0f 米以内、没连上的路连起来"
                     .formatted(zone.code(), connectors.size(), longest, gapM));
+        }
+        long manualBase = -(long) net.zones.size() * 1_000_000L - 700_000L;
+        for (int k = 0; k < manual.size(); k++) {
+            Config.LinkSpec spec = zone.manualLinks().get(k);
+            OsmData.Node a = osm.node(manual.get(k)[0]);
+            OsmData.Node b = osm.node(manual.get(k)[1]);
+            List<double[]> coords = List.of(new double[] {a.lng(), a.lat()}, new double[] {b.lng(), b.lat()});
+            String type = spec.typeOrDefault();
+            NetEdge e = new NetEdge(manualBase - k - 1, a.id(), b.id(), type, Geo.lengthM(coords), null, null, null,
+                    false, null, "CROSSING".equals(type) ? spec.signal() : null, null, coords, zone.code());
+            e.origin = "MANUAL";
+            edges.add(e);
+        }
+        if (!manual.isEmpty()) {
+            net.notes.add("%s：补了 %d 条人工核实的连接".formatted(zone.code(), manual.size()));
         }
 
         // 3. 节点上的路缘和路障
@@ -193,6 +224,21 @@ public final class NetworkBuilder {
             net.addEdge(e);
         }
         return kept.size();
+    }
+
+    /** 离 p 最近、且在 MAX_MANUAL_SNAP_M 以内的路线节点；没有时返回 −1。 */
+    private long nearestRunNode(java.util.Collection<Long> candidates, double[] p) {
+        long best = -1;
+        double bestD = MAX_MANUAL_SNAP_M;
+        for (long nid : candidates) {
+            OsmData.Node n = osm.node(nid);
+            double d = Geo.distanceM(p[0], p[1], n.lng(), n.lat());
+            if (d < bestD || (d == bestD && nid < best)) {
+                best = nid;
+                bestD = d;
+            }
+        }
+        return best;
     }
 
     /**

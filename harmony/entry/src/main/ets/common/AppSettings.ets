@@ -5,7 +5,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { TravelProfile } from './Models';
 
 const STORE: string = 'inchway_settings';
-/** 模拟器默认：配合 hdc rport tcp:8080 tcp:8080 访问电脑上的后端。 */
+/** 模拟器默认：配合 hdc rport tcp:8080 tcp:18080 访问电脑上的后端（电脑上后端默认 18080）。 */
 export const DEFAULT_BASE_URL: string = 'http://127.0.0.1:8080/api/v1';
 
 export class AppSettings {

@@ -10,7 +10,7 @@ function defaultBase(): string {
   return '/api/v1'
   // #endif
   // #ifndef H5
-  return 'http://localhost:8080/api/v1'
+  return 'http://localhost:18080/api/v1'
   // #endif
 }
 
@@ -22,7 +22,7 @@ function defaultWsBase(): string {
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
   // #endif
   // #ifndef H5
-  return 'ws://localhost:8080/ws'
+  return 'ws://localhost:18080/ws'
   // #endif
 }
 

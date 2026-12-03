@@ -1037,6 +1037,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 试点路网
+         * @description 片区边界、全部边（含来源和人工封闭原因）、地铁出入口和站厅；zone 不传时返回全部片区
+         */
+        get: operations["network"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/events": {
         parameters: {
             query?: never;
@@ -2933,6 +2953,105 @@ export interface components {
             /** @description 类型：MUNICIPAL 市政、PROPERTY 物业、METRO 地铁运营、BIKE_SHARING 共享单车企业、NGO 公益组织、PLATFORM 平台 */
             orgType: string;
         };
+        ApiResponseNetworkView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["NetworkView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 路网边 */
+        EdgeView: {
+            /**
+             * Format: int64
+             * @description 边编号
+             */
+            id: number;
+            /** @description 所在片区 */
+            zone: string;
+            /** @description 类型：SIDEWALK、CROSSING、CURB_RAMP、RAMP、STAIRS、ELEVATOR、ESCALATOR、FOOTWAY */
+            type: string;
+            /** @description 来源：OSM 地图数据、GAP 补缺口的连接线、STATION 车站建模、MANUAL 人工核实后补的连接 */
+            origin: string | null;
+            /**
+             * Format: double
+             * @description 长度（米）
+             */
+            lengthM: number;
+            /**
+             * Format: double
+             * @description 坡度（%），沿几何方向上坡为正
+             */
+            slopePct: number | null;
+            /**
+             * Format: double
+             * @description 净宽（米）
+             */
+            widthM: number | null;
+            /** @description 路面 */
+            surface: string | null;
+            /** @description 有没有盲道 */
+            tactile: boolean;
+            /**
+             * Format: double
+             * @description 路缘高差（厘米）
+             */
+            kerbHeightCm: number | null;
+            /** @description 过街有没有信号灯；不清楚为 null */
+            signal: boolean | null;
+            /** @description 过街有没有提示音；不清楚为 null */
+            audibleSignal: boolean | null;
+            /** @description 人工封闭的原因（如“直梯暂停使用”）；没封闭为 null */
+            closureNote: string | null;
+            /** @description 几何，每项 [经度, 纬度] */
+            path: number[][];
+        };
+        /** @description 试点路网：片区边界、边和特殊节点（地铁出入口、站厅） */
+        NetworkView: {
+            /** @description 坐标系 */
+            crs: string;
+            /** @description 片区 */
+            zones: components["schemas"]["ZoneView"][];
+            /** @description 边，按编号排序 */
+            edges: components["schemas"]["EdgeView"][];
+            /** @description 地铁出入口和站厅节点；普通路口不返回 */
+            nodes: components["schemas"]["NodeView"][];
+        };
+        /** @description 特殊节点 */
+        NodeView: {
+            /**
+             * Format: int64
+             * @description 节点编号
+             */
+            id: number;
+            /** @description 所在片区 */
+            zone: string;
+            /** @description 类型：METRO_ENTRANCE 地铁出入口、STATION_HALL 站厅 */
+            type: string;
+            /** @description 地铁站名（出入口才有） */
+            stationName: string | null;
+            /** @description 出入口编号（出入口才有） */
+            entranceCode: string | null;
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat: number;
+        };
+        /** @description 试点片区 */
+        ZoneView: {
+            /** @description 片区代码，如 CAMPUS、HUAZHUANG */
+            code: string;
+            /** @description 片区名称 */
+            name: string;
+            /** @description 边界（首尾相同的闭合环），每项 [经度, 纬度] */
+            ring: number[][];
+        };
         ApiResponseListMapEventView: {
             code: string;
             message: string;
@@ -4561,6 +4680,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListOrgView"];
+                };
+            };
+        };
+    };
+    network: {
+        parameters: {
+            query?: {
+                /** @description 片区代码，如 CAMPUS、HUAZHUANG；不传返回全部 */
+                zone?: string;
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseNetworkView"];
                 };
             };
         };

@@ -3,11 +3,15 @@ package com.inchway.server.route;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.inchway.common.geo.CoordTransformer;
+import com.inchway.common.geo.Crs;
+import com.inchway.common.geo.LngLat;
 import com.inchway.server.support.AbstractDbTest;
 import com.inchway.server.support.RequiresDatabase;
 import java.util.ArrayList;
@@ -15,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -118,6 +123,57 @@ class PilotNetworkDbTest extends AbstractDbTest {
                 assertFalse(plan.get("route").isNull(), zone + " 第 " + k + " 对：" + plan.get("unreachableReason"));
             }
         }
+    }
+
+    @Test
+    @DisplayName("管理端路网图层：返回片区、带来源和封闭原因的边、A–D 出入口和站厅；按 crs 换坐标；公众账号被拒；不存在的片区 404")
+    void networkLayer() throws Exception {
+        String operator = token("operator");
+        JsonNode wgs = data(mvc.perform(get("/api/v1/admin/network").param("zone", "HUAZHUANG").param("crs", "WGS84")
+                .header("Authorization", operator)).andExpect(status().isOk()));
+        assertEquals("HUAZHUANG", wgs.at("/zones/0/code").asText());
+        assertEquals(1, wgs.get("zones").size());
+        long dbEdges = jdbc.sql("SELECT count(*) FROM ped_edge WHERE zone = 'HUAZHUANG'").query(Long.class).single();
+        assertEquals(dbEdges, wgs.get("edges").size());
+        Set<String> origins = new java.util.HashSet<>();
+        wgs.get("edges").forEach(e -> origins.add(e.get("origin").asText()));
+        assertTrue(origins.containsAll(Set.of("OSM", "GAP", "STATION")), origins.toString());
+        boolean closedElevator = false;
+        for (JsonNode e : wgs.get("edges")) {
+            if ("ELEVATOR".equals(e.get("type").asText()) && e.get("closureNote").asText("").startsWith("直梯暂停使用")) {
+                closedElevator = true;
+            }
+        }
+        assertTrue(closedElevator, "A 口停用的直梯带封闭原因");
+        List<String> codes = new ArrayList<>();
+        long halls = 0;
+        for (JsonNode n : wgs.get("nodes")) {
+            if ("METRO_ENTRANCE".equals(n.get("type").asText())) {
+                codes.add(n.get("entranceCode").asText());
+            } else if ("STATION_HALL".equals(n.get("type").asText())) {
+                halls++;
+            }
+        }
+        codes.sort(null);
+        assertEquals(List.of("A", "B", "C", "D"), codes);
+        assertEquals(1, halls);
+
+        JsonNode gcj = data(mvc.perform(get("/api/v1/admin/network").param("zone", "HUAZHUANG").param("crs", "GCJ02")
+                .header("Authorization", operator)).andExpect(status().isOk()));
+        JsonNode n0 = wgs.at("/nodes/0");
+        LngLat expected = CoordTransformer.fromWgs84(new LngLat(n0.get("lng").asDouble(), n0.get("lat").asDouble()), Crs.GCJ02);
+        assertEquals(expected.lng(), gcj.at("/nodes/0/lng").asDouble(), 1e-9);
+        assertEquals(expected.lat(), gcj.at("/nodes/0/lat").asDouble(), 1e-9);
+
+        mvc.perform(get("/api/v1/admin/network").header("Authorization", token("public1"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/network").param("zone", "NOPE").header("Authorization", operator))
+                .andExpect(status().isNotFound());
+        JsonNode all = data(mvc.perform(get("/api/v1/admin/network").header("Authorization", operator)));
+        assertEquals(2, all.get("zones").size(), "不传片区时返回全部");
+    }
+
+    private JsonNode data(ResultActions result) throws Exception {
+        return mapper.readTree(result.andReturn().getResponse().getContentAsString()).get("data");
     }
 
     // ---- 辅助 ----

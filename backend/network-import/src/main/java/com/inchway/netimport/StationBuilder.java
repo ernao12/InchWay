@@ -69,8 +69,10 @@ public final class StationBuilder {
                 }
                 net.addNode(new NetNode(entId, "METRO_ENTRANCE", at[0], at[1], st.zone()));
                 List<double[]> link = List.of(new double[] {near.lng, near.lat}, at);
-                net.addEdge(new NetEdge(base - (++seq[0]), near.id, entId, "FOOTWAY", d, null, null, null, false,
-                        null, null, null, link, st.zone()));
+                NetEdge linkEdge = new NetEdge(base - (++seq[0]), near.id, entId, "FOOTWAY", d, null, null, null, false,
+                        null, null, null, link, st.zone());
+                linkEdge.origin = "STATION";
+                net.addEdge(linkEdge);
             }
 
             double horizontal = Geo.distanceM(at[0], at[1], hall[0], hall[1]);
@@ -105,7 +107,9 @@ public final class StationBuilder {
 
     private static NetEdge vertical(long id, long source, long target, String type, double length,
                                     List<double[]> coords, String zone) {
-        return new NetEdge(id, source, target, type, length, null, null, null, false, null, null, null, coords, zone);
+        NetEdge e = new NetEdge(id, source, target, type, length, null, null, null, false, null, null, null, coords, zone);
+        e.origin = "STATION";
+        return e;
     }
 
     /** 各出入口的位置（OSM 或手工给的），找不到的不在结果里；用来在生成路网时预留接入点。 */

@@ -9,7 +9,7 @@
     "build:h5": "uni build",
     "build:mp-weixin": "uni build -p mp-weixin",
     "type-check": "vue-tsc --noEmit",
-    "api:types": "npx --yes openapi-typescript@7.13.0 http://localhost:8080/v3/api-docs --properties-required-by-default -o src/api/schema.d.ts"
+    "api:types": "npx --yes openapi-typescript@7.13.0 http://localhost:18080/v3/api-docs --properties-required-by-default -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5030420261029002",

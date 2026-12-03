@@ -51,12 +51,12 @@ public final class SqlWriter {
         List<NetEdge> edges = new ArrayList<>(net.edges());
         edges.sort(Comparator.comparingLong(NetEdge::id));
         insert(sb, "ped_edge (id, source, target, edge_type, length_m, slope_pct, width_m, surface, tactile, "
-                        + "kerb_height_cm, signal, audible_signal, zone, geom)", edges,
-                e -> "(%d, %d, %d, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromText(%s, 4326))".formatted(
+                        + "kerb_height_cm, signal, audible_signal, zone, origin, geom)", edges,
+                e -> "(%d, %d, %d, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ST_GeomFromText(%s, 4326))".formatted(
                         e.id(), e.source(), e.target(), str(e.type()), num(e.lengthM()),
                         num(e.slopePct() == null ? 0.0 : e.slopePct()), num(e.widthM()), str(e.surface()),
                         bool(e.tactile()), num(e.kerbHeightCm()), bool(e.signal()), bool(e.audibleSignal()),
-                        str(e.zone()), str(lineWkt(e.coords()))));
+                        str(e.zone()), str(e.origin()), str(lineWkt(e.coords()))));
 
         List<Network.Entrance> entrances = new ArrayList<>(net.entrances());
         entrances.sort(Comparator.comparing(Network.Entrance::station).thenComparing(Network.Entrance::code));

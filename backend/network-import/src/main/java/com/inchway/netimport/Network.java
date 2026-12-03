@@ -66,8 +66,8 @@ public final class Network {
         Boolean audibleSignal;
         final List<double[]> coords;
         final String zone;
-        /** 补缺口加的连接线（不是 OSM 里画的路），只在 GeoJSON 里标出来供核对。 */
-        boolean connector;
+        /** 来源（ped_edge.origin）：OSM 画的路、GAP 补缺口的连接线、STATION 车站建模、MANUAL 人工核实后补的连接。 */
+        String origin = "OSM";
 
         NetEdge(long id, long source, long target, String type, double lengthM, Double slopePct, Double widthM,
                 String surface, boolean tactile, Double kerbHeightCm, Boolean signal, Boolean audibleSignal,
@@ -144,8 +144,13 @@ public final class Network {
             return zone;
         }
 
+        public String origin() {
+            return origin;
+        }
+
+        /** 补缺口加的连接线。 */
         public boolean connector() {
-            return connector;
+            return "GAP".equals(origin);
         }
     }
 

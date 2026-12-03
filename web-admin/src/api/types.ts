@@ -58,3 +58,9 @@ export type ComplianceRow = Schemas['ComplianceRow']
 
 /** 请求声明的坐标系（铁律 1）。OSM 底图用 WGS84；换成高德底图后改用 GCJ02。 */
 export type Crs = 'GCJ02' | 'WGS84'
+
+// 试点路网（管理端路网图层）
+export type NetworkData = Schemas['NetworkView']
+export type NetworkZone = Schemas['ZoneView']
+export type NetworkEdge = Schemas['EdgeView']
+export type NetworkNode = Schemas['NodeView']

@@ -127,6 +127,36 @@ class NetworkBuilderTest {
     }
 
     @Test
+    @DisplayName("人工核实的人行横道：两端吸附到最近的路线节点，路线在那里断开，建成带信号灯的过街边，来源记为 MANUAL")
+    void manualLinks() {
+        // 马路两侧各一条人行道（相距 40 米，超出补缺口的距离），中间一处核实过的人行横道
+        OsmData osm = new OsmData()
+                .add(node(51, -200, 0)).add(node(52, 0, 0)).add(node(53, 200, 0))
+                .add(node(61, -200, 40)).add(node(62, 5, 40)).add(node(63, 200, 40))
+                .add(way(5, ids(51, 52, 53), "highway", "footway", "footway", "sidewalk"))
+                .add(way(6, ids(61, 62, 63), "highway", "footway", "footway", "sidewalk"));
+        Config.LinkSpec link = new Config.LinkSpec(new double[] {Fixtures.lng(2), Fixtures.lat(3)},
+                new double[] {Fixtures.lng(3), Fixtures.lat(36)}, null, true, "卫星图可见斑马线");
+        Network net = new Network();
+        new NetworkBuilder(osm).buildZone(net, Fixtures.boxWithLinks("M", List.of(link)));
+
+        Network.NetEdge crossing = net.edges().stream().filter(e -> "MANUAL".equals(e.origin())).findFirst().orElseThrow();
+        assertEquals("CROSSING", crossing.type());
+        assertEquals(Boolean.TRUE, crossing.signal());
+        assertEquals(Set.of(52L, 62L), Set.of(crossing.source(), crossing.target()));
+        assertEquals(-1_700_001L, crossing.id());
+        assertEquals(2, net.edges().stream().filter(e -> e.id() / 1000 == 5).count(), "南侧人行道在 52 处断开");
+        assertEquals("OSM", net.edge(5000).origin());
+        assertNotNull(net.node(61), "两侧连通后都保留");
+        assertTrue(net.notes().stream().anyMatch(n -> n.contains("人工核实的连接")), net.notes().toString());
+
+        Config.LinkSpec far = new Config.LinkSpec(new double[] {Fixtures.lng(0), Fixtures.lat(100)},
+                new double[] {Fixtures.lng(0), Fixtures.lat(40)}, null, null, "太远");
+        assertThrows(IllegalStateException.class,
+                () -> new NetworkBuilder(osm).buildZone(new Network(), Fixtures.boxWithLinks("M", List.of(far))));
+    }
+
+    @Test
     @DisplayName("人工排除的路线不收")
     void excludedWays() {
         Network net = new Network();

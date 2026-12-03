@@ -8,7 +8,7 @@
 # 先启动基础设施和后端（命令见仓库根目录 AGENTS.md）
 cd web-admin
 npm install
-npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://localhost:8080
+npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://localhost:18080
 ```
 
 用演示账号登录：`admin`（超级管理员）、`operator`（运营）、`reviewer`（审核员）、`handler-city`（处置单位），密码是 `deploy/.env` 里的 `DEMO_PASSWORD`。公众、志愿者、求助用户的账号会被拒绝，后端 `/api/v1/admin/**` 只放行管理端角色。
@@ -57,6 +57,19 @@ npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://loc
 - 证据标记按形状区分：▲ 上报、● 确认、▼ 否认、◆ 复核或验收。鼠标悬停或用 Tab 聚焦标记，显示 Δℓ、上报人信誉、AI 概率；悬停曲线显示那一刻的可信度。
 - 活事件每 15 秒刷新一次，曲线随时间向右延伸；“在地图上查看”回到地图并定位到这个事件。
 - 时间线图是 SVG 自绘的（`src/components/CredibilityTimeline.vue`），没有引入 ECharts。
+
+## 试点路网（`/network`）
+
+管理端各角色都能看。高德底图，可切卫星图；边按类型和来源着色：OSM 道路、补缺口的连接线（橙色虚线）、人工核实的连接（蓝色）、楼梯和电梯（紫色）、过街（绿色）、人工封闭（红色虚线，如花庄站 A 口停用的直梯）；红点是地铁出入口，黑点是站厅。右栏是同样的信息：统计、出入口（点一下地图放大到那里）、人工封闭、补的连接（点一下定位）、选中边的属性。读屏用户不看地图也能用右栏。
+
+## 高德地图
+
+- Key 填在 `deploy/.env`（不入库）：`AMAP_WEB_KEY`、`AMAP_SECURITY_JS_CODE` 是 Web 端（JS API）的 Key 和安全密钥，前端用；`AMAP_SERVICE_KEY` 是 Web服务 Key，只给后端用。改了要重启开发服务器。
+- `vite.config.ts` 用 `envDir: '../deploy'` 读这个文件，`envPrefix` 只放行前端要的两项，Web服务 Key 和数据库密码等不会进前端代码（`npm run build` 后可以在 `dist/` 里搜一下核对）。
+- 高德底图是 GCJ-02，页面请求后端时声明 `crs=GCJ02`，换算在后端完成。
+- 目前只有“试点路网”页用高德，事件地图、蜂窝图、复核小地图仍是 Leaflet + OSM，之后再迁。
+- 正式对外部署前：给 JS API Key 设域名白名单，安全密钥改为走服务端代理（`_AMapSecurityConfig.serviceHost`），不要明文打进前端包。
+- 弹窗里的许可说明：没买技术服务许可时，Key 只能用于短期、少量的测试；开发和比赛演示在这个范围内，小程序对公众开放或长期运营前要重新评估。
 
 ## 志愿者审核（`/volunteers`）
 

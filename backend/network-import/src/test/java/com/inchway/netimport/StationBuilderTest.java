@@ -63,6 +63,7 @@ class StationBuilderTest {
                 .filter(e -> "FOOTWAY".equals(e.type()) && e.target() == 9).findFirst().orElseThrow();
         assertEquals(3L, link.source());
         assertEquals(53.9, link.lengthM(), 0.5);
+        assertEquals("STATION", link.origin());
 
         Map<String, List<Network.NetEdge>> vertical = net.edges().stream()
                 .filter(e -> e.source() == hall || e.target() == hall)

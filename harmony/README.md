@@ -37,12 +37,12 @@ DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/node/node.exe" 
 
 1. 在 DevEco Studio 的 Device Manager 里启动模拟器（命令行启动会卡住）。
 2. 启动后端（`backend` 用开发库；界面联调用 `backend-testdb`，见 `.claude/launch.json`）。
-3. 安装并把模拟器里的 8080 端口转到电脑上（应用默认的服务器地址是 `http://127.0.0.1:8080/api/v1`）：
+3. 安装并把模拟器里的 8080 端口转到电脑上后端的 18080（应用默认的服务器地址是模拟器里的 `http://127.0.0.1:8080/api/v1`）：
 
    ```bash
    HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
    "$HDC" install -r harmony/entry/build/default/outputs/default/entry-default-unsigned.hap
-   "$HDC" rport tcp:8080 tcp:8080
+   "$HDC" rport tcp:8080 tcp:18080
    "$HDC" shell aa start -a EntryAbility -b com.inchway.assist
    ```
 

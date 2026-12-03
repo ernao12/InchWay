@@ -25,7 +25,8 @@ public final class GeoJsonWriter {
             ArrayNode coords = ((ObjectNode) f.get("geometry")).putArray("coordinates");
             e.coords().forEach(c -> coords.addArray().add(round(c[0])).add(round(c[1])));
             ObjectNode p = f.putObject("properties");
-            p.put("id", e.id()).put("zone", e.zone()).put("type", e.type()).put("lengthM", round2(e.lengthM()));
+            p.put("id", e.id()).put("zone", e.zone()).put("type", e.type()).put("origin", e.origin())
+                    .put("lengthM", round2(e.lengthM()));
             putIfNotNull(p, "slopePct", e.slopePct());
             putIfNotNull(p, "widthM", e.widthM());
             if (e.surface() != null) {
@@ -40,9 +41,6 @@ public final class GeoJsonWriter {
             }
             if (e.audibleSignal() != null) {
                 p.put("audibleSignal", e.audibleSignal());
-            }
-            if (e.connector()) {
-                p.put("connector", true);
             }
             features.add(f.toString());
         });

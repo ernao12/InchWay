@@ -51,6 +51,12 @@ final class Fixtures {
     /** gapM：补缺口的距离；其他测试用 0（不补），专门测补缺口时再给。 */
     static Config.ZoneSpec box(String code, boolean allowPrivate, Double gapM, Long... excluded) {
         return new Config.ZoneSpec(code, "测试片区", new double[] {lng(-500), lat(-500), lng(500), lat(500)}, null,
-                null, null, allowPrivate, List.of(), List.of(excluded), gapM);
+                null, null, allowPrivate, List.of(), List.of(excluded), gapM, List.of());
+    }
+
+    /** 带人工连接的片区（不补缺口）。 */
+    static Config.ZoneSpec boxWithLinks(String code, List<Config.LinkSpec> links) {
+        return new Config.ZoneSpec(code, "测试片区", new double[] {lng(-500), lat(-500), lng(500), lat(500)}, null,
+                null, null, false, List.of(), List.of(), 0.0, links);
     }
 }

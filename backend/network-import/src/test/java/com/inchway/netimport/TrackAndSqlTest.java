@@ -84,7 +84,7 @@ class TrackAndSqlTest {
         assertTrue(sql.contains("('T', '测试''片区', ST_GeomFromText('POLYGON(("));
         assertTrue(sql.contains("INSERT INTO ped_node (id, node_type, zone, geom) VALUES\n  (1, 'JUNCTION', 'T', "
                 + "ST_SetSRID(ST_MakePoint(116.7953"), sql.substring(0, Math.min(sql.length(), 2000)));
-        assertTrue(sql.contains("(1000, 1, 3, 'FOOTWAY', 800.00, 0.00, NULL, NULL, FALSE, NULL, NULL, NULL, 'T', "
+        assertTrue(sql.contains("(1000, 1, 3, 'FOOTWAY', 800.00, 0.00, NULL, NULL, FALSE, NULL, NULL, NULL, 'T', 'OSM', "
                 + "ST_GeomFromText('LINESTRING("));
         long closures = sql.lines().filter(l -> l.contains("'B 口直梯暂停使用'")).count();
         assertEquals(6, closures);

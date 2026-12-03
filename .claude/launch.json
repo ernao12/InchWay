@@ -5,7 +5,7 @@
       "name": "backend",
       "runtimeExecutable": "java",
       "runtimeArgs": ["-jar", "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar"],
-      "port": 8080
+      "port": 18080
     },
     {
       "name": "backend-testdb",
@@ -20,7 +20,7 @@
         "-jar",
         "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar"
       ],
-      "port": 8080
+      "port": 18080
     },
     {
       "name": "web-admin",

@@ -1,5 +1,5 @@
 // 调后端接口：统一响应 { code, message, data, traceId } 拆包，code 不是 "00000" 时抛 ApiError。
-// 模拟器访问电脑上的后端：先执行 hdc rport tcp:8080 tcp:8080，应用里用 http://127.0.0.1:8080（见 harmony/README.md）。
+// 模拟器访问电脑上的后端：先执行 hdc rport tcp:8080 tcp:18080，应用里用 http://127.0.0.1:8080（见 harmony/README.md）。
 import { http } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Hazard } from '../common/Models';
