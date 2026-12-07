@@ -132,6 +132,14 @@ class AiGatewayTest {
     }
 
     @Test
+    @DisplayName("auto 模式兜底的平台：配了备用平台用备用平台（不区分大小写），没配时用默认平台")
+    void fallbackProvider() {
+        assertEquals("doubao", new AiProperties.Direct("qwen", null, java.util.Map.of(), null, " Doubao ").fallbackProvider());
+        assertEquals("qwen", new AiProperties.Direct("qwen", null, java.util.Map.of(), null, "").fallbackProvider());
+        assertEquals("qwen", new AiProperties.Direct("qwen", null, java.util.Map.of(), null, null).fallbackProvider());
+    }
+
+    @Test
     @DisplayName("直连：没配置密钥立即失败；服务端报错转成 AI 不可用")
     void directAdapterFailures() {
         DirectLlmAdapter unconfigured = new DirectLlmAdapter("qwen",

@@ -1,0 +1,91 @@
+{
+  "generated_at": "2026-12-07T03:52:04+00:00",
+  "prompt_version": "v1",
+  "source": "N01.mov@756s",
+  "image_px": [
+    720,
+    1280
+  ],
+  "jpeg_bytes": 76168,
+  "faces_blurred": 0,
+  "question": null,
+  "no_thinking": true,
+  "rows": [
+    {
+      "provider": "doubao",
+      "model": "doubao-seed-2-0-mini-260428",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 4.45,
+      "prompt_tokens": 2021,
+      "completion_tokens": 48,
+      "content": "{\"has_obstacle\": false, \"confidence\": 0.95, \"type_code\": \"E99\", \"severity\": 1, \"description\": \"照片中未发现明显妨碍通行的障碍\"}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": false,
+        "confidence": 0.95,
+        "type_code": "E99",
+        "severity": 1,
+        "description": "照片中未发现明显妨碍通行的障碍"
+      }
+    },
+    {
+      "provider": "doubao",
+      "model": "doubao-seed-2-0-mini-260428",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 3.75,
+      "prompt_tokens": 2021,
+      "completion_tokens": 54,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.85, \"type_code\": \"A04\", \"severity\": 2, \"description\": \"盲道旁的路缘石有翘起，盲道区域存在破损\"}",
+      "run": 2,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.85,
+        "type_code": "A04",
+        "severity": 2,
+        "description": "盲道旁的路缘石有翘起，盲道区域存在破损"
+      }
+    },
+    {
+      "provider": "doubao",
+      "model": "doubao-seed-2-0-lite-260428",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 6.47,
+      "prompt_tokens": 2021,
+      "completion_tokens": 49,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.7, \"type_code\": \"A05\", \"severity\": 3, \"description\": \"盲道被井盖阻断，导向偏离通向侧边区域\"}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.7,
+        "type_code": "A05",
+        "severity": 3,
+        "description": "盲道被井盖阻断，导向偏离通向侧边区域"
+      }
+    },
+    {
+      "provider": "doubao",
+      "model": "doubao-seed-2-0-lite-260428",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 5.16,
+      "prompt_tokens": 2021,
+      "completion_tokens": 47,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.7, \"type_code\": \"A03\", \"severity\": 3, \"description\": \"盲道被井盖阻断，出现中断情况\"}",
+      "run": 2,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.7,
+        "type_code": "A03",
+        "severity": 3,
+        "description": "盲道被井盖阻断，出现中断情况"
+      }
+    }
+  ]
+}

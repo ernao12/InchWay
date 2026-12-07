@@ -28,10 +28,11 @@ public class AiConfig {
         AiRecognitionPort port = switch (p.mode()) {
             case MOCK -> new MockAiAdapter(p.mock());
             case PYTHON -> python(p, mapper);
-            case DIRECT -> direct(p, prompt, mapper);
-            case AUTO -> new AutoAiRouter(python(p, mapper), direct(p, prompt, mapper));
+            case DIRECT -> direct(p, prompt, mapper, p.direct().provider());
+            case AUTO -> new AutoAiRouter(python(p, mapper), direct(p, prompt, mapper, p.direct().fallbackProvider()));
         };
-        log.info("AI 网关模式：{}（直连平台：{}）", p.mode(), p.direct().provider());
+        log.info("AI 网关模式：{}（直连平台：{}）", p.mode(),
+                p.mode() == AiProperties.Mode.AUTO ? p.direct().fallbackProvider() : p.direct().provider());
         return port;
     }
 
@@ -39,8 +40,7 @@ public class AiConfig {
         return new PythonAiAdapter(p.python().baseUrl(), http(p.python().timeout()), mapper);
     }
 
-    private static DirectLlmAdapter direct(AiProperties p, PromptTemplate prompt, ObjectMapper mapper) {
-        String name = p.direct().provider();
+    private static DirectLlmAdapter direct(AiProperties p, PromptTemplate prompt, ObjectMapper mapper, String name) {
         return new DirectLlmAdapter(name, p.direct().providers().get(name), http(p.direct().timeout()), prompt, mapper,
                 p.direct().thinkingOff());
     }

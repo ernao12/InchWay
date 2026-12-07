@@ -29,11 +29,19 @@ public record AiProperties(Mode mode, boolean async, Python python, Direct direc
      * @param providers       各平台的 OpenAI 兼容地址、密钥、模型
      * @param disableThinking 是否关掉深度思考（S5 实测：开着思考时千问一次要 28 秒且严重等级越界，关掉后 3–4 秒）；
      *                        不配时按关掉处理，遇到“始终思考”不支持关闭的模型时配成 false
+     * @param backupProvider  auto 模式下 Python 服务失败后，Java 直连改用的备用平台（S5 定为 doubao）；
+     *                        不配时与 provider 相同。换一家平台，默认平台整体出故障时识别也能继续
      */
-    public record Direct(String provider, Duration timeout, Map<String, Provider> providers, Boolean disableThinking) {
+    public record Direct(String provider, Duration timeout, Map<String, Provider> providers, Boolean disableThinking,
+                         String backupProvider) {
 
         public boolean thinkingOff() {
             return disableThinking == null || disableThinking;
+        }
+
+        /** auto 模式兜底用的平台：配了备用平台就用备用平台，否则用默认平台。 */
+        public String fallbackProvider() {
+            return backupProvider == null || backupProvider.isBlank() ? provider : backupProvider.trim().toLowerCase();
         }
     }
 
