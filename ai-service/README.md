@@ -24,7 +24,7 @@ Python 3.12 + FastAPI。随手拍照片的 AI 识别主路径（规划 §4.9）�
 - `AI_DEFAULT_PROVIDER`：qwen / glm / doubao，对应 `QWEN_*`、`GLM_*`、`DOUBAO_*` 的 `BASE_URL`、`API_KEY`、`MODEL`。
 - `AI_SERVICE_MOCK=true`：不调用大模型，返回固定结果（provider 为 `python-mock`），没有 Key 时联调用。
 - `AI_DISABLE_THINKING`：默认 `true`，调用时关掉深度思考（百炼传 `enable_thinking=false`，智谱和方舟传 `thinking.type=disabled`）。S5 实测开着思考时千问一次要 28 秒、输出越界，见 `docs/spikes/S5-大模型接入.md`。遇到“始终思考”、不支持关闭的模型时配成 `false`。
-- 默认模型（S5）：`QWEN_MODEL=qwen3.5-flash`。方舟 Agent Plan 的套餐密钥不能用于本服务（官方条款禁止文本生成模型用于 API 调用），豆包要用按量付费的普通 Key 和 `/api/v3` 地址。
+- 模型（S5）：默认 `QWEN_MODEL=qwen3.5-flash`；备用 `DOUBAO_MODEL=doubao-seed-2-0-lite-260428`，用方舟按量付费的普通 Key 和 `/api/v3` 地址。方舟 Agent Plan 的套餐密钥不能用于本服务（官方条款禁止文本生成模型用于 API 调用）。后端 auto 模式在本服务失败时改用 `AI_BACKUP_PROVIDER` 指定的平台直连。
 - 提示词读仓库根目录的 `prompts/`（镜像里在 `/app/prompts`），和 Java 是同一份文件。
 
 ## 命令（在仓库根目录执行）

@@ -6,7 +6,7 @@ Maven 多模块，模块划分见规划 §4.4。Java 17，Spring Boot 3.5.16。
 |---|---|---|
 | `inchway-common` | 统一响应 `ApiResponse`、错误码 `ErrorCode`、业务异常、分页；坐标转换 `CoordTransformer`（WGS-84 ↔ GCJ-02，铁律 1）；本地平面坐标系 `LocalProjection`（按经度自动选 CGCS2000 3 度带）。纯 Java | 15 个测试 |
 | `fusion-core` | ★ 可信度融合引擎（规划 §6.2）：对数几率融合、类型半衰期衰减、迟滞状态机、有期限事件、上报者信誉。纯 Java，不依赖 Spring（铁律 3），生产与仿真共用 | 34 个测试（含 4 个 jqwik 属性测试，每个 300 组随机输入） |
-| `inchway-server` | Spring Boot 应用：全局时钟、追踪号、统一异常处理、OpenAPI；Flyway 迁移 V1 建表、V2 可信度函数、V3 分类种子、V4 用户与组织；分类接口；登录鉴权（Sa-Token）与演示账号；对象存储（S3 协议）；AI 网关（mock / python / direct / auto）；随手拍上报链路与附近查询；管理端事件地图（按可视范围查询、活事件外包框）；人工复核（队列、结论融合、信誉回写、打码图与 pHash 入库、看原图审计，V5 迁移）；事件可信度时间线；演示时钟（DEMO_CLOCK_ENABLED）；工单闭环（V6 迁移）；统计看板接口（V7 索引）；画像路由（V8 代价函数、路网吸附、地铁站出入口推荐）；登录会话存 Redis；求助（V9，Redis GEO 匹配、WebSocket 推送）；志愿者申请与审核、用户与角色管理（V10，审核和改角色记审计日志）；试点片区（V11）、边的来源（V12）与试点路网（`R__pilot_network.sql`，由 network-import 生成），管理端路网图层接口 | 99 个测试（其中 63 个要连数据库和 Redis，其中 19 个还要连 RustFS；试点路网验收见 `PilotNetworkDbTest`） |
+| `inchway-server` | Spring Boot 应用：全局时钟、追踪号、统一异常处理、OpenAPI；Flyway 迁移 V1 建表、V2 可信度函数、V3 分类种子、V4 用户与组织；分类接口；登录鉴权（Sa-Token）与演示账号；对象存储（S3 协议）；AI 网关（mock / python / direct / auto）；随手拍上报链路与附近查询；管理端事件地图（按可视范围查询、活事件外包框）；人工复核（队列、结论融合、信誉回写、打码图与 pHash 入库、看原图审计，V5 迁移）；事件可信度时间线；演示时钟（DEMO_CLOCK_ENABLED）；工单闭环（V6 迁移）；统计看板接口（V7 索引）；画像路由（V8 代价函数、路网吸附、地铁站出入口推荐）；登录会话存 Redis；求助（V9，Redis GEO 匹配、WebSocket 推送）；志愿者申请与审核、用户与角色管理（V10，审核和改角色记审计日志）；试点片区（V11）、边的来源（V12）与试点路网（`R__pilot_network.sql`，由 network-import 生成），管理端路网图层接口 | 100 个测试（其中 63 个要连数据库和 Redis，其中 19 个还要连 RustFS；试点路网验收见 `PilotNetworkDbTest`） |
 | `network-import` | 试点路网导入命令行（规划 §5.6）：OSM 数据 + 公开的地铁站设施信息 → 步行路网 → Flyway 可重复迁移脚本 `R__pilot_network.sql`；用法见 `data/pilot/README.md` | 19 个单元测试 |
 | `fusion-sim` | 仿真回放命令行（规划 §6.2.9） | 待建 |
 
