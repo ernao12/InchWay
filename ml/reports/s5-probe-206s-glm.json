@@ -1,0 +1,34 @@
+{
+  "generated_at": "2026-12-07T03:13:09+00:00",
+  "prompt_version": "v1",
+  "source": "N01.mov@206s",
+  "image_px": [
+    720,
+    1280
+  ],
+  "jpeg_bytes": 96676,
+  "faces_blurred": 0,
+  "question": null,
+  "no_thinking": true,
+  "rows": [
+    {
+      "provider": "glm",
+      "model": "glm-4.6v",
+      "host": "open.bigmodel.cn",
+      "latency_s": 4.09,
+      "prompt_tokens": 1880,
+      "completion_tokens": 46,
+      "content": "{\"has_obstacle\": false, \"confidence\": 0.9, \"type_code\": \"E99\", \"severity\": 1, \"description\": \"人行道盲道完整，无明显障碍物\"}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": false,
+        "confidence": 0.9,
+        "type_code": "E99",
+        "severity": 1,
+        "description": "人行道盲道完整，无明显障碍物"
+      }
+    }
+  ]
+}

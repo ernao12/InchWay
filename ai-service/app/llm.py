@@ -22,14 +22,20 @@ class LlmClient(Protocol):
     def complete(self, system_prompt: str, image_jpeg: bytes) -> str: ...
 
 
-class OpenAiCompatibleClient:
-    """与 Java 的 DirectLlmAdapter 发同样的请求：system 提示词 + 图片 data URL + 一句说明。"""
+def thinking_off_params(provider_name: str) -> dict:
+    """各平台关掉深度思考的参数（与 Java 的 DirectLlmAdapter 一致）：百炼 enable_thinking，智谱和方舟 thinking.type。"""
+    return {"enable_thinking": False} if provider_name == "qwen" else {"thinking": {"type": "disabled"}}
 
-    def __init__(self, provider: Provider, timeout_s: float):
+
+class OpenAiCompatibleClient:
+    """与 Java 的 DirectLlmAdapter 发同样的请求：system 提示词 + 图片 data URL + 一句说明；默认关掉深度思考。"""
+
+    def __init__(self, provider: Provider, timeout_s: float, disable_thinking: bool = True):
         from openai import OpenAI
 
         self.name = provider.name
         self.model = provider.model
+        self._extra_body = thinking_off_params(provider.name) if disable_thinking else None
         self._client = OpenAI(base_url=provider.base_url, api_key=provider.api_key, timeout=timeout_s, max_retries=1)
 
     def complete(self, system_prompt: str, image_jpeg: bytes) -> str:
@@ -37,6 +43,7 @@ class OpenAiCompatibleClient:
         resp = self._client.chat.completions.create(
             model=self.model,
             temperature=0.1,
+            extra_body=self._extra_body,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {

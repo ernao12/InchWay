@@ -41,7 +41,8 @@ public class AiConfig {
 
     private static DirectLlmAdapter direct(AiProperties p, PromptTemplate prompt, ObjectMapper mapper) {
         String name = p.direct().provider();
-        return new DirectLlmAdapter(name, p.direct().providers().get(name), http(p.direct().timeout()), prompt, mapper);
+        return new DirectLlmAdapter(name, p.direct().providers().get(name), http(p.direct().timeout()), prompt, mapper,
+                p.direct().thinkingOff());
     }
 
     private static RestClient.Builder http(Duration timeout) {

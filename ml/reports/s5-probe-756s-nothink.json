@@ -1,0 +1,263 @@
+{
+  "generated_at": "2026-12-07T03:08:22+00:00",
+  "prompt_version": "v1",
+  "source": "N01.mov@756s",
+  "image_px": [
+    720,
+    1280
+  ],
+  "jpeg_bytes": 76168,
+  "faces_blurred": 0,
+  "question": null,
+  "no_thinking": true,
+  "rows": [
+    {
+      "provider": "qwen",
+      "model": "qwen3.8-flash",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 4.25,
+      "prompt_tokens": 1584,
+      "completion_tokens": 53,
+      "content": "{\n\"has_obstacle\": true,\n\"confidence\": 0.65,\n\"type_code\": \"A04\",\n\"severity\": 2,\n\"description\": \"盲道砖块缺失，路面留有坑洞\"\n}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.65,
+        "type_code": "A04",
+        "severity": 2,
+        "description": "盲道砖块缺失，路面留有坑洞"
+      }
+    },
+    {
+      "provider": "qwen",
+      "model": "qwen3.8-flash",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 3.94,
+      "prompt_tokens": 1584,
+      "completion_tokens": 61,
+      "content": "{\n  \"has_obstacle\": true,\n  \"confidence\": 0.85,\n  \"type_code\": \"A04\",\n  \"severity\": 2,\n  \"description\": \"盲道砖块缺失，路面存在明显坑洼\"\n}",
+      "run": 2,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.85,
+        "type_code": "A04",
+        "severity": 2,
+        "description": "盲道砖块缺失，路面存在明显坑洼"
+      }
+    },
+    {
+      "provider": "qwen",
+      "model": "qwen3.5-flash",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 2.95,
+      "prompt_tokens": 1585,
+      "completion_tokens": 61,
+      "content": "{\n  \"has_obstacle\": true,\n  \"confidence\": 0.75,\n  \"type_code\": \"C03\",\n  \"severity\": 2,\n  \"description\": \"盲道中间有一个圆形井盖，路面平整无破损\"\n}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.75,
+        "type_code": "C03",
+        "severity": 2,
+        "description": "盲道中间有一个圆形井盖，路面平整无破损"
+      }
+    },
+    {
+      "provider": "qwen",
+      "model": "qwen3.5-flash",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 4.21,
+      "prompt_tokens": 1585,
+      "completion_tokens": 61,
+      "content": "{\n  \"has_obstacle\": true,\n  \"confidence\": 0.75,\n  \"type_code\": \"C03\",\n  \"severity\": 2,\n  \"description\": \"盲道中间有一个圆形井盖，路面平整无破损\"\n}",
+      "run": 2,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.75,
+        "type_code": "C03",
+        "severity": 2,
+        "description": "盲道中间有一个圆形井盖，路面平整无破损"
+      }
+    },
+    {
+      "provider": "qwen",
+      "model": "qwen3-vl-plus",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 4.78,
+      "prompt_tokens": 1614,
+      "completion_tokens": 54,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.75, \"type_code\": \"A03\", \"severity\": 3, \"description\": \"盲道在井盖处中断，未绕行或衔接，通行受阻\"}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.75,
+        "type_code": "A03",
+        "severity": 3,
+        "description": "盲道在井盖处中断，未绕行或衔接，通行受阻"
+      }
+    },
+    {
+      "provider": "qwen",
+      "model": "qwen3-vl-plus",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 5.16,
+      "prompt_tokens": 1614,
+      "completion_tokens": 54,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.75, \"type_code\": \"A03\", \"severity\": 2, \"description\": \"盲道在井盖处中断，未绕行或衔接，影响连续通行\"}",
+      "run": 2,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.75,
+        "type_code": "A03",
+        "severity": 2,
+        "description": "盲道在井盖处中断，未绕行或衔接，影响连续通行"
+      }
+    },
+    {
+      "provider": "glm",
+      "model": "glm-4.6v-flash",
+      "host": "open.bigmodel.cn",
+      "latency_s": 2.64,
+      "error": "RateLimitError: Error code: 429 - 该模型当前访问量过大，请您稍后再试",
+      "run": 1,
+      "no_thinking": true
+    },
+    {
+      "provider": "glm",
+      "model": "glm-4.6v-flash",
+      "host": "open.bigmodel.cn",
+      "latency_s": 1.82,
+      "error": "RateLimitError: Error code: 429 - 该模型当前访问量过大，请您稍后再试",
+      "run": 2,
+      "no_thinking": true
+    },
+    {
+      "provider": "doubao",
+      "model": "doubao-seed-2.1-pro",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 6.25,
+      "prompt_tokens": 2021,
+      "completion_tokens": 52,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.7, \"type_code\": \"A03\", \"severity\": 3, \"description\": \"盲道在井盖处走向不清，疑似中断或未顺接\"}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.7,
+        "type_code": "A03",
+        "severity": 3,
+        "description": "盲道在井盖处走向不清，疑似中断或未顺接"
+      }
+    },
+    {
+      "provider": "doubao",
+      "model": "doubao-seed-2.1-pro",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 5.37,
+      "prompt_tokens": 2021,
+      "completion_tokens": 52,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.7, \"type_code\": \"A03\", \"severity\": 3, \"description\": \"盲道在井盖处走向不清，疑似中断或未顺接\"}",
+      "run": 2,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.7,
+        "type_code": "A03",
+        "severity": 3,
+        "description": "盲道在井盖处走向不清，疑似中断或未顺接"
+      }
+    },
+    {
+      "provider": "doubao",
+      "model": "kimi-k3.1-pro",
+      "host": "ark.cn-beijing.volces.com",
+      "note": "这个模型只接受 temperature=0.6",
+      "latency_s": 20.41,
+      "prompt_tokens": 1851,
+      "completion_tokens": 53,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.72, \"type_code\": \"C03\", \"severity\": 3, \"description\": \"人行道路面破损不平，盲道砖局部松动翘起\"}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.72,
+        "type_code": "C03",
+        "severity": 3,
+        "description": "人行道路面破损不平，盲道砖局部松动翘起"
+      }
+    },
+    {
+      "provider": "doubao",
+      "model": "kimi-k3.1-pro",
+      "host": "ark.cn-beijing.volces.com",
+      "note": "这个模型只接受 temperature=0.6",
+      "latency_s": 60.18,
+      "prompt_tokens": 1851,
+      "completion_tokens": 54,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.62, \"type_code\": \"C04\", \"severity\": 2, \"description\": \"人行道路面潮湿，盲道砖表面反光，可能湿滑\"}",
+      "run": 2,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.62,
+        "type_code": "C04",
+        "severity": 2,
+        "description": "人行道路面潮湿，盲道砖表面反光，可能湿滑"
+      }
+    },
+    {
+      "provider": "doubao",
+      "model": "deepseek-v4.1-flash",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 3.94,
+      "prompt_tokens": 1261,
+      "completion_tokens": 47,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.55, \"type_code\": \"C03\", \"severity\": 2, \"description\": \"盲道旁有井盖，路面不平整\"}",
+      "run": 1,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.55,
+        "type_code": "C03",
+        "severity": 2,
+        "description": "盲道旁有井盖，路面不平整"
+      }
+    },
+    {
+      "provider": "doubao",
+      "model": "deepseek-v4.1-flash",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 4.24,
+      "prompt_tokens": 1261,
+      "completion_tokens": 50,
+      "content": "{\"has_obstacle\": true, \"confidence\": 0.7, \"type_code\": \"A02\", \"severity\": 2, \"description\": \"盲道旁有井盖和杂物，部分遮挡盲道\"}",
+      "run": 2,
+      "no_thinking": true,
+      "schema_problems": [],
+      "parsed": {
+        "has_obstacle": true,
+        "confidence": 0.7,
+        "type_code": "A02",
+        "severity": 2,
+        "description": "盲道旁有井盖和杂物，部分遮挡盲道"
+      }
+    }
+  ]
+}

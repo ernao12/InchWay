@@ -58,7 +58,7 @@ def get_llm() -> LlmClient | None:
 @lru_cache
 def _real_llm(name: str) -> LlmClient:
     s = get_settings()
-    return OpenAiCompatibleClient(s.provider, s.timeout_s)
+    return OpenAiCompatibleClient(s.provider, s.timeout_s, s.disable_thinking)
 
 
 @app.get("/health")

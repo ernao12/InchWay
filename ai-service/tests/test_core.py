@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageEnhance
 
-from app.config import Settings
+from app.config import Provider, Settings
+from app.llm import OpenAiCompatibleClient
 from app.parser import ParseError, parse
 from app.phash import hamming, phash
 from app.privacy import FaceRedactor, blur_box, open_upright, to_jpeg
@@ -109,3 +110,51 @@ def test_broken_face_model_degrades_instead_of_failing(tmp_path):
     assert not redactor.available
     _, faces = redactor.redact(pattern_image(10))
     assert faces is None
+
+
+class _FakeCompletions:
+    def __init__(self):
+        self.kwargs = None
+
+    def create(self, **kwargs):
+        self.kwargs = kwargs
+
+        class _Msg:
+            content = '{"has_obstacle": false}'
+
+        class _Choice:
+            message = _Msg()
+
+        class _Resp:
+            choices = [_Choice()]
+
+        return _Resp()
+
+
+def _client_with_fake(provider_name: str, disable_thinking: bool) -> tuple[OpenAiCompatibleClient, _FakeCompletions]:
+    client = OpenAiCompatibleClient(Provider(provider_name, "https://llm.example/v1", "k", "m"), 5, disable_thinking)
+    fake = _FakeCompletions()
+    client._client = type("C", (), {"chat": type("Ch", (), {"completions": fake})()})()
+    return client, fake
+
+
+def test_llm_turns_thinking_off_per_provider():
+    qwen, fake = _client_with_fake("qwen", True)
+    qwen.complete("系统提示", b"jpeg")
+    assert fake.kwargs["extra_body"] == {"enable_thinking": False}
+    assert fake.kwargs["messages"][1]["content"][0]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+
+    glm, fake = _client_with_fake("glm", True)
+    glm.complete("系统提示", b"jpeg")
+    assert fake.kwargs["extra_body"] == {"thinking": {"type": "disabled"}}
+
+    keep, fake = _client_with_fake("doubao", False)
+    keep.complete("系统提示", b"jpeg")
+    assert fake.kwargs["extra_body"] is None
+
+
+def test_settings_disable_thinking_by_default(monkeypatch):
+    monkeypatch.delenv("AI_DISABLE_THINKING", raising=False)
+    assert Settings.from_env().disable_thinking is True
+    monkeypatch.setenv("AI_DISABLE_THINKING", "false")
+    assert Settings.from_env().disable_thinking is False

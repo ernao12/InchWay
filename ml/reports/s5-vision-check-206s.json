@@ -1,0 +1,97 @@
+{
+  "generated_at": "2026-12-07T03:05:40+00:00",
+  "prompt_version": "v1",
+  "source": "N01.mov@206s",
+  "image_px": [
+    720,
+    1280
+  ],
+  "jpeg_bytes": 96676,
+  "faces_blurred": 0,
+  "question": "图里地面上有没有圆形的井盖？只回答“有”或“没有”。",
+  "no_thinking": true,
+  "rows": [
+    {
+      "provider": "qwen",
+      "model": "qwen3.8-flash",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 3.55,
+      "prompt_tokens": 924,
+      "completion_tokens": 2,
+      "content": "没有",
+      "run": 1
+    },
+    {
+      "provider": "qwen",
+      "model": "qwen3.5-flash",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 3.27,
+      "prompt_tokens": 911,
+      "completion_tokens": 2,
+      "content": "没有",
+      "run": 1
+    },
+    {
+      "provider": "qwen",
+      "model": "qwen3-vl-plus",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 3.52,
+      "prompt_tokens": 909,
+      "completion_tokens": 2,
+      "content": "没有",
+      "run": 1
+    },
+    {
+      "provider": "glm",
+      "model": "glm-4.6v-flash",
+      "host": "open.bigmodel.cn",
+      "latency_s": 2.78,
+      "error": "RateLimitError: Error code: 429 - 该模型当前访问量过大，请您稍后再试",
+      "run": 1
+    },
+    {
+      "provider": "glm",
+      "model": "glm-5.3-flash",
+      "host": "open.bigmodel.cn",
+      "latency_s": 2.06,
+      "error": "BadRequestError: Error code: 400 - 该模型始终思考，不支持关闭思考；请使用 low、high 或 max。",
+      "run": 1
+    },
+    {
+      "provider": "doubao",
+      "model": "doubao-seed-2.1-pro",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 4.64,
+      "prompt_tokens": 1362,
+      "completion_tokens": 1,
+      "content": "没有",
+      "run": 1
+    },
+    {
+      "provider": "doubao",
+      "model": "glm-5.3-flash",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 2.96,
+      "error": "BadRequestError: Error code: 400 - thinking.type `disabled` is not supported by this model Request id: 021796612730868e4dd71007719728f6a8a695b367e48c799b777",
+      "run": 1
+    },
+    {
+      "provider": "doubao",
+      "model": "kimi-k3.1-pro",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 3.07,
+      "error": "BadRequestError: Error code: 400 - `temperature` only 0.6 is allowed for this model Request id: 021796612734109bb9ebb4b6644457884a01efaa0fed63342c99a",
+      "run": 1
+    },
+    {
+      "provider": "doubao",
+      "model": "deepseek-v4.1-flash",
+      "host": "ark.cn-beijing.volces.com",
+      "latency_s": 4.0,
+      "prompt_tokens": 614,
+      "completion_tokens": 1,
+      "content": "没有",
+      "run": 1
+    }
+  ]
+}

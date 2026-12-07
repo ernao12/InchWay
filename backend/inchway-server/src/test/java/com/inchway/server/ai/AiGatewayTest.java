@@ -96,6 +96,42 @@ class AiGatewayTest {
     }
 
     @Test
+    @DisplayName("直连：默认关掉深度思考，千问传 enable_thinking=false，其他平台传 thinking.type=disabled；配置成不关时不传")
+    void directAdapterTurnsThinkingOff() {
+        String reply = """
+                {"choices":[{"message":{"content":"{\\"has_obstacle\\": false, \\"confidence\\": 0.8, \\"type_code\\": \\"E99\\", \\"severity\\": 1, \\"description\\": \\"无障碍\\"}"}}]}
+                """;
+        AiProperties.Provider p = new AiProperties.Provider("https://llm.example/v1", "k", "m");
+
+        RestClient.Builder qwenHttp = RestClient.builder();
+        MockRestServiceServer qwen = MockRestServiceServer.bindTo(qwenHttp).build();
+        qwen.expect(requestTo("https://llm.example/v1/chat/completions"))
+                .andExpect(jsonPath("$.enable_thinking").value(false))
+                .andExpect(jsonPath("$.thinking").doesNotExist())
+                .andRespond(withSuccess(reply, MediaType.APPLICATION_JSON));
+        new DirectLlmAdapter("qwen", p, qwenHttp, PromptTemplate.load(), mapper).recognize(REQUEST);
+        qwen.verify();
+
+        RestClient.Builder glmHttp = RestClient.builder();
+        MockRestServiceServer glm = MockRestServiceServer.bindTo(glmHttp).build();
+        glm.expect(requestTo("https://llm.example/v1/chat/completions"))
+                .andExpect(jsonPath("$.thinking.type").value("disabled"))
+                .andExpect(jsonPath("$.enable_thinking").doesNotExist())
+                .andRespond(withSuccess(reply, MediaType.APPLICATION_JSON));
+        new DirectLlmAdapter("glm", p, glmHttp, PromptTemplate.load(), mapper).recognize(REQUEST);
+        glm.verify();
+
+        RestClient.Builder keepHttp = RestClient.builder();
+        MockRestServiceServer keep = MockRestServiceServer.bindTo(keepHttp).build();
+        keep.expect(requestTo("https://llm.example/v1/chat/completions"))
+                .andExpect(jsonPath("$.thinking").doesNotExist())
+                .andExpect(jsonPath("$.enable_thinking").doesNotExist())
+                .andRespond(withSuccess(reply, MediaType.APPLICATION_JSON));
+        new DirectLlmAdapter("doubao", p, keepHttp, PromptTemplate.load(), mapper, false).recognize(REQUEST);
+        keep.verify();
+    }
+
+    @Test
     @DisplayName("直连：没配置密钥立即失败；服务端报错转成 AI 不可用")
     void directAdapterFailures() {
         DirectLlmAdapter unconfigured = new DirectLlmAdapter("qwen",

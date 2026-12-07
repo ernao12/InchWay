@@ -73,6 +73,7 @@ inchway:
     direct:
       provider: ${AI_DEFAULT_PROVIDER:qwen}
       timeout: 30s
+      disable-thinking: ${AI_DISABLE_THINKING:true}   # 关掉深度思考（S5：开着时慢且输出更不守格式）
       providers:
         qwen:
           base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}

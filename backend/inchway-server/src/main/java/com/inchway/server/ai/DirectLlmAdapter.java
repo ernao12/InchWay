@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +18,9 @@ import org.springframework.web.client.RestClientException;
  * 阿里云百炼、智谱、火山方舟都提供这个接口，切换平台只改地址、密钥和模型名。
  *
  * <p>不发送 response_format：各家对“图片 + JSON 模式”的支持不一致，统一靠提示词约束输出、{@link AiResultParser} 容错解析。
+ *
+ * <p>默认关掉深度思考（S5 实测，见 docs/spikes/S5-大模型接入.md）：百炼传 enable_thinking=false，智谱和方舟传
+ * thinking.type=disabled。识别只要一个短 JSON，开着思考既慢又更容易不守格式。
  */
 public final class DirectLlmAdapter implements AiRecognitionPort {
 
@@ -26,15 +30,29 @@ public final class DirectLlmAdapter implements AiRecognitionPort {
     private final PromptTemplate prompt;
     private final AiResultParser parser;
     private final ObjectMapper mapper;
+    private final boolean thinkingOff;
 
     public DirectLlmAdapter(String providerName, AiProperties.Provider provider, RestClient.Builder http,
                             PromptTemplate prompt, ObjectMapper mapper) {
+        this(providerName, provider, http, prompt, mapper, true);
+    }
+
+    public DirectLlmAdapter(String providerName, AiProperties.Provider provider, RestClient.Builder http,
+                            PromptTemplate prompt, ObjectMapper mapper, boolean thinkingOff) {
         this.providerName = providerName;
         this.provider = provider;
         this.http = http.build();
         this.prompt = prompt;
         this.parser = new AiResultParser(mapper);
         this.mapper = mapper;
+        this.thinkingOff = thinkingOff;
+    }
+
+    /** 各平台关掉深度思考的参数：百炼是 enable_thinking，智谱和方舟是 thinking.type。 */
+    static Map<String, Object> thinkingOffParams(String providerName) {
+        return "qwen".equals(providerName)
+                ? Map.of("enable_thinking", false)
+                : Map.of("thinking", Map.of("type", "disabled"));
     }
 
     @Override
@@ -44,14 +62,17 @@ public final class DirectLlmAdapter implements AiRecognitionPort {
         }
         String dataUrl = "data:" + request.contentType() + ";base64,"
                 + Base64.getEncoder().encodeToString(request.image());
-        Map<String, Object> body = Map.of(
-                "model", provider.model(),
-                "temperature", 0.1,
-                "messages", List.of(
-                        Map.of("role", "system", "content", prompt.systemPrompt(request.taxonomy())),
-                        Map.of("role", "user", "content", List.of(
-                                Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)),
-                                Map.of("type", "text", "text", "请判断这张照片，只输出 JSON。")))));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", provider.model());
+        body.put("temperature", 0.1);
+        body.put("messages", List.of(
+                Map.of("role", "system", "content", prompt.systemPrompt(request.taxonomy())),
+                Map.of("role", "user", "content", List.of(
+                        Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)),
+                        Map.of("type", "text", "text", "请判断这张照片，只输出 JSON。")))));
+        if (thinkingOff) {
+            body.putAll(thinkingOffParams(providerName));
+        }
         String response;
         try {
             response = http.post()

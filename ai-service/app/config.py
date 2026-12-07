@@ -29,6 +29,7 @@ class Settings:
     prompts_dir: Path
     face_model: Path
     max_side: int
+    disable_thinking: bool = True
 
     @staticmethod
     def from_env() -> Settings:
@@ -48,4 +49,6 @@ class Settings:
             face_model=Path(os.getenv("FACE_MODEL", Path(__file__).resolve().parents[1] / "models"
                                       / "face_detection_yunet_2023mar.onnx")),
             max_side=int(os.getenv("AI_SERVICE_MAX_SIDE", "1280")),
+            # 关掉深度思考（S5 实测：开着时慢且输出更不守格式）；遇到不支持关闭的模型时配成 false
+            disable_thinking=os.getenv("AI_DISABLE_THINKING", "true").strip().lower() not in {"0", "false", "no"},
         )

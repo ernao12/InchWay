@@ -24,11 +24,17 @@ public record AiProperties(Mode mode, boolean async, Python python, Direct direc
     }
 
     /**
-     * @param provider  默认使用的平台：qwen | glm | doubao
-     * @param timeout   单次调用超时
-     * @param providers 各平台的 OpenAI 兼容地址、密钥、模型
+     * @param provider        默认使用的平台：qwen | glm | doubao
+     * @param timeout         单次调用超时
+     * @param providers       各平台的 OpenAI 兼容地址、密钥、模型
+     * @param disableThinking 是否关掉深度思考（S5 实测：开着思考时千问一次要 28 秒且严重等级越界，关掉后 3–4 秒）；
+     *                        不配时按关掉处理，遇到“始终思考”不支持关闭的模型时配成 false
      */
-    public record Direct(String provider, Duration timeout, Map<String, Provider> providers) {
+    public record Direct(String provider, Duration timeout, Map<String, Provider> providers, Boolean disableThinking) {
+
+        public boolean thinkingOff() {
+            return disableThinking == null || disableThinking;
+        }
     }
 
     public record Provider(String baseUrl, String apiKey, String model) {
