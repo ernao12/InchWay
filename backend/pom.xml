@@ -44,6 +44,11 @@
     <maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
     <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
     <maven-install-plugin.version>3.1.4</maven-install-plugin.version>
+    <!-- 覆盖率（规划 §2 KPI、SRS NFR-10）：报告在各模块 target/site/jacoco/index.html -->
+    <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+    <!-- JaCoCo 的 prepare-agent 把探针参数写进这个属性，surefire 用 @{argLine} 引用；
+         默认留空，跳过 JaCoCo（-Djacoco.skip=true）或在 IDE 里跑测试时也能启动 -->
+    <argLine></argLine>
   </properties>
 
   <dependencyManagement>
@@ -149,7 +154,7 @@
           <configuration>
             <!-- 测试 JVM 限内存：数据库测试会起两个 Spring 上下文（另一个是 WebSocket 的随机端口服务），
                  开发机同时开着 IDE、鸿蒙模拟器和 Docker 时，不限内存曾因申请不到本机内存而崩溃 -->
-            <argLine>-Xmx1g -XX:MaxMetaspaceSize=384m</argLine>
+            <argLine>@{argLine} -Xmx1g -XX:MaxMetaspaceSize=384m</argLine>
           </configuration>
         </plugin>
         <plugin>
@@ -167,7 +172,34 @@
           <artifactId>spring-boot-maven-plugin</artifactId>
           <version>${spring-boot.version}</version>
         </plugin>
+        <plugin>
+          <groupId>org.jacoco</groupId>
+          <artifactId>jacoco-maven-plugin</artifactId>
+          <version>${jacoco-maven-plugin.version}</version>
+        </plugin>
       </plugins>
     </pluginManagement>
+    <plugins>
+      <!-- 所有模块都统计覆盖率：测试前挂探针，verify 阶段出报告（HTML、XML、CSV） -->
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals>
+              <goal>prepare-agent</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>report</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
   </build>
 </project>
