@@ -583,6 +583,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 试点片区
+         * @description 路线只在片区内规划；起终点不在同一个片区时规划会直接提示。返回中心和外包框，供地图定位
+         */
+        get: operations["zones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/stations": {
         parameters: {
             query?: never;
@@ -632,6 +652,26 @@ export interface paths {
         };
         /** 我的上报（按时间倒序） */
         get: operations["mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 地点联想
+         * @description 高德 Web服务输入提示，限定城市（默认北京），最多 10 条，没有坐标的提示不返回；给了 lng、lat 时优先返回附近的结果
+         */
+        get: operations["suggest"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1966,6 +2006,50 @@ export interface components {
              */
             offsetSeconds: number;
         };
+        ApiResponseListPilotZoneView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["PilotZoneView"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 试点片区：路线只在片区内规划（v1.28） */
+        PilotZoneView: {
+            /** @description 片区代码，如 CAMPUS、HUAZHUANG */
+            code: string;
+            /** @description 片区名称 */
+            name: string;
+            /**
+             * Format: double
+             * @description 中心经度（按 crs）
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 中心纬度（按 crs）
+             */
+            lat: number;
+            /**
+             * Format: double
+             * @description 外包框西边经度
+             */
+            west: number;
+            /**
+             * Format: double
+             * @description 外包框南边纬度
+             */
+            south: number;
+            /**
+             * Format: double
+             * @description 外包框东边经度
+             */
+            east: number;
+            /**
+             * Format: double
+             * @description 外包框北边纬度
+             */
+            north: number;
+        };
         ApiResponseListStationView: {
             code: string;
             message: string;
@@ -2001,6 +2085,32 @@ export interface components {
             records: components["schemas"]["ReportView"][];
             /** Format: int64 */
             total: number;
+        };
+        ApiResponseListPlaceSuggestion: {
+            code: string;
+            message: string;
+            data: components["schemas"]["PlaceSuggestion"][];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 地点联想结果 */
+        PlaceSuggestion: {
+            /** @description 名称，如“花庄地铁站” */
+            name: string;
+            /** @description 地址，如“7号线;八通线”；没有时为 null */
+            address: string | null;
+            /** @description 所在区县，如“北京市通州区”；没有时为 null */
+            district: string | null;
+            /**
+             * Format: double
+             * @description 经度（按请求的 crs）
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度（按请求的 crs）
+             */
+            lat: number;
         };
         ApiResponseListObstacleTypeView: {
             code: string;
@@ -4124,6 +4234,29 @@ export interface operations {
             };
         };
     };
+    zones: {
+        parameters: {
+            query?: {
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPilotZoneView"];
+                };
+            };
+        };
+    };
     stations: {
         parameters: {
             query?: {
@@ -4191,6 +4324,38 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResultReportView"];
+                };
+            };
+        };
+    };
+    suggest: {
+        parameters: {
+            query: {
+                /**
+                 * @description 搜索词，1–40 个字
+                 * @example 花庄
+                 */
+                keyword: string;
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+                /** @description 附近的点：经度（按 crs） */
+                lng?: number;
+                /** @description 附近的点：纬度（按 crs） */
+                lat?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPlaceSuggestion"];
                 };
             };
         };

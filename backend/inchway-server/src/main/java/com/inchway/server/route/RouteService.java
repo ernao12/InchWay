@@ -7,6 +7,7 @@ import com.inchway.common.geo.Crs;
 import com.inchway.common.geo.LngLat;
 import com.inchway.fusion.FusionParams;
 import com.inchway.server.route.RouteDtos.EntranceOption;
+import com.inchway.server.route.RouteDtos.PilotZoneView;
 import com.inchway.server.route.RouteDtos.PlanRequest;
 import com.inchway.server.route.RouteDtos.PointParam;
 import com.inchway.server.route.RouteDtos.RouteEvent;
@@ -118,6 +119,16 @@ public class RouteService {
                             en.getValue().stream().map(RouteRepository.StationRow::code).toList(), p.lng(), p.lat());
                 })
                 .toList();
+    }
+
+    /** 试点片区（路线只在片区内规划），中心和外包框换到请求的坐标系。 */
+    public List<PilotZoneView> zones(Crs crs) {
+        return routes.zones().stream().map(z -> {
+            LngLat c = CoordTransformer.fromWgs84(new LngLat(z.lng(), z.lat()), crs);
+            LngLat sw = CoordTransformer.fromWgs84(new LngLat(z.west(), z.south()), crs);
+            LngLat ne = CoordTransformer.fromWgs84(new LngLat(z.east(), z.north()), crs);
+            return new PilotZoneView(z.code(), z.name(), c.lng(), c.lat(), sw.lng(), sw.lat(), ne.lng(), ne.lat());
+        }).toList();
     }
 
     // ---- 起终点 ----

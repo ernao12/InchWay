@@ -172,6 +172,21 @@ class PilotNetworkDbTest extends AbstractDbTest {
         assertEquals(2, all.get("zones").size(), "不传片区时返回全部");
     }
 
+    @Test
+    @DisplayName("试点片区接口：返回两个片区，中心在外包框内；按 crs 换坐标")
+    void zonesEndpoint() throws Exception {
+        String token = token("public1");
+        JsonNode wgs = data(mvc.perform(get("/api/v1/routes/zones").param("crs", "WGS84").header("Authorization", token))
+                .andExpect(status().isOk()));
+        assertEquals(List.of("CAMPUS", "HUAZHUANG"), List.of(wgs.get(0).get("code").asText(), wgs.get(1).get("code").asText()));
+        for (JsonNode z : wgs) {
+            assertTrue(z.get("west").asDouble() < z.get("lng").asDouble() && z.get("lng").asDouble() < z.get("east").asDouble());
+            assertTrue(z.get("south").asDouble() < z.get("lat").asDouble() && z.get("lat").asDouble() < z.get("north").asDouble());
+        }
+        JsonNode gcj = data(mvc.perform(get("/api/v1/routes/zones").header("Authorization", token)).andExpect(status().isOk()));
+        assertTrue(Math.abs(gcj.at("/1/lng").asDouble() - wgs.at("/1/lng").asDouble()) > 0.001, "默认 GCJ-02，和 WGS-84 差几百米");
+    }
+
     private JsonNode data(ResultActions result) throws Exception {
         return mapper.readTree(result.andReturn().getResponse().getContentAsString()).get("data");
     }

@@ -2,6 +2,7 @@ package com.inchway.server.route;
 
 import com.inchway.common.api.ApiResponse;
 import com.inchway.common.geo.Crs;
+import com.inchway.server.route.RouteDtos.PilotZoneView;
 import com.inchway.server.route.RouteDtos.PlanRequest;
 import com.inchway.server.route.RouteDtos.RoutePlan;
 import com.inchway.server.route.RouteDtos.StationView;
@@ -36,6 +37,13 @@ public class RouteController {
                     + "生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚")
     public ApiResponse<RoutePlan> plan(@Valid @RequestBody PlanRequest request) {
         return ApiResponse.ok(routes.plan(request), TraceIdFilter.current());
+    }
+
+    @GetMapping("/zones")
+    @Operation(summary = "试点片区", description = "路线只在片区内规划；起终点不在同一个片区时规划会直接提示。返回中心和外包框，供地图定位")
+    public ApiResponse<List<PilotZoneView>> zones(
+            @Parameter(description = "坐标系：GCJ02（默认）或 WGS84") @RequestParam(required = false) String crs) {
+        return ApiResponse.ok(routes.zones(Crs.parse(crs)), TraceIdFilter.current());
     }
 
     @GetMapping("/stations")

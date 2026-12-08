@@ -97,4 +97,16 @@ public final class RouteDtos {
             @Schema(description = "第一个出入口的经度（按 crs），用于在地图上标注") double lng,
             @Schema(description = "第一个出入口的纬度（按 crs）") double lat) {
     }
+
+    @Schema(description = "试点片区：路线只在片区内规划（v1.28）")
+    public record PilotZoneView(
+            @Schema(description = "片区代码，如 CAMPUS、HUAZHUANG") String code,
+            @Schema(description = "片区名称") String name,
+            @Schema(description = "中心经度（按 crs）") double lng,
+            @Schema(description = "中心纬度（按 crs）") double lat,
+            @Schema(description = "外包框西边经度") double west,
+            @Schema(description = "外包框南边纬度") double south,
+            @Schema(description = "外包框东边经度") double east,
+            @Schema(description = "外包框北边纬度") double north) {
+    }
 }

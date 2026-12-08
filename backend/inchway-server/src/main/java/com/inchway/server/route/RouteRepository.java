@@ -49,6 +49,11 @@ public class RouteRepository {
     record StationRow(String stationName, String code, double lng, double lat) {
     }
 
+    /** 试点片区的中心和外包框（WGS-84）。 */
+    record ZoneBox(String code, String name, double lng, double lat, double west, double south, double east,
+                   double north) {
+    }
+
     record VerticalRow(String code, long edgeId, String edgeType, double cost) {
     }
 
@@ -203,6 +208,19 @@ public class RouteRepository {
                 .query((rs, i) -> new EntranceRow(rs.getString("entrance_code"), rs.getLong("node_id"),
                         rs.getBoolean("has_elevator"), rs.getString("escalator"), rs.getBoolean("has_ramp"),
                         rs.getDouble("lng"), rs.getDouble("lat")))
+                .list();
+    }
+
+    /** 试点片区，按代码排序。 */
+    List<ZoneBox> zones() {
+        return jdbc.sql("""
+                        SELECT code, name, ST_X(ST_Centroid(geom)) AS lng, ST_Y(ST_Centroid(geom)) AS lat,
+                               ST_XMin(geom) AS w, ST_YMin(geom) AS s, ST_XMax(geom) AS e, ST_YMax(geom) AS n
+                        FROM pilot_zone
+                        ORDER BY code
+                        """)
+                .query((rs, i) -> new ZoneBox(rs.getString("code"), rs.getString("name"), rs.getDouble("lng"),
+                        rs.getDouble("lat"), rs.getDouble("w"), rs.getDouble("s"), rs.getDouble("e"), rs.getDouble("n")))
                 .list();
     }
 

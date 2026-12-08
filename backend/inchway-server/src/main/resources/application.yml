@@ -64,6 +64,11 @@ inchway:
     presign-ttl: 15m
     create-buckets: true
   # AI 网关（规划 §4.9）：mock 不调用大模型；auto 时 Python 服务优先，失败或熔断切 Java 直连
+  amap:
+    service-key: ${AMAP_SERVICE_KEY:}     # 高德 Web服务 Key，只给后端用（路线页按地名搜终点）
+    city: ${AMAP_CITY:北京}               # 输入提示限定的城市
+    base-url: https://restapi.amap.com
+    timeout: 5s
   ai:
     mode: ${AI_MODE:mock}
     async: true

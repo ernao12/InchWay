@@ -77,6 +77,18 @@ AI 网关（`inchway.ai.mode` / `AI_MODE`）：
 
 融合用的 AI 证据是“照片里有障碍的概率”，用户改了类型也照样有效；识别失败时记 0.5（不加分也不减分）。空间查询用 `JdbcClient` 手写 SQL，简单的增删改查用 MyBatis-Plus。
 
+## 路线与地点搜索
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/v1/routes/plan` | 按出行画像规划路线，终点给一个点或地铁站名；默认同时给出普通最短路做对比；终点是地铁站时按画像推荐出入口并说明理由。只在试点片区内规划：起终点不在同一片区、离路网太远时返回 400 和原因 |
+| `GET /api/v1/routes/stations` | 试点里的地铁站和出入口编号 |
+| `GET /api/v1/routes/zones` | 试点片区（中心点和外包框），路线页用来提示范围、跳转地图 |
+| `GET /api/v1/places/suggest` | 按名称搜地点（`keyword`，可带 `lng`、`lat` 让附近的排前面）：后端调高德 Web服务的输入提示，坐标按 `crs` 返回。Web服务 Key（`AMAP_SERVICE_KEY`）只在后端，城市由 `AMAP_CITY` 限定；没配 Key、高德超时（`inchway.amap.timeout`，默认 5 秒）或出错时返回 502 / C0001 |
+| `GET /api/v1/admin/network` | 管理端“试点路网”页用的边、节点和片区（只给管理端角色） |
+
+本机经代理访问高德 Web服务时可能很慢（2026-12-06 实测 TLS 握手 7–13 秒，时常失败），地点搜索会超时；国内部署不受影响。本机要稳定联调，可以把 `restapi.amap.com` 设为直连，或用环境变量 `INCHWAY_AMAP_TIMEOUT=15s` 临时放宽超时。
+
 ## 约定
 
 - 业务代码取时间只用注入的 `Clock`（`ClockConfig`），禁止直接调用 `now()`（铁律 2）。数据库函数也不调用 `now()`，时刻由应用传入。
