@@ -32,7 +32,7 @@ export function loadAMap(): Promise<AMapNamespace> {
   window._AMapSecurityConfig = { securityJsCode: __AMAP_SECURITY_JS_CODE__ }
   loading = new Promise((resolve, reject) => {
     const script = document.createElement('script')
-    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}&plugin=AMap.Scale,AMap.ToolBar`
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}&plugin=AMap.Scale,AMap.ToolBar,AMap.Geolocation`
     script.async = true
     script.onload = () => (window.AMap ? resolve(window.AMap) : reject(new Error('高德地图加载失败')))
     script.onerror = () => {

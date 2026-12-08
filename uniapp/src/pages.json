@@ -25,6 +25,12 @@
       }
     },
     {
+      "path": "pages/event/detail",
+      "style": {
+        "navigationBarTitleText": "障碍详情"
+      }
+    },
+    {
       "path": "pages/route/plan",
       "style": {
         "navigationBarTitleText": "无障碍路线"

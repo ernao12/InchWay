@@ -35,6 +35,28 @@ export function severityText(severity: number): string {
   return name ? `${severity} 级 ${name}` : `${severity} 级`
 }
 
+/** 严重度色阶的档位：5 级红、4 级橙、3 级黄、1–2 级灰。小程序地图的标记图标按档位取（static/route/active-red.png 等）。 */
+export type SeverityLevel = 'red' | 'orange' | 'yellow' | 'gray'
+
+const SEVERITY_COLORS: Record<SeverityLevel, string> = { red: '#d03b3b', orange: '#ec835a', yellow: '#fab219', gray: '#8f959e' }
+
+export function severityLevel(severity: number): SeverityLevel {
+  if (severity >= 5) return 'red'
+  if (severity === 4) return 'orange'
+  if (severity === 3) return 'yellow'
+  return 'gray'
+}
+
+/** 严重度色阶，与管理端地图一致（web-admin/src/map/markers.ts）；颜色之外总有文字说明严重度。 */
+export function severityColor(severity: number): string {
+  return SEVERITY_COLORS[severityLevel(severity)]
+}
+
+/** 距离：1 公里以上按公里，保留一位小数。 */
+export function distanceText(meters: number): string {
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1)} 公里` : `${Math.round(meters)} 米`
+}
+
 /** 求助类型（后端 NeedType），志愿者申请时选擅长的类型。 */
 export const NEED_TYPES: { value: 'GUIDE_CROSSING' | 'FIND_ENTRANCE' | 'CARRY' | 'OTHER'; label: string }[] = [
   { value: 'GUIDE_CROSSING', label: '引导过街' },

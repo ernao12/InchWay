@@ -69,22 +69,34 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 - **地图**（`components/RouteMap.vue`）：H5 用高德 JS API 2.0，Key 和安全密钥由 `vite.config.ts` 在编译时从 `deploy/.env` 的 `AMAP_WEB_KEY`、`AMAP_SECURITY_JS_CODE` 注入，只进 H5 包；小程序用微信自带的 `<map>`（腾讯地图，不用 Key），标记图标在 `src/static/route/`。视野只在出了新路线、点了片区、新选的点不在视野里时移动，在地图上点选时不跳；起终点到路线两端画灰色虚线接驳段。
 - 小程序版本目前只验证了编译，开发者工具和真机要等 AppID。
 
+## 附近障碍（首页）与“还在吗？”（`pages/event/detail`）
+
+首页的“附近障碍”卡片（FR-U05）和事件详情页的“它还在吗？”（FR-U06 ★）。
+
+- **位置只在用户点按钮时取**（位置是个人信息）：“定位，看看附近”查 500 米内的疑似和生效事件；也可以点试点片区看整个片区（半径按片区大小，最大 2 公里）。
+- **地图和列表**：生效事件是实心圆点，待确认是空心圆圈（小程序用 `static/route/pending.png`），颜色表示严重度（灰 1–2 级、黄 3 级、橙 4 级、红 5 级），标签和列表里都有文字，不只靠颜色。列表是地图的文字版，每一项给读屏的说明包括类型、状态、严重度、可信度和距离。点地图标记或列表项进入详情。
+- **“它还在吗？”**：两个大按钮“还在”“没了”。提交时取一次位置，后端核对离事件 200 米以内才收，位置不保存；同一事件 10 分钟内只能反馈一次，按钮变灰并说明什么时候可以再反馈。提交后当场显示可信度变化（如“可信度 95% → 96%”），状态变了也会说明。已失效、被驳回、处置完成的事件不再显示按钮。
+- **GCJ-02 定位**（`utils/location.ts` 的 `locateGcj`，路线页的“我的位置”也用它）：小程序直接要 `gcj02`。H5 上 uni-app 要在 manifest 里配地图服务商的 Key 才能给出 GCJ-02（Key 不能写进入库的 manifest），否则定位直接失败；所以 H5 改用高德 JS API 的定位插件 `AMap.Geolocation`，并关掉 IP 定位兜底（城市级的位置会误导附近查询和反馈）。
+- **H5 地图从别的页面回来后空白**：uni-app 打开新页面时上一页只是 `display:none`，高德地图量到 0×0 后不会自己恢复，回来时一片空白、框选范围缩到全市级别。`RouteMap` 用 ResizeObserver 在容器重新有尺寸时调 `map.resize()`，并补上隐藏期间没能移到位的范围。
+- H5 在浏览器里验证过（模拟定位）；小程序只验证了编译，真机要等 AppID。
+
 ## 已知问题
 
-- **H5 的无障碍**：uni-app 在 H5 上把 `<button>` 渲染成 `<uni-button>`，没有 role 和 tabindex，输入框也没有关联标签，读屏和键盘用不了；路线页的搜索结果和片区链接是可点的 `<view>`，同样用不了键盘。小程序端是原生组件，不受影响。H5 正式给用户用之前要补无障碍属性。
+- **H5 的无障碍**：uni-app 在 H5 上把 `<button>` 渲染成 `<uni-button>`，没有 role 和 tabindex，输入框也没有关联标签，读屏和键盘用不了；路线页的搜索结果和片区链接是可点的 `<view>`，同样用不了键盘。小程序端是原生组件，不受影响。H5 正式给用户用之前要补无障碍属性（“它还在吗？”的两个按钮已补 `role="button"` 和 `aria-disabled`，键盘仍用不了）。
 - **wot-design-uni 的类型**：它发布的是 `.ts`/`.vue` 源码而不是声明文件，直接类型检查会报它内部与本工程编译选项不兼容的错误。所以 `tsconfig.json` 的 `paths` 把它指到 `src/types/wot-design-uni.d.ts`，只声明用到的 API；模板里的 `wd-*` 组件因此不做属性类型检查。
 - **sass 锁在 1.77.8**：模板用的 Vite 5.2 只支持 sass 的旧版 JS API，1.79 起每次编译都会刷屏弃用警告。
 - 不禁止页面缩放（去掉了模板里的 `user-scalable=no`），方便低视力用户放大。
-- 首页的“附近障碍地图”还没做（地图 Key 已有，可以复用 `RouteMap`）；“我的上报”里的状态时间线、“帮助了 N 次绕行”要等对应的后端接口。
+- 首页地图上离得近的事件标签会互相压住（500 米视野里相距几十米的点），列表不受影响；以后考虑只在点选时显示标签。
+- “我的上报”里的状态时间线、“帮助了 N 次绕行”要等对应的后端接口。
 
 ## 目录
 
 ```text
 src/
-├─ api/             # config.ts 后端地址；http.ts 请求与上传、统一响应拆包、登录过期处理；index.ts、help.ts、volunteer.ts、route.ts 接口；types.ts 生成类型的别名
+├─ api/             # config.ts 后端地址；http.ts 请求与上传、统一响应拆包、登录过期处理；index.ts、event.ts、help.ts、volunteer.ts、route.ts 接口；types.ts 生成类型的别名
 ├─ components/      # RouteMap 路线地图（H5 高德、小程序原生 map）
-├─ pages/           # index 首页、login 登录、report/create 随手拍、report/mine 我的上报、volunteer/apply 成为志愿者、volunteer/home 志愿者模式、route/plan 无障碍路线
-├─ static/route/    # 小程序地图标记图标
+├─ pages/           # index 首页（附近障碍）、event/detail 障碍详情与“还在吗？”、login 登录、report/create 随手拍、report/mine 我的上报、volunteer/apply 成为志愿者、volunteer/home 志愿者模式、route/plan 无障碍路线
+├─ static/route/    # 小程序地图标记图标（起终点、事件、待确认、已避开）
 ├─ types/           # wot-design-uni 的最小声明
 └─ utils/           # session 登录状态；labels 文字标签；format 时间（北京时间）、幂等键；location 定位；amap H5 加载高德地图；helpSocket 求助推送
 ```

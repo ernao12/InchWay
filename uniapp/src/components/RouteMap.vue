@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { severityColor, severityLevel } from '../utils/labels'
 
 /*
  * 路线地图：H5 用高德 JS API，小程序用微信自带的 map 组件（腾讯地图）。坐标都是 GCJ-02。
- * 地图只是辅助：路线的文字说明在页面里，读屏用户不看地图也能用。
+ * 地图只是辅助：路线的文字说明在页面里，读屏用户不看地图也能用。首页的附近障碍也用它（active 实心、pending 空心）。
  *
  * 视野只在三种情况下移动：规划出新路线（框住路线和各点）、点了片区（框住片区）、
  * 新选的点不在当前视野里（框住各点）。在地图上点选起终点时地图不跳。
@@ -12,8 +13,11 @@ export interface MapPoint {
   id: number
   lng: number
   lat: number
-  kind: 'from' | 'to' | 'event' | 'avoided'
+  /** active / pending：附近障碍里的生效事件（实心）和待确认事件（空心），规划 §6.2.4 */
+  kind: 'from' | 'to' | 'event' | 'avoided' | 'active' | 'pending'
   label: string
+  /** 事件的严重度：给了就按严重度色阶上色（小程序换成同色的图标）；文字标签里另有级数和状态，不只靠颜色区分 */
+  severity?: number
 }
 
 const props = defineProps<{
@@ -22,11 +26,24 @@ const props = defineProps<{
   points: MapPoint[]
   /** 把地图移到这个范围（[西, 南, 东, 北]），如试点片区；每次传入新数组都会移动 */
   focusBox?: number[] | null
+  /** 地图区域的读屏说明 */
+  ariaLabel?: string
 }>()
 
-const emit = defineEmits<{ (e: 'pick', p: { lng: number; lat: number }): void }>()
+const emit = defineEmits<{
+  (e: 'pick', p: { lng: number; lat: number }): void
+  /** 点了某个标记（参数是 MapPoint.id） */
+  (e: 'select', id: number): void
+}>()
 
-const COLORS: Record<MapPoint['kind'], string> = { from: '#1baf7a', to: '#d03b3b', event: '#e67e22', avoided: '#7a7a7a' }
+const COLORS: Record<MapPoint['kind'], string> = {
+  from: '#1baf7a', to: '#d03b3b', event: '#e67e22', avoided: '#7a7a7a', active: '#e67e22', pending: '#e67e22',
+}
+/** 小程序标记图标（src/static/route/）。附近障碍按严重度档位取：生效 active-red.png 实心，待确认 pending-red.png 空心 */
+function mpIcon(p: MapPoint): string {
+  if ((p.kind === 'active' || p.kind === 'pending') && p.severity != null) return `${p.kind}-${severityLevel(p.severity)}`
+  return p.kind === 'active' || p.kind === 'pending' ? 'event' : p.kind
+}
 /** 框选范围的最小跨度（约 200 米），只有一个点时不至于放到最大 */
 const MIN_SPAN_LNG = 0.0024
 const MIN_SPAN_LAT = 0.0018
@@ -44,8 +61,10 @@ let map: any = null
 let layer: any[] = []
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let mpCtx: any = null
-/** 地图还没就绪时要移到的范围，就绪后再移动 */
+/** 地图还没就绪（或 H5 页面被隐藏、容器量不出尺寸）时要移到的范围，就绪或重新显示后再移动 */
 let pendingBounds: number[] | null = null
+/** H5：盯着地图容器的尺寸，见 onContainerResize */
+let resizeObserver: ResizeObserver | null = null
 const instance = getCurrentInstance()
 /** 小程序地图的初始中心，只用一次；之后的视野靠 includePoints 移动 */
 const mpCenter = ref<{ lng: number; lat: number } | null>(null)
@@ -110,10 +129,13 @@ function ensureVisible(coords: number[][]): void {
 function applyBounds(box: number[]): void {
   const [w, s, e, n] = box
   // #ifdef H5
-  if (!map) {
+  if (!map || !containerVisible()) {
     pendingBounds = box
     return
   }
+  // 高德按它记下的容器尺寸算缩放级别：尺寸还是 0×0 时先重新量一次，否则会缩到全市级别
+  const size = map.getSize()
+  if (!size.getWidth() || !size.getHeight()) map.resize()
   // 直接跳到位，不做动画（后台标签页里动画帧不走）
   map.setBounds(new AMap.Bounds([w, s], [e, n]), true, FIT_PADDING)
   // #endif
@@ -125,6 +147,27 @@ function applyBounds(box: number[]): void {
   mpCtx.includePoints({ points: [{ longitude: w, latitude: s }, { longitude: e, latitude: n }], padding: FIT_PADDING })
   // #endif
 }
+
+// #ifdef H5
+function containerVisible(): boolean {
+  const rect = mapEl.value?.getBoundingClientRect()
+  return !!rect && rect.width > 0 && rect.height > 0
+}
+
+/**
+ * H5：uni-app 打开新页面时，上一页只是 display:none。高德地图这时量到 0×0，页面回来后不会自己恢复，
+ * 地图一片空白、框选范围也缩到全市级别。所以容器重新有了尺寸就让它再量一次，并补上隐藏期间没能移到位的范围。
+ */
+function onContainerResize(): void {
+  if (!map || !containerVisible()) return
+  map.resize()
+  if (pendingBounds) {
+    const box = pendingBounds
+    pendingBounds = null
+    applyBounds(box)
+  }
+}
+// #endif
 
 /** 地图就绪后的第一次定位：有路线框路线，否则用就绪前记下的范围。 */
 function initialView(): void {
@@ -195,7 +238,7 @@ const mpMarkers = computed(() =>
     id: p.id,
     longitude: p.lng,
     latitude: p.lat,
-    iconPath: `/static/route/${p.kind}.png`,
+    iconPath: `/static/route/${mpIcon(p)}.png`,
     width: MP_MARKER_SIZE,
     height: MP_MARKER_SIZE,
     anchor: { x: 0.5, y: 0.5 },
@@ -209,6 +252,10 @@ function toMp(path: number[][]): { longitude: number; latitude: number }[] {
 
 function onMpTap(e: { detail: { longitude: number; latitude: number } }): void {
   emit('pick', { lng: e.detail.longitude, lat: e.detail.latitude })
+}
+
+function onMpMarkerTap(e: { detail: { markerId: number } }): void {
+  emit('select', e.detail.markerId)
 }
 
 // ---------------------------------------------------------------- H5：高德 JS API
@@ -229,14 +276,19 @@ function redraw(): void {
     }))
   }
   for (const p of props.points) {
-    layer.push(new AMap.CircleMarker({
-      center: [p.lng, p.lat], radius: 8, fillColor: COLORS[p.kind], fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2,
-      zIndex: 120, bubble: true,
-    }))
-    layer.push(new AMap.Text({
+    const color = p.severity != null ? severityColor(p.severity) : COLORS[p.kind]
+    const hollow = p.kind === 'pending'
+    const dot = new AMap.CircleMarker({
+      center: [p.lng, p.lat], radius: 8, fillColor: hollow ? '#ffffff' : color, fillOpacity: 1,
+      strokeColor: hollow ? color : '#ffffff', strokeWeight: hollow ? 3 : 2, zIndex: 120, bubble: true, cursor: 'pointer',
+    })
+    const text = new AMap.Text({
       text: p.label, position: [p.lng, p.lat], offset: new AMap.Pixel(12, -12), zIndex: 130, bubble: true,
       style: { 'font-size': '12px', padding: '1px 6px', border: '1px solid #333', 'border-radius': '4px' },
-    }))
+    })
+    dot.on('click', () => emit('select', p.id))
+    text.on('click', () => emit('select', p.id))
+    layer.push(dot, text)
   }
   map.add(layer)
 }
@@ -251,6 +303,10 @@ onMounted(async () => {
     map.addControl(new AMap.ToolBar({ position: 'RT' }))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     map.on('click', (e: any) => emit('pick', { lng: e.lnglat.getLng(), lat: e.lnglat.getLat() }))
+    if (mapEl.value && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(onContainerResize)
+      resizeObserver.observe(mapEl.value)
+    }
     redraw()
     initialView()
   } catch (e) {
@@ -269,6 +325,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
   map?.destroy()
   map = null
   mpCtx = null
@@ -278,7 +336,7 @@ onBeforeUnmount(() => {
 <template>
   <view class="route-map">
     <!-- #ifdef H5 -->
-    <div ref="mapEl" class="canvas" role="region" aria-label="路线地图，路线的文字说明在地图下方" />
+    <div ref="mapEl" class="canvas" role="region" :aria-label="ariaLabel ?? '路线地图，路线的文字说明在地图下方'" />
     <text v-if="mapError" class="map-error">{{ mapError }}</text>
     <!-- #endif -->
     <!-- #ifdef MP-WEIXIN -->
@@ -292,6 +350,8 @@ onBeforeUnmount(() => {
       :markers="mpMarkers"
       show-location
       @tap="onMpTap"
+      @markertap="onMpMarkerTap"
+      @callouttap="onMpMarkerTap"
     />
     <!-- #endif -->
   </view>

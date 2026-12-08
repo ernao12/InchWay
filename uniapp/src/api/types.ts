@@ -37,3 +37,9 @@ export type StationChoice = Schemas['StationChoice']
 export type StationView = Schemas['StationView']
 export type PilotZoneView = Schemas['PilotZoneView']
 export type PlaceSuggestion = Schemas['PlaceSuggestion']
+
+// 附近障碍和“还在吗？”（FR-U05、FR-U06）
+export type NearbyEvent = Schemas['NearbyEventView']
+export type EventDetail = Schemas['EventDetailView']
+export type FeedbackResult = Schemas['FeedbackResult']
+export type EventStatus = EventDetail['status']
