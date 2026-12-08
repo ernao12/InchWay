@@ -1,5 +1,6 @@
 package com.inchway.server.obstacle;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.inchway.common.api.ApiResponse;
 import com.inchway.common.api.BizException;
 import com.inchway.common.api.ErrorCode;
@@ -11,17 +12,21 @@ import com.inchway.server.web.TraceIdFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 障碍事件查询（FR-U05 附近障碍；鸿蒙端预警也用它拉取附近事件）。 */
+/** 障碍事件（FR-U05 附近障碍、FR-U06 “还在吗？”；鸿蒙端预警也用附近查询拉取事件）。 */
 @RestController
 @RequestMapping("/api/v1/events")
 @Tag(name = "障碍事件", description = "融合后的障碍事件")
@@ -32,11 +37,13 @@ public class EventController {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final FusionParams params;
+    private final PublicEventService publicEvents;
 
-    public EventController(JdbcClient jdbc, Clock clock, FusionParams params) {
+    public EventController(JdbcClient jdbc, Clock clock, FusionParams params, PublicEventService publicEvents) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.params = params;
+        this.publicEvents = publicEvents;
     }
 
     @GetMapping("/nearby")
@@ -79,5 +86,25 @@ public class EventController {
                 })
                 .list();
         return ApiResponse.ok(list, TraceIdFilter.current());
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "事件详情（公众端）",
+            description = "已结束的事件也能查（状态为 EXPIRED、REJECTED、RESOLVED），用于从旧链接点进来时说明情况；"
+                    + "带上当前用户最近一次反馈和下一次可以反馈的时间")
+    public ApiResponse<EventDetailView> publicDetail(
+            @PathVariable long id,
+            @Parameter(description = "坐标系：GCJ02（默认）或 WGS84") @RequestParam(required = false) String crs) {
+        return ApiResponse.ok(publicEvents.detail(id, StpUtil.getLoginIdAsLong(), Crs.parse(crs)),
+                TraceIdFilter.current());
+    }
+
+    @PostMapping("/{id}/feedback")
+    @Operation(summary = "“还在吗？”反馈：确认还在或否认",
+            description = "作为融合证据：确认 Δℓ = w_c·max(0, logit r_u)，否认 Δℓ = −w_d·max(0, logit r_u)；"
+                    + "同一用户 24 小时内的重复证据按 γ^(k−1) 折扣。要在事件 200 米以内（位置只用来核对，不存库）；"
+                    + "同一用户对同一事件 10 分钟内只能反馈一次（409）；事件已结束返回 409")
+    public ApiResponse<FeedbackResult> feedback(@PathVariable long id, @Valid @RequestBody FeedbackRequest request) {
+        return ApiResponse.ok(publicEvents.feedback(id, StpUtil.getLoginIdAsLong(), request), TraceIdFilter.current());
     }
 }

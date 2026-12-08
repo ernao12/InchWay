@@ -152,6 +152,27 @@ public class EventRepository {
                 .update();
     }
 
+    /** 这个用户最近一次对这个事件说“还在”或“没了”的时间（反馈冷却）。 */
+    public Optional<Instant> lastFeedbackAt(long eventId, long userId) {
+        return jdbc.sql("""
+                        SELECT created_at FROM obstacle_evidence
+                        WHERE event_id = :id AND user_id = :userId AND kind IN ('CONFIRM', 'DENY')
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT 1
+                        """)
+                .param("id", eventId).param("userId", userId)
+                .query((rs, i) -> instant(rs, "created_at"))
+                .optional();
+    }
+
+    /** 某点到事件的球面距离（米）；事件不存在时为 empty。 */
+    public Optional<Double> distanceM(long eventId, LngLat p) {
+        return jdbc.sql("SELECT ST_Distance(geom::geography, " + POINT + "::geography) FROM obstacle_event WHERE id = :id")
+                .param("lng", p.lng()).param("lat", p.lat()).param("id", eventId)
+                .query(Double.class)
+                .optional();
+    }
+
     /** 时间线用的一条证据（含上报人显示名）。 */
     public record EvidenceRow(long id, EvidenceKind kind, Long userId, Long reportId, double reliability, Double aiProb,
                               double weight, double deltaLogOdds, double logOddsAfter, EventStatus statusAfter,

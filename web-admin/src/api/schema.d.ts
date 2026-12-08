@@ -265,6 +265,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/{id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * “还在吗？”反馈：确认还在或否认
+         * @description 作为融合证据：确认 Δℓ = w_c·max(0, logit r_u)，否认 Δℓ = −w_d·max(0, logit r_u)；同一用户 24 小时内的重复证据按 γ^(k−1) 折扣。要在事件 200 米以内（位置只用来核对，不存库）；同一用户对同一事件 10 分钟内只能反馈一次（409）；事件已结束返回 409
+         */
+        post: operations["feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -752,6 +772,26 @@ export interface paths {
          * @description 作为求助者或接单志愿者；没有时 data 为 null（应用重新打开时恢复界面用）
          */
         get: operations["current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 事件详情（公众端）
+         * @description 已结束的事件也能查（状态为 EXPIRED、REJECTED、RESOLVED），用于从旧链接点进来时说明情况；带上当前用户最近一次反馈和下一次可以反馈的时间
+         */
+        get: operations["publicDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1694,6 +1734,75 @@ export interface components {
             traceId: string;
             success: boolean;
         };
+        /** @description “还在吗？”反馈 */
+        FeedbackRequest: {
+            /** @description true：还在；false：没了 */
+            stillThere: boolean;
+            /**
+             * Format: double
+             * @description 反馈人当前位置的经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 反馈人当前位置的纬度
+             */
+            lat: number;
+            /** @description 坐标系：GCJ02（默认）或 WGS84 */
+            crs?: string;
+        };
+        ApiResponseFeedbackResult: {
+            code: string;
+            message: string;
+            data: components["schemas"]["FeedbackResult"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description “还在吗？”反馈的结果 */
+        FeedbackResult: {
+            /**
+             * Format: int64
+             * @description 事件 ID
+             */
+            eventId: number;
+            /** @description true 还在、false 没了 */
+            stillThere: boolean;
+            /**
+             * Format: double
+             * @description 这条反馈的权重：同一用户 24 小时内对同一事件的第 k 条证据乘 γ^(k−1)
+             */
+            weight: number;
+            /**
+             * Format: double
+             * @description 这条反馈贡献的对数几率变化 Δℓ；信誉不高于 0.5 的用户为 0
+             */
+            deltaLogOdds: number;
+            /**
+             * Format: double
+             * @description 反馈前的可信度（衰减到反馈时刻）
+             */
+            credibilityBefore: number;
+            /**
+             * Format: double
+             * @description 反馈后的可信度
+             */
+            credibility: number;
+            /**
+             * @description 反馈前的状态
+             * @enum {string}
+             */
+            statusBefore: "PENDING" | "ACTIVE" | "EXPIRED" | "REJECTED" | "RESOLVED";
+            /**
+             * @description 反馈后的状态
+             * @enum {string}
+             */
+            status: "PENDING" | "ACTIVE" | "EXPIRED" | "REJECTED" | "RESOLVED";
+            /**
+             * Format: double
+             * @description 反馈人离事件的距离（米）
+             */
+            distanceM: number;
+        };
         /** @description 账号密码登录 */
         LoginRequest: {
             /**
@@ -2209,6 +2318,114 @@ export interface components {
              * @description 发起时间
              */
             createdAt: string;
+        };
+        ApiResponseEventDetailView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["EventDetailView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 事件详情（公众端） */
+        EventDetailView: {
+            /**
+             * Format: int64
+             * @description 事件 ID
+             */
+            id: number;
+            /**
+             * @description 类型编码
+             * @example A01
+             */
+            typeCode: string;
+            /** @description 类型名称 */
+            typeName: string;
+            /** @description 大类 A–E */
+            category: string;
+            /**
+             * Format: int32
+             * @description 严重等级 1–5
+             */
+            severity: number;
+            /**
+             * @description 状态：ACTIVE 生效、PENDING 待确认；EXPIRED、REJECTED、RESOLVED 表示已经结束
+             * @enum {string}
+             */
+            status: "PENDING" | "ACTIVE" | "EXPIRED" | "REJECTED" | "RESOLVED";
+            /**
+             * Format: double
+             * @description 当前可信度 P(t)，按请求时刻现算；已结束的事件是结束时的值
+             */
+            credibility: number;
+            /**
+             * Format: double
+             * @description 经度
+             */
+            lng: number;
+            /**
+             * Format: double
+             * @description 纬度
+             */
+            lat: number;
+            /** @description 坐标系 */
+            crs: string;
+            /**
+             * Format: int32
+             * @description 独立上报人数
+             */
+            reporterCount: number;
+            /**
+             * Format: int32
+             * @description 确认“还在”的次数
+             */
+            confirmCount: number;
+            /**
+             * Format: int32
+             * @description 否认“没了”的次数
+             */
+            denyCount: number;
+            /**
+             * Format: int32
+             * @description 复发次数，≥ 2 即反复点位
+             */
+            recurrenceCount: number;
+            /**
+             * Format: date-time
+             * @description 首次发现时间
+             */
+            firstSeenAt: string;
+            /**
+             * Format: date-time
+             * @description 最近一次证据的时间
+             */
+            lastEvidenceAt: string;
+            /**
+             * Format: date-time
+             * @description 预计结束时间（如施工期限）；没有为 null
+             */
+            expectedEndAt: string;
+            /** @description 我最近一次反馈；没反馈过为 null */
+            myFeedback: components["schemas"]["MyFeedback"];
+            /**
+             * Format: date-time
+             * @description 我下一次可以反馈的时间；现在就可以为 null
+             */
+            nextFeedbackAt: string;
+            /**
+             * Format: double
+             * @description 要在离事件多少米以内才能反馈
+             */
+            feedbackRadiusM: number;
+        };
+        /** @description 我最近一次“还在吗？”反馈 */
+        MyFeedback: {
+            /** @description true 还在、false 没了 */
+            stillThere: boolean;
+            /**
+             * Format: date-time
+             * @description 反馈时间
+             */
+            at: string;
         };
         ApiResponseListNearbyEventView: {
             code: string;
@@ -3825,6 +4042,32 @@ export interface operations {
             };
         };
     };
+    feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseFeedbackResult"];
+                };
+            };
+        };
+    };
     logout: {
         parameters: {
             query?: never;
@@ -4449,6 +4692,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseHelpView"];
+                };
+            };
+        };
+    };
+    publicDetail: {
+        parameters: {
+            query?: {
+                /** @description 坐标系：GCJ02（默认）或 WGS84 */
+                crs?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDetailView"];
                 };
             };
         };

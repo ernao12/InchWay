@@ -207,11 +207,15 @@ public class ReviewService {
             eventId = o.eventId();
             eventStatus = o.eventStatus().name();
             credibility = o.credibility();
+            if (o.merged()) {
+                penalizeRefutedDenials(o.eventId(), r.createdAt().toInstant(), now);
+            }
         } else {
             Optional<FusionOutcome> o = fusion.applyReview(t.eventId(), r.id(), true, typeCode, req.severity());
             if (o.isPresent()) {
                 eventStatus = o.get().eventStatus().name();
                 credibility = o.get().credibility();
+                penalizeRefutedDenials(t.eventId(), r.createdAt().toInstant(), now);
             } else {
                 note = NOTE_EVENT_ENDED;
             }
@@ -220,6 +224,22 @@ public class ReviewService {
         reviews.close(t.id(), req.decision(), decidedType, decidedSeverity, eventId, reviewerId, now, note);
         return new DecisionResult(t.id(), req.decision(), reportStatus, eventId, eventStatus, credibility,
                 rep.reliability(), note);
+    }
+
+    /**
+     * 否认被证实（§6.2.5）：复核确认了照片里的障碍，拍照前一个半衰期内对这个事件说过“没了”的用户各 β + 1；
+     * 永久类型不会自己消失，复核之前的否认都算。拍照之后的否认不追究：会衰减的障碍拍照后可能真的没了。
+     * 上一次复核通过之前的否认已经算过，不重复（见 {@link ReputationRepository#recordDenialsRefuted}）。
+     *
+     * @param photoAt 被复核的上报建草稿（拍照上传）的时刻
+     */
+    private void penalizeRefutedDenials(long eventId, Instant photoAt, Instant now) {
+        Duration halfLife = events.findById(eventId).map(row -> row.typeParams().halfLife()).orElse(null);
+        if (halfLife == null) {
+            reputations.recordDenialsRefuted(eventId, Instant.EPOCH, now, now);
+        } else {
+            reputations.recordDenialsRefuted(eventId, photoAt.minus(halfLife), photoAt, now);
+        }
     }
 
     private DecisionResult reject(ReviewRepository.TaskRow t, ReportRepository.ReportRow r, long reviewerId,

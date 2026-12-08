@@ -156,6 +156,60 @@ public class FusionService {
         }));
     }
 
+    /**
+     * “还在吗？”反馈（FR-U06，§6.2.2）：确认 Δℓ = w_c · max(0, logit r_u)，否认 Δℓ = −w_d · max(0, logit r_u)；
+     * 同一用户 24 小时内对同一事件的第 k 条证据按 γ^(k−1) 折扣（引擎负责）。
+     *
+     * <p>冷却检查放在重试的事务里：同一用户并发提交两次时，乐观锁让后提交的那次重试，重试时就能看到前一次的反馈。
+     *
+     * @param cooldown 同一用户对同一事件两次反馈的最小间隔
+     * @throws BizException 事件不存在（NOT_FOUND）、已经结束或还在冷却中（IDEMPOTENCY_CONFLICT）
+     */
+    public FeedbackOutcome applyFeedback(long eventId, long userId, boolean stillThere, double reliability,
+                                         Duration cooldown) {
+        Evidence evidence = stillThere ? Evidence.confirm(userId, reliability) : Evidence.deny(userId, reliability);
+        return withRetry(() -> tx.execute(status -> {
+            EventRepository.EventRow row = events.findById(eventId)
+                    .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "事件不存在"));
+            EventStatus before = EventStatus.valueOf(row.status());
+            if (!before.isLive()) {
+                throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "这处障碍已经" + endedText(before) + "，不用再反馈了");
+            }
+            Instant now = clock.instant();
+            Optional<Instant> last = events.lastFeedbackAt(eventId, userId);
+            if (last.isPresent() && last.get().isAfter(now.minus(cooldown))) {
+                throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT,
+                        "你刚反馈过这处障碍，" + cooldown.toMinutes() + " 分钟内不用重复反馈");
+            }
+            ObstacleEvent e = events.toDomain(row, engine.params().diversityWindow(), now);
+            EvidenceRecord record = engine.apply(e, evidence);
+            if (!events.update(row, e, 1, row.severity())) {
+                return null;
+            }
+            events.insertEvidence(eventId, record, null);
+            publisher.publishEvent(new EventUpdated(eventId, before, e.status(), row.severity(), row.typeCode()));
+            return new FeedbackOutcome(eventId, before, record);
+        }));
+    }
+
+    /**
+     * 一条反馈融合后的结果。
+     *
+     * @param statusBefore 反馈前的状态
+     * @param record       写进证据表的那条证据（含权重、Δℓ、反馈后的对数几率和状态）
+     */
+    public record FeedbackOutcome(long eventId, EventStatus statusBefore, EvidenceRecord record) {
+    }
+
+    private static String endedText(EventStatus s) {
+        return switch (s) {
+            case EXPIRED -> "失效";
+            case REJECTED -> "被驳回";
+            case RESOLVED -> "处置完成";
+            default -> "结束";
+        };
+    }
+
     /** 一次尝试；遇到乐观锁冲突返回 null，由 {@link #withRetry} 重试。 */
     private FusionOutcome fuseOnce(long reportId, LngLat point, Double accuracyM, EventRepository.TypeInfo type,
                                    int severity, List<Evidence> evidence, Instant expectedEnd, Long mergeIntoEventId) {
