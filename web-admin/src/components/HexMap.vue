@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import L from 'leaflet'
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { fetchEventExtent, type Bbox } from '../api/admin'
+import { fetchEventExtent } from '../api/admin'
 import { ApiError, CODE_CANCELED } from '../api/http'
 import { fetchHex } from '../api/stats'
 import type { HexCell, HexView } from '../api/types'
-import { FALLBACK_VIEW, MAP_CRS, MAX_SPAN_DEG, TILE_ATTRIBUTION, TILE_URL } from '../map/basemap'
+import { AMAP_CRS, MAX_SPAN_DEG, boxOf, createMap, fitBox, viewBbox, whenReady, type AMapNamespace } from '../map/amap'
 
 /*
  * 蜂窝聚合图层（FR-W06 热力图、规划 §7.3）：当前活事件（生效 + 疑似）按六边形格子聚合，服务端 ST_HexagonGrid 计算，
  * 前端只画多边形。色阶是单一色相（蓝）由浅到深的 5 级，阈值固定（不随视野里的最大值变化，拖动地图时颜色含义不变），
  * 已用 dataviz 校验脚本按有序色阶检查过（最浅一级对白底 2.11:1）。格子之间的白色描边是“表面间隙”，不是边框。
  * 每个格子悬停有提示；表格视图列出权重最高的格子，键盘和读屏用户从那里定位。
+ * 底图用高德（GCJ-02），请求声明 crs=GCJ02（铁律 1）。
  */
 const BINS = [
   { min: 0, label: '< 2', color: '#86b6ef' },
@@ -21,6 +21,7 @@ const BINS = [
   { min: 16, label: '≥ 16', color: '#104281' },
 ]
 const TABLE_ROWS = 20
+const FILL_OPACITY = 0.72
 
 const mapEl = ref<HTMLDivElement | null>(null)
 const view = shallowRef<HexView | null>(null)
@@ -28,8 +29,12 @@ const loading = ref(false)
 const tooWide = ref(false)
 const errorText = ref('')
 
-let map: L.Map | null = null
-const layer = L.layerGroup()
+let AMap: AMapNamespace = null
+let map: AMapNamespace = null
+let polygons: AMapNamespace[] = []
+/** 悬停提示：整张图共用一个文字标注，跟着鼠标走 */
+let tip: AMapNamespace = null
+let disposed = false
 let controller: AbortController | null = null
 let debounceTimer: number | undefined
 
@@ -50,28 +55,46 @@ function sizeText(m: number): string {
   return m >= 1000 ? `${m / 1000} 公里` : `${m} 米`
 }
 
-function latLngs(cell: HexCell): L.LatLngExpression[] {
-  return cell.ring.map(([lng, lat]) => [lat, lng] as L.LatLngTuple)
+function draw(v: HexView): void {
+  if (!map) return
+  map.remove(polygons)
+  polygons = []
+  tip?.hide()
+  for (const cell of v.cells) {
+    const polygon = new AMap.Polygon({
+      path: cell.ring,
+      strokeColor: '#ffffff',
+      strokeWeight: 2,
+      fillColor: binOf(cell.weight).color,
+      fillOpacity: FILL_OPACITY,
+      bubble: true,
+    })
+    const text = `${cell.count} 个活事件 · 风险权重 ${cell.weight.toFixed(1)}`
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const showTip = (e: any) => {
+      tip.setText(text)
+      tip.setPosition(e.lnglat)
+      tip.show()
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    polygon.on('mouseover', (e: any) => {
+      polygon.setOptions({ fillOpacity: 0.9, strokeColor: '#0b0b0b' })
+      showTip(e)
+    })
+    polygon.on('mousemove', showTip)
+    polygon.on('mouseout', () => {
+      polygon.setOptions({ fillOpacity: FILL_OPACITY, strokeColor: '#ffffff' })
+      tip.hide()
+    })
+    polygons.push(polygon)
+  }
+  map.add(polygons)
 }
 
-function draw(v: HexView): void {
-  layer.clearLayers()
-  for (const cell of v.cells) {
-    const color = binOf(cell.weight).color
-    const polygon = L.polygon(latLngs(cell), {
-      color: '#ffffff',
-      weight: 2,
-      fillColor: color,
-      fillOpacity: 0.72,
-    })
-    polygon.bindTooltip(`<strong>${cell.count}</strong> 个活事件 · 风险权重 ${cell.weight.toFixed(1)}`, {
-      sticky: true,
-      direction: 'top',
-    })
-    polygon.on('mouseover', () => polygon.setStyle({ fillOpacity: 0.9, color: '#0b0b0b', weight: 2 }))
-    polygon.on('mouseout', () => polygon.setStyle({ fillOpacity: 0.72, color: '#ffffff', weight: 2 }))
-    polygon.addTo(layer)
-  }
+function clear(): void {
+  map?.remove(polygons)
+  polygons = []
+  tip?.hide()
 }
 
 async function load(): Promise<void> {
@@ -79,13 +102,12 @@ async function load(): Promise<void> {
   if (!m) {
     return
   }
-  const b = m.getBounds()
-  const bbox: Bbox = { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }
+  const bbox = viewBbox(m)
   controller?.abort()
   controller = null
   tooWide.value = bbox.east - bbox.west > MAX_SPAN_DEG || bbox.north - bbox.south > MAX_SPAN_DEG
   if (tooWide.value) {
-    layer.clearLayers()
+    clear()
     view.value = null
     return
   }
@@ -93,7 +115,7 @@ async function load(): Promise<void> {
   controller = c
   loading.value = true
   try {
-    const v = await fetchHex(bbox, sizeForZoom(m.getZoom()), MAP_CRS, c.signal)
+    const v = await fetchHex(bbox, sizeForZoom(m.getZoom()), AMAP_CRS, c.signal)
     view.value = v
     errorText.value = ''
     draw(v)
@@ -115,7 +137,8 @@ function scheduleLoad(): void {
 }
 
 function locate(cell: HexCell): void {
-  map?.fitBounds(L.latLngBounds(latLngs(cell)), { maxZoom: 17, padding: [24, 24] })
+  if (!map) return
+  fitBox(AMap, map, boxOf(cell.ring), 24, 17)
   mapEl.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 
@@ -126,43 +149,70 @@ function refresh(): void {
 defineExpose({ refresh })
 
 onMounted(async () => {
-  if (!mapEl.value) {
+  const el = mapEl.value
+  if (!el) {
     return
   }
-  // 键盘方向键留给页面滚动；这张图只看分布，交互走表格视图
-  // 看板是长页面：滚轮留给页面滚动，地图用 +/− 按钮或双击缩放
-  const m = L.map(mapEl.value, { zoomControl: true, keyboard: false, scrollWheelZoom: false })
-  L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(m)
-  layer.addTo(m)
-  m.on('moveend', scheduleLoad)
-  map = m
+  let created: { AMap: AMapNamespace; map: AMapNamespace }
   try {
-    const ext = await fetchEventExtent(MAP_CRS)
+    // 看板是长页面：滚轮留给页面滚动，地图用 +/− 按钮或双击缩放；方向键也留给页面，交互走表格视图
+    created = await createMap(el, { scrollWheel: false, keyboard: false })
+  } catch (e) {
+    errorText.value = e instanceof Error ? e.message : String(e)
+    return
+  }
+  if (disposed) {
+    created.map.destroy()
+    return
+  }
+  AMap = created.AMap
+  const m = created.map
+  map = m
+  tip = new AMap.Text({
+    text: '',
+    anchor: 'bottom-center',
+    offset: new AMap.Pixel(0, -10),
+    zIndex: 200,
+    bubble: true,
+    style: {
+      'font-size': '12px',
+      padding: '2px 8px',
+      border: '1px solid #c9c8c2',
+      'border-radius': '4px',
+      background: '#ffffff',
+      color: '#0b0b0b',
+      'pointer-events': 'none',
+    },
+  })
+  tip.hide()
+  m.add(tip)
+  await whenReady(m)
+  if (map !== m) {
+    return
+  }
+  try {
+    const ext = await fetchEventExtent(AMAP_CRS)
     if (map !== m) {
       return
     }
     if (ext) {
-      m.fitBounds(
-        [
-          [ext.minLat, ext.minLng],
-          [ext.maxLat, ext.maxLng],
-        ],
-        { padding: [32, 32], maxZoom: 15 },
-      )
-    } else {
-      m.setView([FALLBACK_VIEW.lat, FALLBACK_VIEW.lng], FALLBACK_VIEW.zoom)
+      fitBox(AMap, m, { west: ext.minLng, south: ext.minLat, east: ext.maxLng, north: ext.maxLat }, 32, 15)
     }
   } catch (e) {
     errorText.value = e instanceof Error ? e.message : String(e)
-    m.setView([FALLBACK_VIEW.lat, FALLBACK_VIEW.lng], FALLBACK_VIEW.zoom)
   }
+  m.on('moveend', scheduleLoad)
+  m.on('zoomend', scheduleLoad)
+  scheduleLoad()
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   window.clearTimeout(debounceTimer)
   controller?.abort()
-  map?.remove()
+  map?.destroy()
   map = null
+  polygons = []
 })
 </script>
 

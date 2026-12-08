@@ -1,30 +1,32 @@
 <script setup lang="ts">
-import L from 'leaflet'
 import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDemoClockStore } from '../stores/demoClock'
-import { fetchEventExtent, fetchEventsInViewport, type Bbox } from '../api/admin'
+import { fetchEventExtent, fetchEventsInViewport } from '../api/admin'
 import { ApiError, CODE_CANCELED } from '../api/http'
 import type { Crs, EventExtent, MapEvent } from '../api/types'
-import { eventIcon, markerSvg } from '../map/markers'
-import { FALLBACK_VIEW, MAP_CRS, MAX_SPAN_DEG, TILE_ATTRIBUTION, TILE_URL } from '../map/basemap'
+import { SIZE as MARKER_SIZE, markerSvg } from '../map/markers'
+import { AMAP_CRS, MAX_SPAN_DEG, createMap, fitBox, viewBbox, whenReady, type AMapNamespace } from '../map/amap'
 import { escapeHtml, formatClock, formatPercent, formatTime } from '../utils/format'
 import { CATEGORY_LABEL, STATUS_LABEL, severityText } from '../utils/labels'
 
 /*
  * 障碍事件地图（FR-W02）：点位按严重度、状态、大类筛选，点击看详情；右侧列表与地图内容相同，方便键盘和读屏用户。
- * 底图：高德 Key 申请下来之前先用 OpenStreetMap 瓦片。OSM 瓦片是 WGS-84，所以请求声明 crs=WGS84（铁律 1）；
- * 换高德底图后改成 GCJ02，坐标转换由后端在 API 边界完成，前端不做换算。
+ * 底图用高德（GCJ-02），请求声明 crs=GCJ02，坐标转换由后端在 API 边界完成（铁律 1）。
+ * 地址栏里的 lat、lng（从事件详情、看板跳过来时带的）也是 GCJ-02。
  */
-const CRS: Crs = MAP_CRS
+const CRS: Crs = AMAP_CRS
 /** 与后端一致：最多返回 1000 条。 */
 const MAX_ROWS = 1000
 /** 可信度随时间衰减，后端按请求时刻现算，所以定时刷新。 */
 const REFRESH_MS = 30_000
 /** 演示时钟加速时改为 3 秒刷新一次，衰减过程看得见（FR-W11）。 */
 const FAST_REFRESH_MS = 3_000
-const VIEW_KEY = 'inchway.admin.mapView'
+/** 上次的视野。换高德底图后坐标系变了，换了个键，不读以前存的 WGS-84 视野。 */
+const VIEW_KEY = 'inchway.admin.mapView.gcj02'
+const Z_MARKER = 100
+const Z_SELECTED = 130
 
 const SEVERITIES = [1, 2, 3, 4, 5]
 
@@ -35,9 +37,16 @@ const refreshMs = computed(() => (demo.accelerated ? FAST_REFRESH_MS : REFRESH_M
 const CATEGORIES = Object.keys(CATEGORY_LABEL)
 
 const mapEl = ref<HTMLDivElement | null>(null)
-let map: L.Map | null = null
-const layer = L.layerGroup()
-const markers = new Map<number, L.Marker>()
+const mapError = ref('')
+let AMap: AMapNamespace = null
+let map: AMapNamespace = null
+let infoWindow: AMapNamespace = null
+/** 信息窗口正在显示的事件 */
+let openId: number | null = null
+let disposed = false
+const markers = new Map<number, AMapNamespace>()
+/** 每个点的图标元素：样式变了只改它的内容，不换元素，键盘焦点不会丢 */
+const markerEls = new Map<number, HTMLElement>()
 const iconKeys = new Map<number, string>()
 const byId = new Map<number, MapEvent>()
 
@@ -121,58 +130,121 @@ function popupHtml(ev: MapEvent): string {
   )
 }
 
-/** 按筛选结果增量更新图层：保留已有的点（弹窗不会因定时刷新而关闭），只在样式变化时换图标。 */
+/** 信息窗口的内容；里面的“查看可信度时间线”走前端路由。popupHtml 已转义接口返回的文字。 */
+function infoContent(ev: MapEvent): HTMLElement {
+  const el = document.createElement('div')
+  el.innerHTML = popupHtml(ev)
+  const id = ev.id
+  el.querySelector<HTMLAnchorElement>('a[data-event-id]')?.addEventListener('click', (e) => {
+    e.preventDefault()
+    void router.push({ name: 'event-detail', params: { id: String(id) } })
+  })
+  return el
+}
+
+/** 画图标：SVG 只拼接常量和数字；title 和 aria-label 用属性赋值，不经过 HTML 解析。 */
+function paintMarker(el: HTMLElement, ev: MapEvent, selected: boolean): void {
+  el.innerHTML = markerSvg({
+    category: ev.category,
+    severity: ev.severity,
+    pending: ev.status === 'PENDING',
+    recurrenceCount: ev.recurrenceCount,
+    selected,
+  })
+  el.title = markerTitle(ev)
+  el.setAttribute('aria-label', selected ? `${markerTitle(ev)}，已选中` : markerTitle(ev))
+}
+
+/** 事件点放在可聚焦的元素里，按回车或空格也能打开详情（右侧列表是完整的替代）。 */
+function markerElement(ev: MapEvent, selected: boolean): HTMLElement {
+  const el = document.createElement('div')
+  el.className = 'iw-marker'
+  el.tabIndex = 0
+  el.setAttribute('role', 'button')
+  paintMarker(el, ev, selected)
+  const id = ev.id
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      openInfo(id)
+    }
+  })
+  return el
+}
+
+function openInfo(id: number): void {
+  const ev = byId.get(id)
+  if (!map || !infoWindow || !ev) {
+    return
+  }
+  selectedId.value = id
+  infoWindow.setContent(infoContent(ev))
+  infoWindow.open(map, [ev.lng, ev.lat])
+  // 打开前一个窗口时可能先触发一次 close，所以在 open 之后再记
+  openId = id
+}
+
+/** 按筛选结果增量更新：保留已有的点，只在样式变化时重画图标；打开着的信息窗口跟着刷新内容。 */
 function renderMarkers(): void {
+  if (!map) {
+    return
+  }
   const list = filtered.value
   const keep = new Set(list.map((e) => e.id))
+  const gone: AMapNamespace[] = []
   for (const [id, marker] of markers) {
     if (!keep.has(id)) {
-      layer.removeLayer(marker)
+      gone.push(marker)
       markers.delete(id)
+      markerEls.delete(id)
       iconKeys.delete(id)
     }
   }
+  if (gone.length > 0) {
+    map.remove(gone)
+  }
   byId.clear()
+  const added: AMapNamespace[] = []
   for (const ev of list) {
     byId.set(ev.id, ev)
     const selected = ev.id === selectedId.value
-    const key = [ev.typeCode, ev.category, ev.severity, ev.status, ev.recurrenceCount, selected].join('|')
+    const key = [ev.typeCode, ev.typeName, ev.category, ev.severity, ev.status, ev.recurrenceCount, selected].join('|')
     const existing = markers.get(ev.id)
     if (existing) {
-      existing.setLatLng([ev.lat, ev.lng])
+      existing.setPosition([ev.lng, ev.lat])
       if (iconKeys.get(ev.id) !== key) {
-        existing.options.title = markerTitle(ev)
-        existing.setIcon(eventIcon(ev, selected))
+        const el = markerEls.get(ev.id)
+        if (el) paintMarker(el, ev, selected)
+        existing.setzIndex(selected ? Z_SELECTED : Z_MARKER)
         iconKeys.set(ev.id, key)
       }
-      existing.getPopup()?.update()
       continue
     }
-    const marker = L.marker([ev.lat, ev.lng], {
-      icon: eventIcon(ev, selected),
-      title: markerTitle(ev),
-      riseOnHover: true,
-      keyboard: true,
+    const el = markerElement(ev, selected)
+    const marker = new AMap.Marker({
+      position: [ev.lng, ev.lat],
+      content: el,
+      anchor: 'center',
+      zIndex: selected ? Z_SELECTED : Z_MARKER,
     })
     const id = ev.id
-    marker.bindPopup(
-      () => {
-        const current = byId.get(id)
-        return current ? popupHtml(current) : ''
-      },
-      { maxWidth: 300 },
-    )
-    marker.on('click', () => {
-      selectedId.value = id
-    })
-    marker.on('popupclose', () => {
-      if (selectedId.value === id) {
-        selectedId.value = null
-      }
-    })
-    layer.addLayer(marker)
+    marker.on('click', () => openInfo(id))
+    added.push(marker)
     markers.set(id, marker)
+    markerEls.set(id, el)
     iconKeys.set(id, key)
+  }
+  if (added.length > 0) {
+    map.add(added)
+  }
+  if (openId !== null && infoWindow) {
+    const ev = byId.get(openId)
+    if (ev) {
+      infoWindow.setContent(infoContent(ev))
+      infoWindow.setPosition([ev.lng, ev.lat])
+    } else {
+      infoWindow.close()
+    }
   }
 }
 
@@ -182,16 +254,11 @@ let controller: AbortController | null = null
 let debounceTimer: number | undefined
 let refreshTimer: number | undefined
 
-function currentBbox(m: L.Map): Bbox {
-  const b = m.getBounds()
-  return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }
-}
-
 async function load(): Promise<void> {
   if (!map) {
     return
   }
-  const bbox = currentBbox(map)
+  const bbox = viewBbox(map)
   controller?.abort()
   controller = null
   tooWide.value = bbox.east - bbox.west > MAX_SPAN_DEG || bbox.north - bbox.south > MAX_SPAN_DEG
@@ -249,14 +316,8 @@ async function loadExtent(): Promise<EventExtent | null> {
   }
 }
 
-function fitExtent(m: L.Map, ext: EventExtent): void {
-  m.fitBounds(
-    [
-      [ext.minLat, ext.minLng],
-      [ext.maxLat, ext.maxLng],
-    ],
-    { padding: [48, 48], maxZoom: 17 },
-  )
+function fitExtent(ext: EventExtent): void {
+  fitBox(AMap, map, { west: ext.minLng, south: ext.minLat, east: ext.maxLng, north: ext.maxLat }, 48, 17)
 }
 
 async function showAll(): Promise<void> {
@@ -270,7 +331,7 @@ async function showAll(): Promise<void> {
     return
   }
   if (ext) {
-    fitExtent(m, ext)
+    fitExtent(ext)
   } else if (!errorText.value) {
     ElMessage.info('目前没有生效或待确认的事件')
   }
@@ -278,12 +339,11 @@ async function showAll(): Promise<void> {
 
 function focusEvent(ev: MapEvent): void {
   selectedId.value = ev.id
-  const marker = markers.get(ev.id)
-  if (!map || !marker) {
+  if (!map || !markers.has(ev.id)) {
     return
   }
-  map.panTo([ev.lat, ev.lng])
-  marker.openPopup()
+  map.setCenter([ev.lng, ev.lat], true)
+  openInfo(ev.id)
 }
 
 function byLastEvidence(a: MapEvent, b: MapEvent): number {
@@ -296,9 +356,12 @@ interface SavedView {
   zoom: number
 }
 
-function saveView(m: L.Map): void {
-  const c = m.getCenter()
-  localStorage.setItem(VIEW_KEY, JSON.stringify({ lat: c.lat, lng: c.lng, zoom: m.getZoom() }))
+function saveView(): void {
+  if (!map) {
+    return
+  }
+  const c = map.getCenter()
+  localStorage.setItem(VIEW_KEY, JSON.stringify({ lat: c.getLat(), lng: c.getLng(), zoom: map.getZoom() }))
 }
 
 function readView(): SavedView | null {
@@ -313,57 +376,80 @@ function readView(): SavedView | null {
   return null
 }
 
+function onViewChange(): void {
+  saveView()
+  scheduleLoad()
+}
+
 onMounted(async () => {
-  if (!mapEl.value) {
+  const el = mapEl.value
+  if (!el) {
     return
   }
-  const m = L.map(mapEl.value, { zoomControl: true })
-  L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(m)
-  layer.addTo(m)
-  m.on('moveend', () => {
-    saveView(m)
-    scheduleLoad()
-  })
-  // 弹窗里的“查看可信度时间线”走前端路由（Leaflet 会拦住弹窗内的点击冒泡，所以在弹窗打开时单独绑定）
-  m.on('popupopen', (e: L.PopupEvent) => {
-    const link = e.popup.getElement()?.querySelector<HTMLAnchorElement>('a[data-event-id]')
-    link?.addEventListener('click', (ev) => {
-      ev.preventDefault()
-      void router.push({ name: 'event-detail', params: { id: link.dataset.eventId ?? '' } })
-    })
-  })
-  map = m
-  // 从事件详情点“在地图上查看”过来：定位到事件并选中
+  // 从事件详情、看板点“在地图上查看”过来：定位到事件并选中；否则回到上次的视野
   const focus = { lat: Number(route.query.lat), lng: Number(route.query.lng), event: Number(route.query.event) }
   const saved = readView()
+  let center: [number, number] | undefined
+  let zoom: number | undefined
   if (Number.isFinite(focus.lat) && Number.isFinite(focus.lng)) {
-    m.setView([focus.lat, focus.lng], 18)
+    center = [focus.lng, focus.lat]
+    zoom = 18
     if (Number.isFinite(focus.event)) selectedId.value = focus.event
   } else if (saved) {
-    m.setView([saved.lat, saved.lng], saved.zoom)
-  } else {
-    // 第一次打开：定位到现有事件；还没有事件就用默认视野
+    center = [saved.lng, saved.lat]
+    zoom = saved.zoom
+  }
+  let created: { AMap: AMapNamespace; map: AMapNamespace }
+  try {
+    created = await createMap(el, { center, zoom })
+  } catch (e) {
+    mapError.value = e instanceof Error ? e.message : String(e)
+    return
+  }
+  if (disposed) {
+    created.map.destroy()
+    return
+  }
+  AMap = created.AMap
+  const m = created.map
+  map = m
+  infoWindow = new AMap.InfoWindow({ offset: new AMap.Pixel(0, -MARKER_SIZE / 2), closeWhenClickMap: true })
+  infoWindow.on('close', () => {
+    if (selectedId.value === openId) {
+      selectedId.value = null
+    }
+    openId = null
+  })
+  await whenReady(m)
+  if (map !== m) {
+    return
+  }
+  if (!center) {
+    // 第一次打开：定位到现有事件；还没有事件就停在默认视野
     const ext = await loadExtent()
     if (map !== m) {
       return
     }
-    if (ext) {
-      fitExtent(m, ext)
-    } else {
-      m.setView([FALLBACK_VIEW.lat, FALLBACK_VIEW.lng], FALLBACK_VIEW.zoom)
-    }
+    if (ext) fitExtent(ext)
   }
+  m.on('moveend', onViewChange)
+  m.on('zoomend', onViewChange)
+  renderMarkers()
   scheduleLoad()
   restartAutoRefresh()
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   window.clearTimeout(debounceTimer)
   window.clearInterval(refreshTimer)
   controller?.abort()
-  map?.remove()
+  infoWindow?.close()
+  map?.destroy()
   map = null
+  infoWindow = null
   markers.clear()
+  markerEls.clear()
   iconKeys.clear()
   byId.clear()
 })
@@ -404,9 +490,13 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="body">
-      <div class="map-wrap">
-        <div ref="mapEl" class="map" role="region" aria-label="障碍事件地图，右侧列表是同样的内容" />
-        <p v-if="tooWide" class="map-hint" role="status">范围太大（经纬度跨度超过 1 度），请放大地图后查看</p>
+      <div class="map-col">
+        <div class="map-wrap">
+          <div ref="mapEl" class="map" role="region" aria-label="障碍事件地图，右侧列表是同样的内容" />
+          <p v-if="mapError" class="map-hint error" role="alert">{{ mapError }}</p>
+          <p v-else-if="tooWide" class="map-hint" role="status">范围太大（经纬度跨度超过 1 度），请放大地图后查看</p>
+        </div>
+        <!-- 图例放在地图下面：叠在地图上会挡住高德的标志、比例尺和信息窗口 -->
         <details class="legend" open>
           <summary>图例</summary>
           <div class="legend-group">
@@ -524,28 +614,33 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.map-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .map-wrap {
   position: relative;
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   border: 1px solid var(--iw-border);
   border-radius: 6px;
   overflow: hidden;
 }
 
+/* 地图自成一个层叠上下文，提示浮在整张地图上面 */
 .map {
   position: absolute;
   inset: 0;
-}
-
-/* 高于事件点（600），低于弹窗（700） */
-.map-hint,
-.legend {
-  position: absolute;
-  z-index: 650;
+  z-index: 0;
 }
 
 .map-hint {
+  position: absolute;
+  z-index: 1;
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
@@ -557,13 +652,14 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 
+.map-hint.error {
+  background: #b42318;
+}
+
 .legend {
-  left: 10px;
-  bottom: 10px;
-  max-width: calc(100% - 20px);
   box-sizing: border-box;
   padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.95);
+  background: #fff;
   border: 1px solid var(--iw-border);
   border-radius: 6px;
   font-size: 12px;
@@ -663,6 +759,10 @@ onBeforeUnmount(() => {
   .body {
     flex: none;
     flex-direction: column;
+  }
+
+  .map-col {
+    flex: none;
   }
 
   .map-wrap {

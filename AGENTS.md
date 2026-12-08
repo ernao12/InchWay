@@ -12,7 +12,7 @@
 |---|---|---|
 | `backend/` | Spring Boot 3（Maven 多模块：inchway-common、fusion-core、fusion-sim、inchway-server） | W2 |
 | `ai-service/` | Python FastAPI：多模型识别、隐私打码、图片去重 | W2 |
-| `web-admin/` | Vue 3 + Vite + TypeScript + Element Plus + ECharts + 高德 JS API（“试点路网”页已用高德，其余地图仍是 Leaflet + OSM，之后再迁） | W2 |
+| `web-admin/` | Vue 3 + Vite + TypeScript + Element Plus + ECharts + 高德 JS API 2.0（地图全部是高德，GCJ-02） | W2 |
 | `uniapp/` | uni-app（Vue 3 + Vite + TS，CLI 工程，只编 H5 和微信小程序）+ wot-design-uni | W2 |
 | `harmony/` | 鸿蒙原生工程（ArkTS，Stage 模型），由 DevEco Studio 向导创建 | W0 |
 | `ml/` | 评测、众包仿真、盲道模型训练脚本与实验报告 | W1 起 |

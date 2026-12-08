@@ -5,6 +5,7 @@ import { useDemoClockStore } from '../stores/demoClock'
 import { fetchEventTimeline } from '../api/admin'
 import type { EventTimeline } from '../api/types'
 import CredibilityTimeline from '../components/CredibilityTimeline.vue'
+import { AMAP_CRS } from '../map/amap'
 import { formatDateTime, formatPercent, formatTime } from '../utils/format'
 import { CATEGORY_LABEL, EVIDENCE_LABEL, STATUS_COLOR, STATUS_LABEL, severityText } from '../utils/labels'
 
@@ -41,7 +42,7 @@ async function load(): Promise<void> {
   }
   loading.value = true
   try {
-    timeline.value = await fetchEventTimeline(id.value, 'WGS84')
+    timeline.value = await fetchEventTimeline(id.value, AMAP_CRS)
     errorText.value = ''
   } catch (e) {
     errorText.value = e instanceof Error ? e.message : String(e)
@@ -107,7 +108,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
           <div><dt>最近证据</dt><dd>{{ formatTime(event.lastEvidenceAt) }}</dd></div>
           <div><dt>半衰期</dt><dd>{{ halfLifeText }}；先验 π = {{ event.prior }}</dd></div>
           <div v-if="event.expectedEndAt"><dt>预计结束</dt><dd>{{ formatTime(event.expectedEndAt) }}（到期前不衰减）</dd></div>
-          <div><dt>位置</dt><dd>{{ event.lng.toFixed(6) }}, {{ event.lat.toFixed(6) }}（WGS-84）</dd></div>
+          <div><dt>位置</dt><dd>{{ event.lng.toFixed(6) }}, {{ event.lat.toFixed(6) }}（GCJ-02，与地图一致）</dd></div>
         </dl>
         <p class="muted small">时间均为北京时间。</p>
         <el-button size="small" @click="showOnMap">在地图上查看</el-button>

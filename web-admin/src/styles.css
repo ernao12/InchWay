@@ -36,10 +36,14 @@ body {
   top: 8px;
 }
 
-/* Leaflet 自定义图标：去掉 divIcon 默认的白底方框 */
+/* 地图上的事件图标（高德 Marker 的 content） */
 .iw-marker {
-  background: none;
-  border: none;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.iw-marker svg {
+  display: block;
 }
 
 .iw-marker:focus-visible {

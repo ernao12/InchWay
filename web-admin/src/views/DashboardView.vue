@@ -5,7 +5,7 @@ import TrendLine, { type TrendPoint } from '../components/TrendLine.vue'
 import TypeBars from '../components/TypeBars.vue'
 import { fetchCompliance, fetchKpi, fetchRecurrent, fetchTrend, fetchTypeCounts } from '../api/stats'
 import type { ComplianceRow, KpiView, RecurrentPoint, TrendDay, TypeCount } from '../api/types'
-import { MAP_CRS } from '../map/basemap'
+import { AMAP_CRS } from '../map/amap'
 import { useAuthStore } from '../stores/auth'
 import { useDemoClockStore } from '../stores/demoClock'
 import { formatClock, formatHours, formatPercent, formatTime } from '../utils/format'
@@ -116,7 +116,7 @@ async function load(): Promise<void> {
       fetchTrend(d),
       fetchTypeCounts(d),
       fetchCompliance(d),
-      fetchRecurrent(RECURRENT_LIMIT, MAP_CRS),
+      fetchRecurrent(RECURRENT_LIMIT, AMAP_CRS),
     ])
     // 等待期间又发起了新的请求（切换了窗口或刷新）：丢掉这次的旧结果
     if (my !== seq) {

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import L from 'leaflet'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { ApiError } from '../api/http'
 import { decideReviewTask, fetchObstacleTypes, fetchOriginalPhoto, fetchReviewQueue, fetchReviewTask } from '../api/review'
 import type { DecisionRequest, DecisionResult, ObstacleType, ReviewTaskDetail, ReviewTaskSummary } from '../api/types'
+import { AMAP_CRS, boxOf, createMap, fitBox, whenReady, type AMapNamespace } from '../map/amap'
 import { markerSvg, severityColor } from '../map/markers'
 import { formatPercent, formatTime } from '../utils/format'
 import {
@@ -20,10 +20,8 @@ import {
  * 复核工作台（FR-W03，规划 §7.3）：左栏队列按优先级排序；中栏照片（默认打码版，按住 V 看原图并记审计）和小地图；
  * 右栏 AI 结论、上报者信誉、候选事件、相似图片和复核操作。全键盘操作，目标每条 15 秒以内（处理后提示用时）。
  */
-const CRS = 'WGS84' as const
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-const TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+/** 小地图是高德底图（GCJ-02），任务详情按 GCJ-02 取坐标（铁律 1） */
+const CRS = AMAP_CRS
 const SEVERITIES = [1, 2, 3, 4, 5]
 /** 已被别人处理过（后端 IDEMPOTENCY_CONFLICT）。 */
 const CODE_ALREADY_DONE = 'A0506'
@@ -50,8 +48,12 @@ const mapEl = ref<HTMLDivElement | null>(null)
 
 let openedAt = 0
 let originalHeld = false
-let miniMap: L.Map | null = null
-const mapLayer = L.layerGroup()
+let AMap: AMapNamespace = null
+let miniMap: AMapNamespace = null
+let miniOverlays: AMapNamespace[] = []
+/** 切换任务很快时，只画最后一次 */
+let miniMapSeq = 0
+const miniMapError = ref('')
 
 const typeGroups = computed(() =>
   Object.keys(CATEGORY_LABEL)
@@ -123,7 +125,7 @@ async function select(id: number | null): Promise<void> {
     form.mergeInto = d.candidates[0]?.id ?? null
     openedAt = Date.now()
     await nextTick()
-    renderMiniMap(d)
+    void renderMiniMap(d)
   } catch (e) {
     ElMessage.error(message(e))
   } finally {
@@ -267,50 +269,73 @@ function onKeyup(e: KeyboardEvent): void {
   if (e.key.toLowerCase() === 'v') holdEnd()
 }
 
-function renderMiniMap(d: ReviewTaskDetail): void {
-  if (!mapEl.value) return
-  if (!miniMap || miniMap.getContainer() !== mapEl.value) {
-    miniMap?.remove()
-    // keyboard: false —— 小地图只做预览；否则点过地图后 ← → 会被地图拿去平移，切换任务的快捷键就失效了
-    miniMap = L.map(mapEl.value, { zoomControl: true, keyboard: false })
-    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(miniMap)
-    mapLayer.addTo(miniMap)
-  } else {
-    miniMap.invalidateSize()
+/** 小地图上的圆点（上报位置、候选事件）；悬停提示用 title，属性赋值不经过 HTML 解析。 */
+function dot(fill: string, size: number, borderWidth: number, title: string): HTMLElement {
+  const el = document.createElement('div')
+  el.title = title
+  el.style.cssText =
+    `width:${size}px;height:${size}px;box-sizing:border-box;border-radius:50%;` +
+    `background:${fill};border:${borderWidth}px solid #1f2329`
+  return el
+}
+
+async function renderMiniMap(d: ReviewTaskDetail): Promise<void> {
+  const seq = ++miniMapSeq
+  const el = mapEl.value
+  if (!el) return
+  const report: [number, number] = [d.report.lng, d.report.lat]
+  if (!miniMap || miniMap.getContainer() !== el) {
+    miniMap?.destroy()
+    miniMap = null
+    try {
+      // keyboard: false —— 小地图只做预览；否则点过地图后 ← → 会被地图拿去平移，切换任务的快捷键就失效了
+      const created = await createMap(el, { center: report, zoom: 18, keyboard: false })
+      if (seq !== miniMapSeq || mapEl.value !== el) {
+        created.map.destroy()
+        return
+      }
+      AMap = created.AMap
+      miniMap = created.map
+      miniOverlays = []
+      miniMapError.value = ''
+      await whenReady(miniMap)
+    } catch (e) {
+      miniMapError.value = e instanceof Error ? e.message : String(e)
+      return
+    }
+    if (seq !== miniMapSeq) return
   }
-  mapLayer.clearLayers()
-  const report = L.latLng(d.report.lat, d.report.lng)
-  const points = [report]
+  const m = miniMap
+  m.remove(miniOverlays)
+  miniOverlays = []
+  const points: number[][] = [report]
   if (d.report.accuracyM) {
-    L.circle(report, { radius: d.report.accuracyM, color: '#1f6feb', weight: 1, fillOpacity: 0.08 }).addTo(mapLayer)
+    miniOverlays.push(new AMap.Circle({
+      center: report, radius: d.report.accuracyM, strokeColor: '#1f6feb', strokeWeight: 1,
+      fillColor: '#1f6feb', fillOpacity: 0.08, bubble: true,
+    }))
   }
-  L.circleMarker(report, { radius: 7, color: '#1f2329', weight: 2, fillColor: '#1f6feb', fillOpacity: 1 })
-    .bindTooltip('上报位置')
-    .addTo(mapLayer)
+  miniOverlays.push(new AMap.Marker({ position: report, content: dot('#1f6feb', 14, 2, '上报位置'), anchor: 'center', zIndex: 120 }))
   if (d.event) {
-    const p = L.latLng(d.event.lat, d.event.lng)
+    const p: [number, number] = [d.event.lng, d.event.lat]
     points.push(p)
-    L.marker(p, {
-      icon: L.divIcon({
-        className: 'iw-marker',
-        html: markerSvg({ category: d.event.category, severity: d.event.severity, pending: d.event.status === 'PENDING' }),
-        iconSize: [24, 24],
-        iconAnchor: [12, 12],
-      }),
-      title: `复核的事件 #${d.event.id}`,
-    }).addTo(mapLayer)
+    const icon = document.createElement('div')
+    icon.className = 'iw-marker'
+    icon.title = `复核的事件 #${d.event.id}`
+    icon.innerHTML = markerSvg({ category: d.event.category, severity: d.event.severity, pending: d.event.status === 'PENDING' })
+    miniOverlays.push(new AMap.Marker({ position: p, content: icon, anchor: 'center', zIndex: 130 }))
   }
   for (const c of d.candidates) {
-    const p = L.latLng(c.lat, c.lng)
+    const p: [number, number] = [c.lng, c.lat]
     points.push(p)
-    L.circleMarker(p, { radius: 6, color: '#1f2329', weight: 1.5, fillColor: '#ffffff', fillOpacity: 1 })
-      .bindTooltip(`候选 #${c.id} ${c.typeCode} ${c.typeName}（${Math.round(c.distanceM)} 米）`)
-      .addTo(mapLayer)
+    const title = `候选 #${c.id} ${c.typeCode} ${c.typeName}（${Math.round(c.distanceM)} 米）`
+    miniOverlays.push(new AMap.Marker({ position: p, content: dot('#ffffff', 12, 1.5, title), anchor: 'center', zIndex: 110 }))
   }
+  m.add(miniOverlays)
   if (points.length === 1) {
-    miniMap.setView(report, 18)
+    m.setZoomAndCenter(18, report, true)
   } else {
-    miniMap.fitBounds(L.latLngBounds(points).pad(0.4), { maxZoom: 18 })
+    fitBox(AMap, m, boxOf(points, 0.4), 16, 18)
   }
 }
 
@@ -324,7 +349,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('keyup', onKeyup)
-  miniMap?.remove()
+  miniMapSeq++
+  miniMap?.destroy()
   miniMap = null
 })
 </script>
@@ -387,6 +413,7 @@ onBeforeUnmount(() => {
           <span class="muted small">每条任务第一次查看原图时记一条审计</span>
         </div>
         <div ref="mapEl" class="mini-map" role="region" aria-label="小地图：上报位置、精度圈、复核的事件和附近候选事件" />
+        <p v-if="miniMapError" class="muted small" role="alert">{{ miniMapError }}</p>
       </template>
     </div>
 

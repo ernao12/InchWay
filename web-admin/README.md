@@ -1,6 +1,6 @@
 # Web 管理端（web-admin）
 
-市政和公益运营人员用的监管端。Vue 3 + Vite + TypeScript + Element Plus + Pinia + Vue Router；地图暂用 Leaflet + OpenStreetMap 瓦片（见下文“地图”）。
+市政和公益运营人员用的监管端。Vue 3 + Vite + TypeScript + Element Plus + Pinia + Vue Router；地图用高德 JS API 2.0（见下文“地图”“高德地图”）。
 
 ## 运行
 
@@ -30,8 +30,8 @@ npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://loc
 
 ## 地图
 
-- 高德 Key（`AMAP_WEB_KEY`、`AMAP_SECURITY_JS_CODE`）申请下来之前，先用 Leaflet + OSM 官方瓦片，请求声明 `crs=WGS84`。OSM 官方瓦片只适合开发和小规模演示，要遵守它的瓦片使用政策并保留署名；国内访问可能较慢。
-- 换高德底图后改用 `crs=GCJ02`。坐标转换只在后端 API 边界完成（铁律 1），前端不做换算。
+- 底图是高德（GCJ-02），请求后端时声明 `crs=GCJ02`。坐标转换只在后端 API 边界完成（铁律 1），前端不做换算；地图深链 `/map?lat=&lng=&event=` 和事件详情里显示的坐标也是 GCJ-02。
+- 图例放在地图下方，不叠在地图上：高德把标记和信息窗放在地图内部同一个层叠上下文里，叠在地图上的图例会挡住信息窗，也会盖住高德标志、版权和比例尺。
 - 点位样式按规划 §7.3：颜色表示严重度（3/4/5 级为警告、严重、危急，1–2 级灰色），形状表示大类（A 圆、B 方、C 三角、D 菱形、E 六边形），半透明加虚线表示待确认，右上角数字是复发次数。右侧列表与地图内容相同，是地图的表格视图，键盘和读屏用户也能用。
 - 第一次打开时定位到现有活事件的外包框（`GET /api/v1/admin/events/extent`），之后记住上次的视野；“查看全部事件”可以随时回到外包框。
 
@@ -67,7 +67,7 @@ npm run dev        # http://localhost:15173，/api 由 Vite 转发到 http://loc
 - Key 填在 `deploy/.env`（不入库）：`AMAP_WEB_KEY`、`AMAP_SECURITY_JS_CODE` 是 Web 端（JS API）的 Key 和安全密钥，前端用；`AMAP_SERVICE_KEY` 是 Web服务 Key，只给后端用。改了要重启开发服务器。
 - `vite.config.ts` 用 `envDir: '../deploy'` 读这个文件，`envPrefix` 只放行前端要的两项，Web服务 Key 和数据库密码等不会进前端代码（`npm run build` 后可以在 `dist/` 里搜一下核对）。
 - 高德底图是 GCJ-02，页面请求后端时声明 `crs=GCJ02`，换算在后端完成。
-- 目前只有“试点路网”页用高德，事件地图、蜂窝图、复核小地图仍是 Leaflet + OSM，之后再迁。
+- 事件地图、蜂窝图、复核小地图和试点路网都用高德（v1.33 起去掉了 Leaflet）。加载脚本、建图、等地图加载完、取视野和定视野的公共函数在 `src/map/amap.ts`；定视野一律直接跳到位，不带动画（页面在后台时动画会停在半路）。
 - 正式对外部署前：给 JS API Key 设域名白名单，安全密钥改为走服务端代理（`_AMapSecurityConfig.serviceHost`），不要明文打进前端包。
 - 弹窗里的许可说明：没买技术服务许可时，Key 只能用于短期、少量的测试；开发和比赛演示在这个范围内，小程序对公众开放或长期运营前要重新评估。
 
@@ -122,6 +122,6 @@ src/
 ├─ layouts/        # AdminLayout：侧栏 + 顶栏
 ├─ components/     # CredibilityTimeline 可信度时间线、HexMap 蜂窝图层、TypeBars 类型分布条形表
 ├─ views/          # LoginView 登录、EventMapView 障碍事件地图、DashboardView 统计看板、ReviewWorkbench 复核工作台、EventDetailView 事件详情、WorkOrderList / WorkOrderDetailView 工单
-├─ map/            # markers.ts 事件点 SVG（地图、图例、列表共用）；basemap.ts 底图与坐标系
+├─ map/            # markers.ts 事件点 SVG（地图、图例、列表共用）；amap.ts 高德加载、建图、定视野和坐标系常量
 └─ utils/          # 文字标签、时间格式（北京时间）
 ```

@@ -1,12 +1,10 @@
-import L from 'leaflet'
-import type { MapEvent } from '../api/types'
-
 /**
  * 事件点样式（规划 §7.3）：
  * - 颜色按严重度：3/4/5 级为警告、严重、危急的状态色，1–2 级用中性灰；
  * - 形状按大类（地图散点不按类别上色）：A 圆、B 方、C 三角、D 菱形、E 六边形；
  * - 待确认为半透明加虚线描边，生效为实心；复发 ≥ 2 次在右上角标次数。
  * 颜色总配形状和文字（弹窗、右侧列表），不单独表达含义。
+ * 地图（高德 Marker 的 content）、图例和列表都用 markerSvg 生成的同一个图标。
  */
 export function severityColor(severity: number): string {
   if (severity >= 5) return '#d03b3b'
@@ -15,7 +13,8 @@ export function severityColor(severity: number): string {
   return '#8f959e'
 }
 
-const SIZE = 24
+/** 事件图标的边长（像素） */
+export const SIZE = 24
 const OUTLINE = '#1f2329'
 
 function shape(category: string, attrs: string): string {
@@ -68,20 +67,4 @@ export function markerSvg(style: MarkerStyle): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" aria-hidden="true">` +
     `${shape(style.category, attrs)}${badge}</svg>`
   )
-}
-
-export function eventIcon(ev: MapEvent, selected: boolean): L.DivIcon {
-  return L.divIcon({
-    className: 'iw-marker',
-    html: markerSvg({
-      category: ev.category,
-      severity: ev.severity,
-      pending: ev.status === 'PENDING',
-      recurrenceCount: ev.recurrenceCount,
-      selected,
-    }),
-    iconSize: [SIZE, SIZE],
-    iconAnchor: [SIZE / 2, SIZE / 2],
-    popupAnchor: [0, -SIZE / 2],
-  })
 }
