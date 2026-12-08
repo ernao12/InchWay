@@ -57,20 +57,34 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 - 推送地址：H5 走 Vite 代理的同源 `/ws`，小程序默认 `ws://localhost:18080/ws`，可用 `VITE_WS_BASE` 覆盖。小程序切到后台推送会断开，在线期间要保持本页在前台。
 - 一键拨号暂缓：系统里还没有存手机号（要先做号码保护）。
 
+## 无障碍路线（`pages/route/plan`）
+
+首页“无障碍路线”进入（FR-U07，规划 §7.4）。文字说明是主体、地图是辅助，读屏用户不看地图也能知道路线怎么走、避开了什么。
+
+- **出行方式**：手动轮椅、电动轮椅、婴儿车、拉杆箱、视障、老年六选一，记住上次的选择；换了以后自动重新规划。
+- **起点**：“我的位置”（取 GCJ-02 定位）或在地图上点选。**终点**：搜地点（后端调高德输入提示，Key 不在前端）、去地铁站（按出行方式推荐出入口）或在地图上点选。
+- **坐标**：两端的地图都是 GCJ-02，请求一律声明 `crs=GCJ02`，换算由后端在接口边界完成（铁律 1）。
+- **结果**：路线长度、比普通最短路多走多少、沿途（过街和信号灯、台阶、坡道、电梯、扶梯、最大坡度）、已避开的障碍、路线上还有的障碍；终点是地铁站时显示推荐的出入口、理由和各口的情况；走不通时说明原因。
+- **范围**：只在试点片区内规划，页面列出片区，点一下地图移过去；起终点跨片区、离路网太远时显示后端给的原因。
+- **地图**（`components/RouteMap.vue`）：H5 用高德 JS API 2.0，Key 和安全密钥由 `vite.config.ts` 在编译时从 `deploy/.env` 的 `AMAP_WEB_KEY`、`AMAP_SECURITY_JS_CODE` 注入，只进 H5 包；小程序用微信自带的 `<map>`（腾讯地图，不用 Key），标记图标在 `src/static/route/`。视野只在出了新路线、点了片区、新选的点不在视野里时移动，在地图上点选时不跳；起终点到路线两端画灰色虚线接驳段。
+- 小程序版本目前只验证了编译，开发者工具和真机要等 AppID。
+
 ## 已知问题
 
-- **H5 的无障碍**：uni-app 在 H5 上把 `<button>` 渲染成 `<uni-button>`，没有 role 和 tabindex，输入框也没有关联标签，读屏和键盘用不了。小程序端是原生组件，不受影响。H5 正式给用户用之前要补无障碍属性。
+- **H5 的无障碍**：uni-app 在 H5 上把 `<button>` 渲染成 `<uni-button>`，没有 role 和 tabindex，输入框也没有关联标签，读屏和键盘用不了；路线页的搜索结果和片区链接是可点的 `<view>`，同样用不了键盘。小程序端是原生组件，不受影响。H5 正式给用户用之前要补无障碍属性。
 - **wot-design-uni 的类型**：它发布的是 `.ts`/`.vue` 源码而不是声明文件，直接类型检查会报它内部与本工程编译选项不兼容的错误。所以 `tsconfig.json` 的 `paths` 把它指到 `src/types/wot-design-uni.d.ts`，只声明用到的 API；模板里的 `wd-*` 组件因此不做属性类型检查。
 - **sass 锁在 1.77.8**：模板用的 Vite 5.2 只支持 sass 的旧版 JS API，1.79 起每次编译都会刷屏弃用警告。
 - 不禁止页面缩放（去掉了模板里的 `user-scalable=no`），方便低视力用户放大。
-- 首页的“附近障碍地图”要等地图 Key；“我的上报”里的状态时间线、“帮助了 N 次绕行”要等对应的后端接口。
+- 首页的“附近障碍地图”还没做（地图 Key 已有，可以复用 `RouteMap`）；“我的上报”里的状态时间线、“帮助了 N 次绕行”要等对应的后端接口。
 
 ## 目录
 
 ```text
 src/
-├─ api/             # config.ts 后端地址；http.ts 请求与上传、统一响应拆包、登录过期处理；index.ts 接口；types.ts 生成类型的别名
-├─ pages/           # index 首页、login 登录、report/create 随手拍、report/mine 我的上报、volunteer/apply 成为志愿者、volunteer/home 志愿者模式
+├─ api/             # config.ts 后端地址；http.ts 请求与上传、统一响应拆包、登录过期处理；index.ts、help.ts、volunteer.ts、route.ts 接口；types.ts 生成类型的别名
+├─ components/      # RouteMap 路线地图（H5 高德、小程序原生 map）
+├─ pages/           # index 首页、login 登录、report/create 随手拍、report/mine 我的上报、volunteer/apply 成为志愿者、volunteer/home 志愿者模式、route/plan 无障碍路线
+├─ static/route/    # 小程序地图标记图标
 ├─ types/           # wot-design-uni 的最小声明
-└─ utils/           # session 登录状态；labels 文字标签；format 时间（北京时间）、幂等键
+└─ utils/           # session 登录状态；labels 文字标签；format 时间（北京时间）、幂等键；location 定位；amap H5 加载高德地图；helpSocket 求助推送
 ```

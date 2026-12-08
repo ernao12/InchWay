@@ -21,7 +21,7 @@
     "usingComponents": true,
     "permission": {
       "scope.userLocation": {
-        "desc": "用于标记你拍到的障碍所在的位置"
+        "desc": "用于标记障碍位置、规划无障碍路线和匹配附近的志愿者"
       }
     },
     "requiredPrivateInfos": ["getLocation"]

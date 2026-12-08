@@ -35,6 +35,10 @@ function goVolunteer(): void {
   uni.navigateTo({ url: '/pages/volunteer/home' })
 }
 
+function goRoute(): void {
+  uni.navigateTo({ url: '/pages/route/plan' })
+}
+
 function goApply(): void {
   uni.navigateTo({ url: '/pages/volunteer/apply' })
 }
@@ -63,6 +67,7 @@ async function onLogout(): Promise<void> {
     <wd-cell-group border>
       <wd-cell v-if="user?.role === 'VOLUNTEER'" title="志愿者模式" label="上线后接收附近的求助" is-link @click="goVolunteer" />
       <wd-cell v-if="user?.role === 'PUBLIC'" title="成为志愿者" label="帮附近的视障、轮椅用户过街、找出入口" is-link @click="goApply" />
+      <wd-cell title="无障碍路线" label="按轮椅、婴儿车、视障等出行方式绕开障碍；去地铁站时推荐出入口" is-link @click="goRoute" />
       <wd-cell title="我的上报" is-link @click="goMine" />
       <wd-cell title="退出登录" is-link @click="onLogout" />
     </wd-cell-group>

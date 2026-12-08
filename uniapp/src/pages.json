@@ -25,6 +25,12 @@
       }
     },
     {
+      "path": "pages/route/plan",
+      "style": {
+        "navigationBarTitleText": "无障碍路线"
+      }
+    },
+    {
       "path": "pages/volunteer/apply",
       "style": {
         "navigationBarTitleText": "成为志愿者"

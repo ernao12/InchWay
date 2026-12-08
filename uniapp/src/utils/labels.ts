@@ -42,3 +42,25 @@ export const NEED_TYPES: { value: 'GUIDE_CROSSING' | 'FIND_ENTRANCE' | 'CARRY' |
   { value: 'CARRY', label: '搬抬' },
   { value: 'OTHER', label: '其他' },
 ]
+
+/** 出行画像（后端 Profile），顺序即路线页里的排列顺序。 */
+export const PROFILES: { value: 'WC_M' | 'WC_E' | 'STR' | 'LUG' | 'VI' | 'ELD'; label: string }[] = [
+  { value: 'WC_M', label: '手动轮椅' },
+  { value: 'WC_E', label: '电动轮椅' },
+  { value: 'STR', label: '婴儿车' },
+  { value: 'LUG', label: '拉杆箱' },
+  { value: 'VI', label: '视障' },
+  { value: 'ELD', label: '老年' },
+]
+
+/** 路网边类型（后端 ped_edge.edge_type）。 */
+export const EDGE_TYPE_LABEL: Record<string, string> = {
+  SIDEWALK: '人行道',
+  CROSSING: '过街',
+  CURB_RAMP: '缘石坡道',
+  RAMP: '坡道',
+  STAIRS: '台阶',
+  ELEVATOR: '电梯',
+  ESCALATOR: '扶梯',
+  FOOTWAY: '步行道',
+}
