@@ -157,7 +157,10 @@ struct Travel {
     nearbyHazards(this.settings.baseUrl, this.settings.token, fix.lng, fix.lat, FETCH_RADIUS_M)
       .then((list: Hazard[]) => {
         this.hazards = list;
-        this.hazardText = `附近 500 米内有 ${list.length} 个障碍事件`;
+        const pending: number = list.filter((h: Hazard) => h.status === 'PENDING').length;
+        this.hazardText = pending > 0
+          ? `附近 500 米内有 ${list.length} 个障碍事件，其中 ${pending} 个待确认`
+          : `附近 500 米内有 ${list.length} 个障碍事件`;
         this.errorText = '';
       })
       .catch((e: Error) => {

@@ -1,4 +1,5 @@
 // 预警引擎（规划 §7.5，纯逻辑，单测覆盖）。每次定位调用一次 onFix，返回这次应该播出的预警（最多一条）。
+//   0. 只播生效事件，以及严重度 ≥ 4 的疑似事件；疑似事件说“可能有……（待确认）”（规划 §6.2.4、SRS SAF-02）；
 //   1. 只看“前方”：相对方位 |Δ| ≤ 45°（离得很近时不看方位），距离不超过 30 米（视障）或 50 米（轮椅）；
 //   2. 分两级：FAR 播一次，进入 10 米再播一次 NEAR；同一事件同一级只播一次，播过 NEAR 就不再播 FAR；
 //   3. 严重度 5 用“危险”文案和振动；
@@ -16,6 +17,19 @@ export const CLOSE_IGNORE_ANGLE_M: number = 4;
 export const MIN_INTERVAL_MS: number = 5000;
 export const MAX_QUEUE: number = 2;
 export const STALE_MS: number = 10000;
+/** 疑似（待确认）事件只在严重度达到这个值时播报。 */
+export const PENDING_MIN_SEVERITY: number = 4;
+
+/**
+ * 这个事件要不要播报：生效的都播；疑似的只播严重度 ≥ 4 的，免得把没确认的小问题也念给用户听；
+ * 其他状态（附近事件接口不会返回）一律不播。
+ */
+export function shouldAnnounce(h: Hazard): boolean {
+  if (h.status === 'ACTIVE') {
+    return true;
+  }
+  return h.status === 'PENDING' && h.severity >= PENDING_MIN_SEVERITY;
+}
 
 class Candidate {
   hazard: Hazard;
@@ -107,6 +121,9 @@ export class AlertEngine {
   }
 
   private evaluate(fix: Fix, h: Hazard): Candidate | null {
+    if (!shouldAnnounce(h)) {
+      return null;
+    }
     const d: number = distanceM(fix.lng, fix.lat, h.lng, h.lat);
     if (d > this.farRange()) {
       return null;
@@ -121,16 +138,17 @@ export class AlertEngine {
 
   private toAlert(c: Candidate, nowMs: number): Alert {
     const danger: boolean = c.hazard.severity >= 5;
+    const pending: boolean = c.hazard.status === 'PENDING';
     let text: string;
     let pattern: number[];
     if (danger) {
-      text = dangerText(c.hazard.typeName, c.distanceM);
+      text = dangerText(c.hazard.typeName, c.distanceM, pending);
       pattern = PATTERN_DANGER;
     } else if (c.stage === 'NEAR') {
-      text = nearText(c.hazard.typeName, c.distanceM, c.relativeDeg);
+      text = nearText(c.hazard.typeName, c.distanceM, c.relativeDeg, pending);
       pattern = PATTERN_NEAR;
     } else {
-      text = farText(c.hazard.typeName, c.distanceM, c.relativeDeg);
+      text = farText(c.hazard.typeName, c.distanceM, c.relativeDeg, pending);
       pattern = PATTERN_FAR;
     }
     const alert: Alert = {

@@ -25,14 +25,20 @@ export function sideAdvice(relativeDeg: number): string {
   return '';
 }
 
-export function farText(typeName: string, distanceM: number, relativeDeg: number): string {
-  return `${typeName}，前方约 ${roundFar(distanceM)} 米${sideAdvice(relativeDeg)}`;
+/** 疑似事件说“可能有……（待确认）”，不把没确认的信息说成确定的（规划 §6.2.4）。 */
+function subject(typeName: string, pending: boolean): string {
+  return pending ? `可能有${typeName}（待确认）` : typeName;
 }
 
-export function nearText(typeName: string, distanceM: number, relativeDeg: number): string {
-  return `注意，${typeName}，${Math.max(1, Math.round(distanceM))} 米${sideAdvice(relativeDeg)}`;
+export function farText(typeName: string, distanceM: number, relativeDeg: number, pending: boolean = false): string {
+  return `${subject(typeName, pending)}，前方约 ${roundFar(distanceM)} 米${sideAdvice(relativeDeg)}`;
 }
 
-export function dangerText(typeName: string, distanceM: number): string {
-  return `危险：前方${typeName}，${Math.max(1, Math.round(distanceM))} 米，请停下`;
+export function nearText(typeName: string, distanceM: number, relativeDeg: number, pending: boolean = false): string {
+  return `注意，${subject(typeName, pending)}，${Math.max(1, Math.round(distanceM))} 米${sideAdvice(relativeDeg)}`;
+}
+
+/** 严重度 5：疑似的也让用户先停下，宁可多停一次。 */
+export function dangerText(typeName: string, distanceM: number, pending: boolean = false): string {
+  return `危险：前方${subject(typeName, pending)}，${Math.max(1, Math.round(distanceM))} 米，请停下`;
 }
