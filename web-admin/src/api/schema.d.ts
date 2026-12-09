@@ -652,7 +652,7 @@ export interface paths {
         };
         /**
          * 查询草稿与 AI 结果（客户端轮询）
-         * @description 只能看自己的上报；审核员、运营、超级管理员可以看全部
+         * @description 只能看自己的上报；审核员、运营、超级管理员可以看全部，但照片只给打码图（原图在复核工作台申请，记审计）
          */
         get: operations["get"];
         put?: never;
@@ -1661,7 +1661,7 @@ export interface components {
              * @description 关联的事件 ID，提交后才有
              */
             eventId: number | null;
-            /** @description 原图的临时下载链接（15 分钟有效） */
+            /** @description 照片的临时链接（15 分钟有效）：本人看到原图；审核员等非本人看到打码图，没有打码图时为空（原图在复核工作台申请，记审计） */
             photoUrl: string | null;
             /**
              * Format: date-time

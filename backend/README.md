@@ -48,7 +48,7 @@ java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
 
 - `deploy/.env` 里配置了 `DEMO_PASSWORD` 时，启动会自动创建演示账号（已存在的不改），所有账号共用这个密码；生产环境不配置就不会创建。
 - 账号：`admin`（超级管理员）、`operator`（运营）、`reviewer`（审核员）、`handler-city` / `handler-estate`（处置单位，分属两个演示组织）、`volunteer1` / `volunteer2`（志愿者）、`public1` / `public2`（公众）、`assisted1`（求助用户）。
-- 登录：`POST /api/v1/auth/login`，之后请求带 `Authorization: Bearer <token>`。会话先存内存，**服务端重启后要重新登录**（W4 改存 Redis）。
+- 登录：`POST /api/v1/auth/login`，之后请求带 `Authorization: Bearer <token>`。会话存在 Redis（sa-token-redis-jackson），令牌 30 天有效，服务端重启后不用重新登录。
 - 鉴权规则在 `SaTokenConfig`：`/api/v1/**` 默认要登录（登录、分类接口除外），`/api/v1/admin/**` 只允许管理端角色。
 
 ## 对象存储
@@ -62,8 +62,8 @@ java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/v1/reports/drafts` | multipart：`photo` + `lng`、`lat`、`crs`（默认 GCJ02）、`accuracy`、`heading`；请求头必带 `Idempotency-Key`。存照片、建草稿（AI_PENDING），后台开始识别 |
-| `GET /api/v1/reports/{id}` | 轮询识别结果（AI_DONE / AI_FAILED）；只能看自己的，审核员可看全部；带原图的 15 分钟临时链接 |
+| `POST /api/v1/reports/drafts` | multipart：`photo` + `lng`、`lat`、`crs`（默认 GCJ02）、`accuracy`、`heading`；请求头必带 `Idempotency-Key`。存照片、建草稿（AI_PENDING），后台开始识别。后端启动时会把停在 AI_PENDING 的草稿（上次停机时正在识别的）重新交给识别 |
+| `GET /api/v1/reports/{id}` | 轮询识别结果（AI_DONE / AI_FAILED）；只能看自己的，审核员、运营、超级管理员可看全部。照片给 15 分钟临时链接：本人拿到原图；非本人只拿到打码图（没有打码图时为空），原图要在复核工作台申请，每次记审计 |
 | `POST /api/v1/reports/{id}/submit` | 确认或修正类型、等级（施工可填 `expectedEndDate`）后提交：半径 max(15 m, 2σ) 内找同大类的活事件合并，没有就新建，90 天内同位置出现过记一次复发。可带在地图上校正的位置 `lng`、`lat`、`crs`（FR-U03）：离定位点 200 米以内才收，位置来源记为 MANUAL、精度记为 5 米（关联半径因此是 15 米），关联和融合都按校正后的位置算 |
 | `GET /api/v1/reports/mine` | 我的上报，每条带 `detourCount`：帮助路线绕开障碍的次数（FR-U04） |
 | `GET /api/v1/reports/mine/summary` | 上报条数和合计帮助绕行次数（“我的上报”页顶部） |

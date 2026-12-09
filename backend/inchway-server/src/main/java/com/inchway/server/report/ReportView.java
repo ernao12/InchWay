@@ -21,7 +21,8 @@ public record ReportView(
         @Schema(description = "用户确认后的严重等级", nullable = true) Integer userSeverity,
         @Schema(description = "预计结束日期（如施工期限）", nullable = true) LocalDate expectedEndDate,
         @Schema(description = "关联的事件 ID，提交后才有", nullable = true) Long eventId,
-        @Schema(description = "原图的临时下载链接（15 分钟有效）", nullable = true) String photoUrl,
+        @Schema(description = "照片的临时链接（15 分钟有效）：本人看到原图；审核员等非本人看到打码图，没有打码图时为空"
+                + "（原图在复核工作台申请，记审计）", nullable = true) String photoUrl,
         @Schema(description = "创建时间") OffsetDateTime createdAt,
         @Schema(description = "这条上报帮助路线绕开障碍的次数（FR-U04）；只有“我的上报”列表返回，其余接口为 null", nullable = true)
         Long detourCount) {

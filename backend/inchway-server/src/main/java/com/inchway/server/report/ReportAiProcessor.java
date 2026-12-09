@@ -19,6 +19,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 
@@ -66,6 +68,30 @@ public class ReportAiProcessor {
         } else {
             run(reportId);
         }
+    }
+
+    /**
+     * 后端启动时接着识别停在 AI_PENDING 的草稿：上次停机时正在识别的草稿没人接着做，会一直停在“识别中”，
+     * 客户端一直轮询，草稿也不能提交（概要设计 OI-D2）。原图在对象存储里，有草稿 ID 就能重新识别。
+     * 查不了库时只记日志，不影响启动。
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        try {
+            resumePending();
+        } catch (RuntimeException e) {
+            log.warn("没能接着识别停在“识别中”的草稿：{}", e.getMessage());
+        }
+    }
+
+    /** 把停在 AI_PENDING 的草稿重新交给识别，返回条数。 */
+    int resumePending() {
+        List<Long> ids = reports.findAiPendingIds();
+        if (!ids.isEmpty()) {
+            log.info("接着识别停在“识别中”的草稿：{} 条", ids.size());
+        }
+        ids.forEach(this::process);
+        return ids.size();
     }
 
     void run(long reportId) {

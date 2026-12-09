@@ -114,11 +114,11 @@ public class ReportService {
             return replay(reports.findByIdempotencyKey(idempotencyKey).orElseThrow(), userId, crs);
         }
         aiProcessor.process(id);
-        return view(reports.findById(id).orElseThrow(), crs);
+        return view(reports.findById(id).orElseThrow(), userId, crs);
     }
 
     public ReportView get(long reportId, long viewerId, Crs crs) {
-        return view(findVisible(reportId, viewerId), crs);
+        return view(findVisible(reportId, viewerId), viewerId, crs);
     }
 
     /** 查看者能看到的上报：自己的，或者查看者是审核员、运营、超级管理员；看不到时和不存在一样报 404。 */
@@ -218,7 +218,7 @@ public class ReportService {
         List<ReportRepository.ReportRow> rows = reports.findByUser(userId, size, (long) (page - 1) * size);
         Map<Long, Long> detours = reports.detourCounts(rows.stream().map(ReportRepository.ReportRow::id).toList());
         List<ReportView> records = rows.stream()
-                .map(r -> view(r, crs, detours.getOrDefault(r.id(), 0L))).toList();
+                .map(r -> view(r, userId, crs, detours.getOrDefault(r.id(), 0L))).toList();
         return new PageResult<>(records, reports.countByUser(userId));
     }
 
@@ -231,21 +231,33 @@ public class ReportService {
         if (r.userId() != userId) {
             throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "Idempotency-Key 已被使用");
         }
-        return view(r, crs);
+        return view(r, userId, crs);
     }
 
-    private ReportView view(ReportRepository.ReportRow r, Crs crs) {
-        return view(r, crs, null);
+    private ReportView view(ReportRepository.ReportRow r, long viewerId, Crs crs) {
+        return view(r, viewerId, crs, null);
     }
 
-    private ReportView view(ReportRepository.ReportRow r, Crs crs, Long detourCount) {
+    private ReportView view(ReportRepository.ReportRow r, long viewerId, Crs crs, Long detourCount) {
         LngLat p = CoordTransformer.fromWgs84(new LngLat(r.lng(), r.lat()), crs);
-        String photoUrl = r.mediaKey() == null ? null
-                : storage.presignGet(storageProperties.rawBucket(), r.mediaKey(), storageProperties.presignTtl()).toString();
         return new ReportView(r.id(), r.status(), p.lng(), p.lat(), crs.name(), r.accuracyM(), r.locSource(),
                 aiViews.toView(r.aiResult()),
-                r.userTypeCode(), r.userSeverity(), r.reportedEndAt(), r.eventId(), photoUrl, r.createdAt(),
-                detourCount);
+                r.userTypeCode(), r.userSeverity(), r.reportedEndAt(), r.eventId(), photoUrl(r, viewerId),
+                r.createdAt(), detourCount);
+    }
+
+    /**
+     * 照片链接：本人看自己拍的原图；审核员等非本人只给打码图，没有打码图时为空。
+     * 原图要在复核工作台申请，每次记审计（FR-S02），这里不能绕过去。
+     */
+    private String photoUrl(ReportRepository.ReportRow r, long viewerId) {
+        boolean own = r.userId() == viewerId;
+        String key = own ? r.mediaKey() : r.mediaPublicKey();
+        if (key == null) {
+            return null;
+        }
+        String bucket = own ? storageProperties.rawBucket() : storageProperties.publicBucket();
+        return storage.presignGet(bucket, key, storageProperties.presignTtl()).toString();
     }
 
     private static boolean isReviewer() {

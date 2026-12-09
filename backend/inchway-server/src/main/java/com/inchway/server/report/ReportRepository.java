@@ -112,6 +112,12 @@ public class ReportRepository {
                 .param("userId", userId).query(Long.class).single();
     }
 
+    /** 停在 AI_PENDING 的草稿，按 ID 先后（后端启动时用来接着识别）。 */
+    public List<Long> findAiPendingIds() {
+        return jdbc.sql("SELECT id FROM obstacle_report WHERE status = 'AI_PENDING' ORDER BY id")
+                .query(Long.class).list();
+    }
+
     public void markAiDone(long id, String resultJson, String model, String promptVersion, double aiProb,
                            OffsetDateTime at) {
         jdbc.sql("""

@@ -2,6 +2,7 @@ package com.inchway.server.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.inchway.server.media.StorageProperties;
 import com.inchway.server.support.AbstractDbTest;
 import com.inchway.server.support.RequiresDatabase;
 import com.inchway.server.support.RequiresObjectStorage;
@@ -51,6 +53,12 @@ class ReportFlowDbTest extends AbstractDbTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private StorageProperties storage;
+
+    @Autowired
+    private ReportAiProcessor aiProcessor;
 
     @Test
     @DisplayName("两名新用户在 5 米内先后上报 A01：第一条新建事件（疑似），第二条合并后生效；附近查询能看到")
@@ -127,15 +135,24 @@ class ReportFlowDbTest extends AbstractDbTest {
     }
 
     @Test
-    @DisplayName("别人看不到、也不能提交我的上报；审核员能看；不能重复提交；未知类型被拒")
+    @DisplayName("别人看不到、也不能提交我的上报；审核员能看，但照片只给打码图；不能重复提交；未知类型被拒")
     void ownershipAndSubmitRules() throws Exception {
         String alice = token("public1");
         long id = data(draft(alice, BASE_LNG + 0.02, BASE_LAT, "k-" + UUID.randomUUID())).get("id").asLong();
 
         mvc.perform(get("/api/v1/reports/" + id).header("Authorization", token("public2")))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/reports/" + id).header("Authorization", token("reviewer")))
-                .andExpect(status().isOk());
+        String reviewer = token("reviewer");
+
+        // 照片：本人拿到原图；审核员只拿到打码图，原图要在复核工作台申请（记审计，FR-S02）
+        String ownUrl = photoUrl(alice, id);
+        assertTrue(ownUrl.contains("/" + storage.rawBucket() + "/"), ownUrl);
+        assertNull(photoUrl(reviewer, id), "模拟 AI 不产出打码图，审核员这里拿不到任何照片");
+        jdbc.sql("UPDATE report_media SET object_key_public = 'test/redacted-' || report_id || '.jpg' WHERE report_id = :id")
+                .param("id", id).update();
+        String reviewerUrl = photoUrl(reviewer, id);
+        assertTrue(reviewerUrl.contains("/" + storage.publicBucket() + "/test/redacted-" + id + ".jpg"), reviewerUrl);
+        assertTrue(photoUrl(alice, id).contains("/" + storage.rawBucket() + "/"), "本人仍看原图");
         mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", token("public2"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"typeCode\":\"A01\"}"))
                 .andExpect(status().isNotFound());
@@ -154,6 +171,25 @@ class ReportFlowDbTest extends AbstractDbTest {
         for (JsonNode r : mine.get("records")) {
             assertTrue(r.get("id").asLong() > 0);
         }
+    }
+
+    @Test
+    @DisplayName("后端重启时正在识别的草稿：启动后接着识别，不会一直停在“识别中”（概要设计 OI-D2）")
+    void resumeAiPendingAfterRestart() throws Exception {
+        String alice = token("public1");
+        long id = data(draft(alice, BASE_LNG + 0.03, BASE_LAT, "k-" + UUID.randomUUID())).get("id").asLong();
+        // 模拟识别途中停机：结果没写回，草稿停在 AI_PENDING，这时不能提交
+        jdbc.sql("UPDATE obstacle_report SET status = 'AI_PENDING', ai_result = NULL, ai_done_at = NULL WHERE id = :id")
+                .param("id", id).update();
+        mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", alice)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"typeCode\":\"A01\"}"))
+                .andExpect(status().isBadRequest());
+
+        assertTrue(aiProcessor.resumePending() >= 1);
+        JsonNode d = data(mvc.perform(get("/api/v1/reports/" + id).header("Authorization", alice))
+                .andExpect(status().isOk()));
+        assertEquals("AI_DONE", d.get("status").asText());
+        assertNotNull(d.get("ai").get("typeCode").asText(null), d.toString());
     }
 
     @Test
@@ -225,6 +261,12 @@ class ReportFlowDbTest extends AbstractDbTest {
 
     private JsonNode data(ResultActions result) throws Exception {
         return mapper.readTree(result.andReturn().getResponse().getContentAsString()).get("data");
+    }
+
+    /** 查看者拿到的照片链接；没有时为 null。 */
+    private String photoUrl(String token, long reportId) throws Exception {
+        return data(mvc.perform(get("/api/v1/reports/" + reportId).header("Authorization", token))
+                .andExpect(status().isOk())).get("photoUrl").asText(null);
     }
 
     private String token(String username) throws Exception {

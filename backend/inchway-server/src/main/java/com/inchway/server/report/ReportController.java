@@ -61,7 +61,8 @@ public class ReportController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "查询草稿与 AI 结果（客户端轮询）", description = "只能看自己的上报；审核员、运营、超级管理员可以看全部")
+    @Operation(summary = "查询草稿与 AI 结果（客户端轮询）",
+            description = "只能看自己的上报；审核员、运营、超级管理员可以看全部，但照片只给打码图（原图在复核工作台申请，记审计）")
     public ApiResponse<ReportView> get(@PathVariable long id, @RequestParam(required = false) String crs) {
         return ApiResponse.ok(reports.get(id, StpUtil.getLoginIdAsLong(), Crs.parse(crs)), TraceIdFilter.current());
     }
