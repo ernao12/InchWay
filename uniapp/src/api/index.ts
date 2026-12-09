@@ -2,7 +2,9 @@ import { request, upload } from './http'
 import type {
   Crs,
   LoginResult,
+  MyReportSummary,
   ObstacleType,
+  ReportTimeline,
   ReportPage,
   ReportView,
   SubmitRequest,
@@ -68,4 +70,14 @@ export function submitReport(id: number, body: SubmitRequest): Promise<SubmitRes
 
 export function myReports(page: number, size: number, crs: Crs): Promise<ReportPage> {
   return request<ReportPage>({ url: '/reports/mine', data: { page, size, crs } })
+}
+
+/** “我的上报”页顶部：上报条数、合计帮助路线绕开障碍的次数（FR-U04）。 */
+export function myReportSummary(): Promise<MyReportSummary> {
+  return request<MyReportSummary>({ url: '/reports/mine/summary' })
+}
+
+/** 一条上报的状态时间线：AI 初筛 → 提交 → 复核 → 生效或失效 → 派单 → 整改 → 办结（FR-U04）。 */
+export function reportTimeline(id: number): Promise<ReportTimeline> {
+  return request<ReportTimeline>({ url: `/reports/${id}/timeline` })
 }

@@ -13,6 +13,9 @@ export type AiView = Schemas['AiView']
 export type ReportPage = Schemas['PageResultReportView']
 export type SubmitRequest = Schemas['SubmitRequest']
 export type SubmitResult = Schemas['SubmitResult']
+export type MyReportSummary = Schemas['MyReportSummary']
+export type ReportTimeline = Schemas['ReportTimelineView']
+export type ReportTimelineStep = Schemas['ReportTimelineStep']
 export type ObstacleType = Schemas['ObstacleTypeView']
 
 /** 请求声明的坐标系（铁律 1）。上报统一取 WGS-84 定位并声明 WGS84，由后端在 API 边界处理。 */

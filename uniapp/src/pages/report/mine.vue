@@ -2,14 +2,14 @@
 import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { useToast } from 'wot-design-uni'
-import { listObstacleTypes, myReports } from '../../api'
+import { listObstacleTypes, myReportSummary, myReports } from '../../api'
 import { errorMessage } from '../../api/http'
-import type { ReportView } from '../../api/types'
+import type { MyReportSummary, ReportView } from '../../api/types'
 import { formatTime } from '../../utils/format'
 import { REPORT_STATUS } from '../../utils/labels'
 import { requireLogin } from '../../utils/session'
 
-// 我的上报（FR-U04）。规划里的“状态时间线”“帮助了 N 次绕行”要等事件时间线和路由统计接口，之后再加
+// 我的上报（FR-U04）：顶部是合计帮助路线绕开障碍的次数，每条显示自己的次数，点开看状态时间线（pages/report/detail）
 const PAGE_SIZE = 10
 
 const toast = useToast()
@@ -19,6 +19,7 @@ const page = ref(0)
 const loading = ref(false)
 const loaded = ref(false)
 const typeNames = ref<Record<string, string>>({})
+const summary = ref<MyReportSummary | null>(null)
 
 const hasMore = computed(() => items.value.length < total.value)
 
@@ -40,6 +41,14 @@ async function load(reset: boolean): Promise<void> {
   } finally {
     loading.value = false
     uni.stopPullDownRefresh()
+  }
+}
+
+async function loadSummary(): Promise<void> {
+  try {
+    summary.value = await myReportSummary()
+  } catch {
+    // 汇总只是锦上添花，失败时不显示，列表照常
   }
 }
 
@@ -68,6 +77,10 @@ function statusOf(r: ReportView): { text: string; tag: 'primary' | 'success' | '
   return REPORT_STATUS[r.status] ?? { text: r.status, tag: 'default' }
 }
 
+function openDetail(r: ReportView): void {
+  uni.navigateTo({ url: `/pages/report/detail?id=${r.id}` })
+}
+
 function goCreate(): void {
   uni.redirectTo({ url: '/pages/report/create' })
 }
@@ -75,17 +88,26 @@ function goCreate(): void {
 onLoad(() => {
   if (requireLogin()) {
     void loadTypes()
+    void loadSummary()
     void load(true)
   }
 })
-onPullDownRefresh(() => void load(true))
+onPullDownRefresh(() => {
+  void loadSummary()
+  void load(true)
+})
 onReachBottom(() => void load(false))
 </script>
 
 <template>
   <view class="page">
     <wd-toast />
-    <view v-for="r in items" :key="r.id" class="item">
+    <view v-if="summary && summary.reportCount > 0" class="banner" role="status">
+      <!-- 数字不单独套一层 text：读屏把整句当一个文本读，不会漏掉数字 -->
+      <text v-if="summary.detourCount > 0" class="banner-text banner-strong">你的上报已帮助 {{ summary.detourCount }} 次路线绕开障碍</text>
+      <text v-else class="banner-text">上报被确认后，别人规划路线时会绕开它；每绕开一次，这里就记一次。</text>
+    </view>
+    <view v-for="r in items" :key="r.id" class="item" hover-class="item--pressed" role="button" @click="openDetail(r)">
       <image v-if="r.photoUrl" class="thumb" :src="r.photoUrl" mode="aspectFill" />
       <view v-else class="thumb thumb--empty"><text class="muted small">无照片</text></view>
       <view class="info">
@@ -94,7 +116,8 @@ onReachBottom(() => void load(false))
           <wd-tag :type="statusOf(r).tag" plain>{{ statusOf(r).text }}</wd-tag>
           <text v-if="r.eventId" class="muted small">事件 #{{ r.eventId }}</text>
         </view>
-        <text class="muted small">{{ formatTime(r.createdAt) }}（北京时间）</text>
+        <text v-if="r.detourCount" class="detour small">帮助绕行 {{ r.detourCount }} 次</text>
+        <text class="muted small">{{ formatTime(r.createdAt) }}（北京时间）· 点开看进度</text>
       </view>
     </view>
 
@@ -112,6 +135,33 @@ onReachBottom(() => void load(false))
 <style lang="scss" scoped>
 .page {
   padding: 12px;
+}
+
+.banner {
+  margin-bottom: 10px;
+  padding: 14px 12px;
+  border-radius: 10px;
+  background: #e8f4ec;
+}
+
+.banner-text {
+  color: #1f6b3a;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.banner-strong {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.detour {
+  color: #1f6b3a;
+  font-weight: 600;
+}
+
+.item--pressed {
+  opacity: 0.85;
 }
 
 .item {

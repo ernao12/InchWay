@@ -54,6 +54,13 @@
         "navigationBarTitleText": "我的上报",
         "enablePullDownRefresh": true
       }
+    },
+    {
+      "path": "pages/report/detail",
+      "style": {
+        "navigationBarTitleText": "上报进度",
+        "enablePullDownRefresh": true
+      }
     }
   ],
   "globalStyle": {

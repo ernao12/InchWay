@@ -39,6 +39,8 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 4. 用户确认或修正类型、严重度，可选填预计结束日期（最远 90 天），提交后显示融合结果。定位偏了可以在“位置”卡片的地图上点障碍所在的地方校正（FR-U03）：蓝色圆圈是定位精度，离定位点超过 200 米的点不收，可以恢复定位点；提交后位置来源记为 MANUAL。确认这一步按 GCJ-02 取回草稿，地图上的定位点、精度圈和校正点都是 GCJ-02，由后端换算（铁律 1）。用点选而不是拖动：小程序地图的标记不能拖，点选两端都能用。
 5. AI 识别失败时也能提交，由用户自己选类型；这类上报先进人工复核队列（“我的上报”里显示“待人工审核”），审核员确认后才融合进事件、显示在地图上（规划 v1.14）。其他上报提交后直接融合，命中复核条件的还会被审核员复核。
 
+“我的上报”（`pages/report/mine`，FR-U04）顶部显示合计帮助路线绕开障碍的次数，每条上报显示自己的次数；点开进入“上报进度”（`pages/report/detail`）：按时间列出 AI 初筛、提交、人工复核、事件状态、整改工单各步，上方说明接下来在等什么，底部可以跳到障碍详情。次数的口径见 `backend/README.md` 的“路线与地点搜索”。整句次数放在同一个 `<text>` 里，读屏不会漏读数字。
+
 开发模式下（`npm run dev:*`）定位失败时会多出手动填坐标的输入框，方便在电脑浏览器、模拟器里测试；正式构建不显示。
 
 ## 成为志愿者（`pages/volunteer/apply`）
@@ -87,7 +89,6 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 - **sass 锁在 1.77.8**：模板用的 Vite 5.2 只支持 sass 的旧版 JS API，1.79 起每次编译都会刷屏弃用警告。
 - 不禁止页面缩放（去掉了模板里的 `user-scalable=no`），方便低视力用户放大。
 - 首页地图上离得近的事件标签会互相压住（500 米视野里相距几十米的点），列表不受影响；以后考虑只在点选时显示标签。
-- “我的上报”里的状态时间线、“帮助了 N 次绕行”要等对应的后端接口。
 
 ## 目录
 
@@ -95,7 +96,7 @@ npm run dev:mp-weixin   # 产物在 dist/dev/mp-weixin，用微信开发者工�
 src/
 ├─ api/             # config.ts 后端地址；http.ts 请求与上传、统一响应拆包、登录过期处理；index.ts、event.ts、help.ts、volunteer.ts、route.ts 接口；types.ts 生成类型的别名
 ├─ components/      # RouteMap 路线地图（H5 高德、小程序原生 map）
-├─ pages/           # index 首页（附近障碍）、event/detail 障碍详情与“还在吗？”、login 登录、report/create 随手拍、report/mine 我的上报、volunteer/apply 成为志愿者、volunteer/home 志愿者模式、route/plan 无障碍路线
+├─ pages/           # index 首页（附近障碍）、event/detail 障碍详情与“还在吗？”、login 登录、report/create 随手拍、report/mine 我的上报、report/detail 上报进度、volunteer/apply 成为志愿者、volunteer/home 志愿者模式、route/plan 无障碍路线
 ├─ static/route/    # 小程序地图标记图标（起终点、事件、待确认、已避开）
 ├─ types/           # wot-design-uni 的最小声明
 └─ utils/           # session 登录状态；labels 文字标签；format 时间（北京时间）、幂等键；location 定位；amap H5 加载高德地图；helpSocket 求助推送
