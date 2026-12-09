@@ -28,6 +28,8 @@ const props = defineProps<{
   focusBox?: number[] | null
   /** 地图区域的读屏说明 */
   ariaLabel?: string
+  /** 定位精度圈（半径单位米），随手拍核对位置时画 */
+  circle?: { lng: number; lat: number; radius: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -196,6 +198,8 @@ watch(
   },
 )
 
+watch(() => props.circle, () => redraw())
+
 /** 起终点到路线两端的接驳段：起终点不在路网上时，路线从最近的路网节点开始和结束。 */
 function connectors(): number[][][] {
   const path = props.routePath
@@ -246,6 +250,13 @@ const mpMarkers = computed(() =>
   })),
 )
 
+const mpCircles = computed(() => {
+  const c = props.circle
+  return c
+    ? [{ longitude: c.lng, latitude: c.lat, radius: c.radius, color: '#1C5CABCC', fillColor: '#1C5CAB22', strokeWidth: 1 }]
+    : []
+})
+
 function toMp(path: number[][]): { longitude: number; latitude: number }[] {
   return path.map(([lng, lat]) => ({ longitude: lng, latitude: lat }))
 }
@@ -264,6 +275,13 @@ function redraw(): void {
   if (!map) return
   map.remove(layer)
   layer = []
+  if (props.circle) {
+    // bubble：点在精度圈里也要传到地图上，才能在圈内点选校正位置
+    layer.push(new AMap.Circle({
+      center: [props.circle.lng, props.circle.lat], radius: props.circle.radius, strokeColor: '#1c5cab', strokeOpacity: 0.8,
+      strokeWeight: 1, fillColor: '#1c5cab', fillOpacity: 0.13, zIndex: 40, bubble: true,
+    }))
+  }
   for (const c of connectors()) {
     layer.push(new AMap.Polyline({ path: c, strokeColor: '#6b6a66', strokeWeight: 3, strokeStyle: 'dashed', zIndex: 50 }))
   }
@@ -348,6 +366,7 @@ onBeforeUnmount(() => {
       :scale="16"
       :polyline="mpPolyline"
       :markers="mpMarkers"
+      :circles="mpCircles"
       show-location
       @tap="onMpTap"
       @markertap="onMpMarkerTap"

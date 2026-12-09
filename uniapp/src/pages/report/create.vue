@@ -5,14 +5,18 @@ import { useToast } from 'wot-design-uni'
 import { createDraft, getReport, listObstacleTypes, submitReport } from '../../api'
 import { errorMessage } from '../../api/http'
 import type { ObstacleType, ReportView, SubmitResult } from '../../api/types'
+import RouteMap, { type MapPoint } from '../../components/RouteMap.vue'
 import { formatPercent, newIdempotencyKey, sleep, toDateString } from '../../utils/format'
-import { EVENT_STATUS, severityText } from '../../utils/labels'
+import { boxAround, distanceMeters, type Point } from '../../utils/geo'
+import { EVENT_STATUS, distanceText, severityText } from '../../utils/labels'
 import { requireLogin } from '../../utils/session'
 
 /*
  * 随手拍（FR-U02，规划 §7.4）：拍照 → 定位 → 上传建草稿 → 轮询 AI 结论 → 用户确认或修正 → 提交融合。
  * 照片和定位都就绪后自动上传，少一步操作，也让“拍照后 8 秒内看到 AI 结论”（M2）更容易达到。
  * 定位统一取 WGS-84 并声明 crs=WGS84（铁律 1）：H5 浏览器给的就是 WGS-84，小程序也支持。
+ * 确认这一步按 GCJ-02 取回草稿，在地图上画定位点和精度圈；定位偏了可以点地图校正（FR-U03），
+ * 校正点按 GCJ-02 交给后端，由后端换算、核对离定位点不超过 200 米，来源记为 MANUAL。
  */
 type Step = 'capture' | 'uploading' | 'recognizing' | 'confirm' | 'done'
 
@@ -29,6 +33,12 @@ const POLL_INTERVAL_MS = 1000
 const MAX_END_DAYS = 90
 const DAY_MS = 24 * 3600 * 1000
 const SEVERITIES = [1, 2, 3, 4, 5]
+/** 核对位置的地图用 GCJ-02（两端的地图都是），坐标由后端按 crs 换算 */
+const MAP_CRS = 'GCJ02'
+/** 地图上校正位置最多挪多远（米），与后端一致 */
+const MAX_CORRECTION_M = 200
+/** 核对位置的地图至少框住定位点周围多远（米） */
+const MAP_MIN_RADIUS_M = 40
 /** 手动填坐标只在开发模式出现：电脑浏览器、模拟器没有定位时测试用，正式版本不显示。 */
 const DEV = import.meta.env.DEV
 
@@ -52,6 +62,8 @@ const severityTouched = ref(false)
 const expectedEnd = ref<number | string>('')
 const submitting = ref(false)
 const result = ref<SubmitResult | null>(null)
+/** 用户在地图上点的位置（GCJ-02）；没校正时为 null */
+const corrected = ref<Point | null>(null)
 
 let idempotencyKey = ''
 let uploadStartedAt = 0
@@ -89,6 +101,26 @@ const manualFix = computed<Fix | null>(() => {
 })
 const effectiveFix = computed(() => fix.value ?? manualFix.value)
 const canUpload = computed(() => step.value === 'capture' && !!photoPath.value && !!effectiveFix.value)
+
+/** 定位点（GCJ-02）：确认这一步按 GCJ-02 取回的草稿位置 */
+const gnssPoint = computed<Point | null>(() => {
+  const r = report.value
+  return r && r.crs === MAP_CRS ? { lng: r.lng, lat: r.lat } : null
+})
+const movedMeters = computed(() => (corrected.value && gnssPoint.value ? distanceMeters(gnssPoint.value, corrected.value) : 0))
+const locationPoints = computed<MapPoint[]>(() => {
+  const p = corrected.value ?? gnssPoint.value
+  return p ? [{ id: 1, lng: p.lng, lat: p.lat, kind: 'event', label: corrected.value ? '障碍位置（已校正）' : '障碍位置' }] : []
+})
+const accuracyCircle = computed(() => {
+  const g = gnssPoint.value
+  const accuracy = report.value?.accuracyM
+  return g && accuracy ? { lng: g.lng, lat: g.lat, radius: accuracy } : null
+})
+const locationFocus = computed(() => {
+  const g = gnssPoint.value
+  return g ? boxAround(g, Math.max(report.value?.accuracyM ?? 0, MAP_MIN_RADIUS_M)) : null
+})
 
 const resultText = computed(() => {
   const f = result.value?.fusion
@@ -198,13 +230,22 @@ async function waitForAi(id: number): Promise<void> {
       return
     }
     await sleep(POLL_INTERVAL_MS)
-    current = await getReport(id, 'WGS84')
+    current = await getReport(id, MAP_CRS)
     report.value = current
   }
   if (disposed || !current) {
     return
   }
   aiSeconds.value = (Date.now() - uploadStartedAt) / 1000
+  if (current.crs !== MAP_CRS) {
+    // 识别得快、一次也没轮询时，手里是建草稿返回的 WGS-84 坐标；核对位置的地图要 GCJ-02
+    try {
+      current = await getReport(id, MAP_CRS)
+      report.value = current
+    } catch {
+      // 拿不到就不显示核对位置的地图，照常确认提交
+    }
+  }
   enterConfirm(current)
 }
 
@@ -229,6 +270,24 @@ function enterConfirm(r: ReportView): void {
   step.value = 'confirm'
 }
 
+/** 点地图校正位置：离定位点太远的不收（多半点错了地方，后端也会拒绝）。 */
+function onPickLocation(p: Point): void {
+  const fixPoint = gnssPoint.value
+  if (step.value !== 'confirm' || !fixPoint) {
+    return
+  }
+  const d = distanceMeters(fixPoint, p)
+  if (d > MAX_CORRECTION_M) {
+    toast.warning(`离定位点约 ${distanceText(d)}，超过 ${MAX_CORRECTION_M} 米，请点障碍所在的地方`)
+    return
+  }
+  corrected.value = p
+}
+
+function restoreFix(): void {
+  corrected.value = null
+}
+
 /** 用户改了类型、又没手动调过严重度时，严重度跟着换成新类型的默认值。 */
 function onTypeConfirm(): void {
   if (!severityTouched.value && selectedType.value) {
@@ -246,10 +305,12 @@ async function onSubmit(): Promise<void> {
   }
   submitting.value = true
   try {
+    const c = corrected.value
     result.value = await submitReport(report.value.id, {
       typeCode: typeCode.value,
       severity: severity.value,
       expectedEndDate: typeof expectedEnd.value === 'number' ? toDateString(expectedEnd.value) : undefined,
+      ...(c ? { lng: c.lng, lat: c.lat, crs: MAP_CRS } : {}),
     })
     step.value = 'done'
   } catch (e) {
@@ -268,6 +329,7 @@ function reset(): void {
   aiTimedOut.value = false
   typeCode.value = ''
   expectedEnd.value = ''
+  corrected.value = null
   errorText.value = ''
   idempotencyKey = ''
   // 人可能已经走开了，下一张重新定位
@@ -307,6 +369,16 @@ function isLive(status: string): boolean {
         <text class="error">{{ locError }}</text>
         <wd-button size="small" plain @click="locate">重新定位</wd-button>
       </view>
+      <!-- 核对位置（FR-U03）：地图只是辅助，校正与否都有文字说明；读屏用户沿用定位点 -->
+      <template v-if="step === 'confirm' && gnssPoint">
+        <text class="muted small">定位偏了（比如偏到马路对面）时，点一下地图上障碍所在的地方；蓝色圆圈是定位的误差范围。</text>
+        <RouteMap :points="locationPoints" :focus-box="locationFocus" :circle="accuracyCircle"
+                  aria-label="障碍位置地图，可以点地图校正位置，位置说明在地图下方" @pick="onPickLocation" />
+        <view class="inline-row" aria-live="polite">
+          <text>{{ corrected ? `已校正到你点的位置，离定位点约 ${distanceText(movedMeters)}` : '用的是定位点' }}</text>
+          <wd-button v-if="corrected" size="small" plain @click="restoreFix">恢复定位点</wd-button>
+        </view>
+      </template>
       <view v-if="DEV && !fix" class="manual">
         <text class="muted small">开发模式：没有定位时可手动填 WGS-84 坐标（正式版本不显示）</text>
         <wd-input v-model="manualLng" label="经度" label-width="56px" placeholder="例如 116.404" />
