@@ -42,7 +42,7 @@ class ReportAiProcessorTest {
         when(types.findAll()).thenReturn(List.of());
         when(reports.findById(7L)).thenReturn(Optional.of(new ReportRepository.ReportRow(7L, 1L, "AI_PENDING",
                 116.4, 39.9, 5.0, null, null, null, null, null, null, null, null, OffsetDateTime.now(), RAW_KEY,
-                null, null)));
+                null, null, "GNSS")));
         when(storage.get("raw", RAW_KEY)).thenReturn(new byte[] {9});
         return new ReportAiProcessor(reports, storage, props, ai, types, new ObjectMapper(), Runnable::run,
                 new AiProperties(AiProperties.Mode.PYTHON, false, null, null, null));

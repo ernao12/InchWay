@@ -1481,6 +1481,21 @@ export interface components {
              * @description 预计结束日期（施工围挡等有期限的障碍可填，北京时间当天结束）
              */
             expectedEndDate?: string;
+            /**
+             * Format: double
+             * @description 在地图上校正后的经度；不校正时不填，用建草稿时的定位点。要和 lat 同时给，离定位点不超过 200 米
+             */
+            lng?: number | null;
+            /**
+             * Format: double
+             * @description 在地图上校正后的纬度
+             */
+            lat?: number | null;
+            /**
+             * @description lng、lat 的坐标系：GCJ02（默认）或 WGS84
+             * @example GCJ02
+             */
+            crs?: string | null;
         };
         ApiResponseSubmitResult: {
             code: string;
@@ -1576,9 +1591,14 @@ export interface components {
             crs: string;
             /**
              * Format: double
-             * @description 定位精度（米）
+             * @description 定位精度（米）；在地图上校正过的记为点选的误差 5 米
              */
             accuracyM: number | null;
+            /**
+             * @description 位置来源：GNSS 手机定位，MANUAL 用户在地图上校正（FR-U03）
+             * @example GNSS
+             */
+            locSource: string | null;
             /** @description AI 识别结果；识别中为 null */
             ai: components["schemas"]["AiView"] | null;
             /** @description 用户确认后的类型 */

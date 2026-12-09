@@ -19,7 +19,7 @@ public class ReportRepository {
             SELECT r.id, r.user_id, r.status, ST_X(r.geom) AS lng, ST_Y(r.geom) AS lat, r.accuracy_m, r.heading_deg,
                    r.ai_result::text AS ai_result, r.ai_model, r.ai_prob, r.user_type_code, r.user_severity,
                    r.reported_end_at, r.event_id, r.created_at, m.object_key_raw AS media_key,
-                   m.object_key_public AS media_public_key, m.phash
+                   m.object_key_public AS media_public_key, m.phash, r.loc_source
             FROM obstacle_report r
             LEFT JOIN LATERAL (
                 SELECT object_key_raw, object_key_public, phash FROM report_media WHERE report_id = r.id ORDER BY id LIMIT 1
@@ -36,7 +36,7 @@ public class ReportRepository {
     public record ReportRow(long id, long userId, String status, double lng, double lat, Double accuracyM,
                             Double headingDeg, String aiResult, String aiModel, Double aiProb, String userTypeCode,
                             Integer userSeverity, LocalDate reportedEndAt, Long eventId, OffsetDateTime createdAt,
-                            String mediaKey, String mediaPublicKey, Long phash) {
+                            String mediaKey, String mediaPublicKey, Long phash, String locSource) {
     }
 
     public long insertDraft(long userId, LngLat p, Double accuracyM, Double headingDeg, String idempotencyKey,
@@ -52,6 +52,30 @@ public class ReportRepository {
                 .param("accuracy", accuracyM).param("heading", headingDeg).param("key", idempotencyKey)
                 .param("now", now)
                 .query(Long.class).single();
+    }
+
+    /**
+     * 地图校正（FR-U03）：换成用户在地图上点的位置，来源记为 MANUAL，精度记为点选的误差。
+     * 只改还没提交的上报，返回是否改到了（并发重复提交时为 false）。
+     */
+    public boolean correctLocation(long id, LngLat p, double accuracyM) {
+        return jdbc.sql("""
+                        UPDATE obstacle_report SET geom = ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), accuracy_m = :accuracy,
+                            loc_source = 'MANUAL'
+                        WHERE id = :id AND status IN ('AI_DONE', 'AI_FAILED')
+                        """)
+                .param("lng", p.lng()).param("lat", p.lat()).param("accuracy", accuracyM).param("id", id)
+                .update() == 1;
+    }
+
+    /** 上报现在的位置到某点的球面距离（米），和附近查询一样用 PostGIS 的 geography 算。 */
+    public double distanceM(long id, LngLat p) {
+        return jdbc.sql("""
+                        SELECT ST_Distance(geom::geography, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography)
+                        FROM obstacle_report WHERE id = :id
+                        """)
+                .param("lng", p.lng()).param("lat", p.lat()).param("id", id)
+                .query(Double.class).single();
     }
 
     public void insertMedia(long reportId, StoredMedia m, OffsetDateTime now) {
@@ -166,6 +190,7 @@ public class ReportRepository {
                 rs.getObject("ai_prob", Double.class), rs.getString("user_type_code"),
                 rs.getObject("user_severity", Integer.class), rs.getObject("reported_end_at", LocalDate.class),
                 rs.getObject("event_id", Long.class), rs.getObject("created_at", OffsetDateTime.class),
-                rs.getString("media_key"), rs.getString("media_public_key"), rs.getObject("phash", Long.class));
+                rs.getString("media_key"), rs.getString("media_public_key"), rs.getObject("phash", Long.class),
+                rs.getString("loc_source"));
     }
 }

@@ -13,7 +13,9 @@ public record ReportView(
         @Schema(description = "经度") double lng,
         @Schema(description = "纬度") double lat,
         @Schema(description = "坐标系", example = "GCJ02") String crs,
-        @Schema(description = "定位精度（米）", nullable = true) Double accuracyM,
+        @Schema(description = "定位精度（米）；在地图上校正过的记为点选的误差 5 米", nullable = true) Double accuracyM,
+        @Schema(description = "位置来源：GNSS 手机定位，MANUAL 用户在地图上校正（FR-U03）", example = "GNSS", nullable = true)
+        String locSource,
         @Schema(description = "AI 识别结果；识别中为 null", nullable = true) AiView ai,
         @Schema(description = "用户确认后的类型", nullable = true) String userTypeCode,
         @Schema(description = "用户确认后的严重等级", nullable = true) Integer userSeverity,

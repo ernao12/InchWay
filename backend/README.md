@@ -6,7 +6,7 @@ Maven 多模块，模块划分见规划 §4.4。Java 17，Spring Boot 3.5.16。
 |---|---|---|
 | `inchway-common` | 统一响应 `ApiResponse`、错误码 `ErrorCode`、业务异常、分页；坐标转换 `CoordTransformer`（WGS-84 ↔ GCJ-02，铁律 1）；本地平面坐标系 `LocalProjection`（按经度自动选 CGCS2000 3 度带）。纯 Java | 15 个测试 |
 | `fusion-core` | ★ 可信度融合引擎（规划 §6.2）：对数几率融合、类型半衰期衰减、迟滞状态机、有期限事件、上报者信誉。纯 Java，不依赖 Spring（铁律 3），生产与仿真共用 | 34 个测试（含 4 个 jqwik 属性测试，每个 300 组随机输入） |
-| `inchway-server` | Spring Boot 应用：全局时钟、追踪号、统一异常处理、OpenAPI；Flyway 迁移 V1 建表、V2 可信度函数、V3 分类种子、V4 用户与组织；分类接口；登录鉴权（Sa-Token）与演示账号；对象存储（S3 协议）；AI 网关（mock / python / direct / auto）；随手拍上报链路与附近查询；公众端事件详情与“还在吗？”反馈（复核证实障碍还在时，给说“没了”的人回写信誉）；管理端事件地图（按可视范围查询、活事件外包框）；人工复核（队列、结论融合、信誉回写、打码图与 pHash 入库、看原图审计，V5 迁移）；事件可信度时间线；演示时钟（DEMO_CLOCK_ENABLED）；工单闭环（V6 迁移）；统计看板接口（V7 索引）；画像路由（V8 代价函数、路网吸附、地铁站出入口推荐）；登录会话存 Redis；求助（V9，Redis GEO 匹配、WebSocket 推送）；志愿者申请与审核、用户与角色管理（V10，审核和改角色记审计日志）；试点片区（V11）、边的来源（V12）与试点路网（`R__pilot_network.sql`，由 network-import 生成），管理端路网图层接口 | 109 个测试（其中 69 个要连数据库和 Redis，其中 24 个还要连 RustFS；试点路网验收见 `PilotNetworkDbTest`） |
+| `inchway-server` | Spring Boot 应用：全局时钟、追踪号、统一异常处理、OpenAPI；Flyway 迁移 V1 建表、V2 可信度函数、V3 分类种子、V4 用户与组织；分类接口；登录鉴权（Sa-Token）与演示账号；对象存储（S3 协议）；AI 网关（mock / python / direct / auto）；随手拍上报链路（提交时可在地图上校正位置）与附近查询；公众端事件详情与“还在吗？”反馈（复核证实障碍还在时，给说“没了”的人回写信誉）；管理端事件地图（按可视范围查询、活事件外包框）；人工复核（队列、结论融合、信誉回写、打码图与 pHash 入库、看原图审计，V5 迁移）；事件可信度时间线；演示时钟（DEMO_CLOCK_ENABLED）；工单闭环（V6 迁移）；统计看板接口（V7 索引）；画像路由（V8 代价函数、路网吸附、地铁站出入口推荐）；登录会话存 Redis；求助（V9，Redis GEO 匹配、WebSocket 推送）；志愿者申请与审核、用户与角色管理（V10，审核和改角色记审计日志）；试点片区（V11）、边的来源（V12）与试点路网（`R__pilot_network.sql`，由 network-import 生成），管理端路网图层接口 | 113 个测试（其中 73 个要连数据库和 Redis，其中 28 个还要连 RustFS；试点路网验收见 `PilotNetworkDbTest`） |
 | `network-import` | 试点路网导入命令行（规划 §5.6）：OSM 数据 + 公开的地铁站设施信息 → 步行路网 → Flyway 可重复迁移脚本 `R__pilot_network.sql`；用法见 `data/pilot/README.md` | 19 个单元测试 |
 | `fusion-sim` | 仿真回放命令行（规划 §6.2.9） | 待建 |
 
@@ -64,7 +64,7 @@ java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
 |---|---|
 | `POST /api/v1/reports/drafts` | multipart：`photo` + `lng`、`lat`、`crs`（默认 GCJ02）、`accuracy`、`heading`；请求头必带 `Idempotency-Key`。存照片、建草稿（AI_PENDING），后台开始识别 |
 | `GET /api/v1/reports/{id}` | 轮询识别结果（AI_DONE / AI_FAILED）；只能看自己的，审核员可看全部；带原图的 15 分钟临时链接 |
-| `POST /api/v1/reports/{id}/submit` | 确认或修正类型、等级（施工可填 `expectedEndDate`）后提交：半径 max(15 m, 2σ) 内找同大类的活事件合并，没有就新建，90 天内同位置出现过记一次复发 |
+| `POST /api/v1/reports/{id}/submit` | 确认或修正类型、等级（施工可填 `expectedEndDate`）后提交：半径 max(15 m, 2σ) 内找同大类的活事件合并，没有就新建，90 天内同位置出现过记一次复发。可带在地图上校正的位置 `lng`、`lat`、`crs`（FR-U03）：离定位点 200 米以内才收，位置来源记为 MANUAL、精度记为 5 米（关联半径因此是 15 米），关联和融合都按校正后的位置算 |
 | `GET /api/v1/reports/mine` | 我的上报 |
 | `GET /api/v1/events/nearby` | 附近的活事件，可信度用数据库函数按当前时刻现算 |
 | `GET /api/v1/events/{id}` | 事件详情（公众端）：类型、严重度、状态、可信度，上报、确认、否认次数，我上次的反馈和下次可以反馈的时间；坐标按 `crs` 返回 |

@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,12 @@ public class ReportService {
     static final ZoneId CHINA = ZoneId.of("Asia/Shanghai");
 
     private static final Set<String> REVIEWER_ROLES = Set.of("SUPER_ADMIN", "OPERATOR", "REVIEWER");
+
+    /** 地图校正最多挪多远（米），再远多半是点错了地方（FR-U03）。 */
+    static final double MAX_CORRECTION_M = 200;
+
+    /** 校正后的位置误差（米）：地图上点选的误差，关联半径因此取下限 15 米（规划 §6.1.3：手动校正最可靠）。 */
+    static final double MANUAL_ACCURACY_M = 5;
 
     private final ReportRepository reports;
     private final MediaService media;
@@ -130,11 +137,16 @@ public class ReportService {
         int severity = req.severity() == null ? type.defaultSeverity() : req.severity();
         double reliability = reputations.find(userId).reliability();
         Instant now = clock.instant();
+        // 地图校正（FR-U03）：用户点的位置代替定位点，关联和融合都按校正后的位置算
+        LngLat corrected = correctedPoint(r, req);
+        LngLat point = corrected != null ? corrected : new LngLat(r.lng(), r.lat());
+        Double accuracyM = corrected != null ? MANUAL_ACCURACY_M : r.accuracyM();
 
         if ("AI_FAILED".equals(r.status())) {
             // AI 识别失败：先进复核队列，审核通过前不参与融合（规划 v1.14）
             List<ReviewReason> reasons = ReviewPolicy.forAiFailed(severity, reliability);
             tx.executeWithoutResult(status -> {
+                applyCorrection(r.id(), corrected);
                 if (!reports.markInReview(r.id(), typeCode, severity, req.expectedEndDate())) {
                     throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
                 }
@@ -147,7 +159,8 @@ public class ReportService {
         String aiTypeCode = aiViews.suggestedTypeCode(r.aiResult());
         // 融合、标记已提交、建复核任务在同一个事务里：重复提交时整体回滚，不会融合两次
         return tx.execute(status -> {
-            FusionOutcome outcome = fusion.fuseReport(r.id(), userId, new LngLat(r.lng(), r.lat()), r.accuracyM(),
+            applyCorrection(r.id(), corrected);
+            FusionOutcome outcome = fusion.fuseReport(r.id(), userId, point, accuracyM,
                     typeCode, severity, aiProb, reliability, expectedEndInstant(req.expectedEndDate()));
             if (!reports.markSubmitted(r.id(), outcome.merged(), typeCode, severity, req.expectedEndDate(),
                     outcome.eventId())) {
@@ -161,6 +174,33 @@ public class ReportService {
             }
             return new SubmitResult(r.id(), outcome.merged() ? "MERGED" : "SUBMITTED", outcome, reasons);
         });
+    }
+
+    /**
+     * 校正位置：经纬度要么都给、要么都不给；转成 WGS-84 后离定位点超过 200 米时拒绝。
+     * 没校正时返回 null。
+     */
+    private LngLat correctedPoint(ReportRepository.ReportRow r, SubmitRequest req) {
+        if (req.lng() == null && req.lat() == null) {
+            return null;
+        }
+        if (req.lng() == null || req.lat() == null) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "校正位置要同时给经度和纬度");
+        }
+        LngLat wgs = CoordTransformer.toWgs84(new LngLat(req.lng(), req.lat()), Crs.parse(req.crs()));
+        double moved = reports.distanceM(r.id(), wgs);
+        if (moved > MAX_CORRECTION_M) {
+            throw new BizException(ErrorCode.PARAM_INVALID, String.format(Locale.ROOT,
+                    "校正后的位置离定位点约 %.0f 米，超过 %.0f 米：请确认点对了地方，或回到现场重拍", moved, MAX_CORRECTION_M));
+        }
+        return wgs;
+    }
+
+    /** 写入校正后的位置（没校正时什么也不做）；上报已经提交过（并发重复提交）时抛错，整个事务回滚。 */
+    private void applyCorrection(long reportId, LngLat corrected) {
+        if (corrected != null && !reports.correctLocation(reportId, corrected, MANUAL_ACCURACY_M)) {
+            throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
+        }
     }
 
     public PageResult<ReportView> mine(long userId, int page, int size, Crs crs) {
@@ -183,7 +223,8 @@ public class ReportService {
         LngLat p = CoordTransformer.fromWgs84(new LngLat(r.lng(), r.lat()), crs);
         String photoUrl = r.mediaKey() == null ? null
                 : storage.presignGet(storageProperties.rawBucket(), r.mediaKey(), storageProperties.presignTtl()).toString();
-        return new ReportView(r.id(), r.status(), p.lng(), p.lat(), crs.name(), r.accuracyM(), aiViews.toView(r.aiResult()),
+        return new ReportView(r.id(), r.status(), p.lng(), p.lat(), crs.name(), r.accuracyM(), r.locSource(),
+                aiViews.toView(r.aiResult()),
                 r.userTypeCode(), r.userSeverity(), r.reportedEndAt(), r.eventId(), photoUrl, r.createdAt());
     }
 
