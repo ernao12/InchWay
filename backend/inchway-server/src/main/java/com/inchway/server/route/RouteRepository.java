@@ -73,37 +73,57 @@ public class RouteRepository {
      * @param hlEndHours 有期限事件到期后的半衰期（小时），fn_credibility 的参数
      */
     static String profileEdges(Profile profile, Instant now, double hlEndHours) {
-        return """
-                WITH pen AS (
-                    SELECT o.edge_id,
-                           bool_or(o.status = 'ACTIVE' AND t.profile_effect ->> '%1$s' = 'BLOCK') AS blocked,
-                           exp(sum(ln(1 + (x.m - 1) * x.p))) AS factor
-                    FROM obstacle_event o
-                    JOIN obstacle_type t ON t.code = o.type_code
-                    CROSS JOIN LATERAL (
-                        SELECT CASE t.profile_effect ->> '%1$s'
-                                   WHEN 'BLOCK' THEN %4$s
-                                   WHEN 'SLOPE_RULE' THEN %5$s
-                                   ELSE coalesce(CAST(t.profile_effect ->> '%1$s' AS double precision), 1) END AS m,
-                               fn_credibility(o.log_odds, o.log_odds_at, o.status, t.prior, t.half_life_hours,
-                                              o.expected_end_at, TIMESTAMPTZ '%2$s', %3$s) AS p) x
-                    WHERE o.status IN ('PENDING', 'ACTIVE') AND o.edge_id IS NOT NULL AND t.affects_routing
-                    GROUP BY o.edge_id
-                )
-                SELECT e.id, e.source, e.target,
-                       CASE WHEN f.fwd < 0 OR coalesce(pen.blocked, FALSE) OR coalesce(ep.blocked, FALSE) THEN -1
-                            ELSE (e.length_m + fn_edge_extra_m(e.edge_type, e.signal)) * f.fwd
-                                 * coalesce(pen.factor, 1) * coalesce(ep.factor, 1) END AS cost,
-                       CASE WHEN f.rev < 0 OR coalesce(pen.blocked, FALSE) OR coalesce(ep.blocked, FALSE) THEN -1
-                            ELSE (e.length_m + fn_edge_extra_m(e.edge_type, e.signal)) * f.rev
-                                 * coalesce(pen.factor, 1) * coalesce(ep.factor, 1) END AS reverse_cost
-                FROM ped_edge e
-                CROSS JOIN LATERAL (SELECT fn_edge_factor(e, '%1$s', 1) AS fwd,
-                                           fn_edge_factor(e, '%1$s', -1) AS rev) f
-                LEFT JOIN pen ON pen.edge_id = e.id
-                LEFT JOIN edge_penalty ep ON ep.edge_id = e.id AND ep.profile = '%1$s'
-                """.formatted(profile.name(), now.toString(), hlEndHours, SOFT_BLOCK_FACTOR, SLOPE_RULE_FACTOR);
+        String pen = EVENT_PENALTY.formatted(profile.name(), now.toString(), hlEndHours, SOFT_BLOCK_FACTOR,
+                SLOPE_RULE_FACTOR);
+        return PROFILE_EDGES.formatted(profile.name(), pen);
     }
+
+    /**
+     * 同一画像、不考虑障碍的边 SQL（人工封闭照算）：和 {@link #profileEdges} 只差障碍惩罚，
+     * 用来判断一次规划是不是因为障碍改了道（FR-U04 帮助绕行）。
+     */
+    static String profileEdgesIgnoringEvents(Profile profile) {
+        return PROFILE_EDGES.formatted(profile.name(), NO_EVENT_PENALTY);
+    }
+
+    /** 活事件对边的惩罚（WITH 里的 pen）：生效的阻断类不可通行，其余按可信度加权的倍率连乘。 */
+    private static final String EVENT_PENALTY = """
+            pen AS (
+                SELECT o.edge_id,
+                       bool_or(o.status = 'ACTIVE' AND t.profile_effect ->> '%1$s' = 'BLOCK') AS blocked,
+                       exp(sum(ln(1 + (x.m - 1) * x.p))) AS factor
+                FROM obstacle_event o
+                JOIN obstacle_type t ON t.code = o.type_code
+                CROSS JOIN LATERAL (
+                    SELECT CASE t.profile_effect ->> '%1$s'
+                               WHEN 'BLOCK' THEN %4$s
+                               WHEN 'SLOPE_RULE' THEN %5$s
+                               ELSE coalesce(CAST(t.profile_effect ->> '%1$s' AS double precision), 1) END AS m,
+                           fn_credibility(o.log_odds, o.log_odds_at, o.status, t.prior, t.half_life_hours,
+                                          o.expected_end_at, TIMESTAMPTZ '%2$s', %3$s) AS p) x
+                WHERE o.status IN ('PENDING', 'ACTIVE') AND o.edge_id IS NOT NULL AND t.affects_routing
+                GROUP BY o.edge_id
+            )""";
+
+    /** 不考虑障碍：pen 是空表。 */
+    private static final String NO_EVENT_PENALTY = "pen AS (SELECT CAST(NULL AS bigint) AS edge_id, FALSE AS blocked, "
+            + "CAST(1 AS double precision) AS factor WHERE FALSE)";
+
+    private static final String PROFILE_EDGES = """
+            WITH %2$s
+            SELECT e.id, e.source, e.target,
+                   CASE WHEN f.fwd < 0 OR coalesce(pen.blocked, FALSE) OR coalesce(ep.blocked, FALSE) THEN -1
+                        ELSE (e.length_m + fn_edge_extra_m(e.edge_type, e.signal)) * f.fwd
+                             * coalesce(pen.factor, 1) * coalesce(ep.factor, 1) END AS cost,
+                   CASE WHEN f.rev < 0 OR coalesce(pen.blocked, FALSE) OR coalesce(ep.blocked, FALSE) THEN -1
+                        ELSE (e.length_m + fn_edge_extra_m(e.edge_type, e.signal)) * f.rev
+                             * coalesce(pen.factor, 1) * coalesce(ep.factor, 1) END AS reverse_cost
+            FROM ped_edge e
+            CROSS JOIN LATERAL (SELECT fn_edge_factor(e, '%1$s', 1) AS fwd,
+                                       fn_edge_factor(e, '%1$s', -1) AS rev) f
+            LEFT JOIN pen ON pen.edge_id = e.id
+            LEFT JOIN edge_penalty ep ON ep.edge_id = e.id AND ep.profile = '%1$s'
+            """;
 
     /** 普通最短路的边 SQL：只按长度，不看画像和障碍；扶梯仍只能顺着运行方向走。 */
     static final String SHORTEST_EDGES = """

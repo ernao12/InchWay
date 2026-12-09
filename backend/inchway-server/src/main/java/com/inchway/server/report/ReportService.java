@@ -23,8 +23,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -116,10 +118,14 @@ public class ReportService {
     }
 
     public ReportView get(long reportId, long viewerId, Crs crs) {
-        ReportRepository.ReportRow r = reports.findById(reportId)
+        return view(findVisible(reportId, viewerId), crs);
+    }
+
+    /** 查看者能看到的上报：自己的，或者查看者是审核员、运营、超级管理员；看不到时和不存在一样报 404。 */
+    ReportRepository.ReportRow findVisible(long reportId, long viewerId) {
+        return reports.findById(reportId)
                 .filter(row -> row.userId() == viewerId || isReviewer())
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "上报不存在"));
-        return view(r, crs);
     }
 
     public SubmitResult submit(long reportId, long userId, SubmitRequest req) {
@@ -137,6 +143,7 @@ public class ReportService {
         int severity = req.severity() == null ? type.defaultSeverity() : req.severity();
         double reliability = reputations.find(userId).reliability();
         Instant now = clock.instant();
+        OffsetDateTime submittedAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
         // 地图校正（FR-U03）：用户点的位置代替定位点，关联和融合都按校正后的位置算
         LngLat corrected = correctedPoint(r, req);
         LngLat point = corrected != null ? corrected : new LngLat(r.lng(), r.lat());
@@ -147,7 +154,7 @@ public class ReportService {
             List<ReviewReason> reasons = ReviewPolicy.forAiFailed(severity, reliability);
             tx.executeWithoutResult(status -> {
                 applyCorrection(r.id(), corrected);
-                if (!reports.markInReview(r.id(), typeCode, severity, req.expectedEndDate())) {
+                if (!reports.markInReview(r.id(), typeCode, severity, req.expectedEndDate(), submittedAt)) {
                     throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
                 }
                 reviews.insertReportTask(r.id(), reasons, now);
@@ -163,14 +170,15 @@ public class ReportService {
             FusionOutcome outcome = fusion.fuseReport(r.id(), userId, point, accuracyM,
                     typeCode, severity, aiProb, reliability, expectedEndInstant(req.expectedEndDate()));
             if (!reports.markSubmitted(r.id(), outcome.merged(), typeCode, severity, req.expectedEndDate(),
-                    outcome.eventId())) {
+                    outcome.eventId(), submittedAt)) {
                 throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
             }
             List<ReviewReason> reasons = outcome.eventStatus().isLive()
                     ? ReviewPolicy.afterFusion(severity, outcome.credibility(), reliability, aiTypeCode, typeCode)
                     : List.of();
             if (!reasons.isEmpty()) {
-                reviews.upsertEventTask(r.id(), outcome.eventId(), reasons, now);
+                // 取融合之后的时刻：时间线上先有事件（状态变化记在融合时），再进复核
+                reviews.upsertEventTask(r.id(), outcome.eventId(), reasons, clock.instant());
             }
             return new SubmitResult(r.id(), outcome.merged() ? "MERGED" : "SUBMITTED", outcome, reasons);
         });
@@ -207,9 +215,16 @@ public class ReportService {
         if (page < 1 || size < 1 || size > 50) {
             throw new BizException(ErrorCode.PARAM_INVALID, "page 从 1 开始，size 取 1–50");
         }
-        List<ReportView> records = reports.findByUser(userId, size, (long) (page - 1) * size).stream()
-                .map(r -> view(r, crs)).toList();
+        List<ReportRepository.ReportRow> rows = reports.findByUser(userId, size, (long) (page - 1) * size);
+        Map<Long, Long> detours = reports.detourCounts(rows.stream().map(ReportRepository.ReportRow::id).toList());
+        List<ReportView> records = rows.stream()
+                .map(r -> view(r, crs, detours.getOrDefault(r.id(), 0L))).toList();
         return new PageResult<>(records, reports.countByUser(userId));
+    }
+
+    /** “我的上报”页顶部的汇总：上报条数，和合计帮助路线绕开障碍的次数（FR-U04）。 */
+    public MyReportSummary summary(long userId) {
+        return new MyReportSummary(reports.countByUser(userId), reports.detourTotal(userId));
     }
 
     private ReportView replay(ReportRepository.ReportRow r, long userId, Crs crs) {
@@ -220,12 +235,17 @@ public class ReportService {
     }
 
     private ReportView view(ReportRepository.ReportRow r, Crs crs) {
+        return view(r, crs, null);
+    }
+
+    private ReportView view(ReportRepository.ReportRow r, Crs crs, Long detourCount) {
         LngLat p = CoordTransformer.fromWgs84(new LngLat(r.lng(), r.lat()), crs);
         String photoUrl = r.mediaKey() == null ? null
                 : storage.presignGet(storageProperties.rawBucket(), r.mediaKey(), storageProperties.presignTtl()).toString();
         return new ReportView(r.id(), r.status(), p.lng(), p.lat(), crs.name(), r.accuracyM(), r.locSource(),
                 aiViews.toView(r.aiResult()),
-                r.userTypeCode(), r.userSeverity(), r.reportedEndAt(), r.eventId(), photoUrl, r.createdAt());
+                r.userTypeCode(), r.userSeverity(), r.reportedEndAt(), r.eventId(), photoUrl, r.createdAt(),
+                detourCount);
     }
 
     private static boolean isReviewer() {

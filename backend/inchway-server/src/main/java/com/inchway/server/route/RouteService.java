@@ -22,10 +22,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -34,6 +37,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class RouteService {
+
+    private static final Logger log = LoggerFactory.getLogger(RouteService.class);
 
     /** 起终点离路网最近的节点超过这个距离就不规划（多半是不在试点范围里）。 */
     static final double MAX_SNAP_M = 300;
@@ -45,14 +50,17 @@ public class RouteService {
     private final RouteRepository routes;
     private final Clock clock;
     private final FusionParams params;
+    private final RouteDetourRecorder detours;
 
-    public RouteService(RouteRepository routes, Clock clock, FusionParams params) {
+    public RouteService(RouteRepository routes, Clock clock, FusionParams params, RouteDetourRecorder detours) {
         this.routes = routes;
         this.clock = clock;
         this.params = params;
+        this.detours = detours;
     }
 
-    public RoutePlan plan(PlanRequest req) {
+    /** @param userId 规划的人：只用来给“帮助绕行”去重、排除自己上报的事件，不随记录保存 */
+    public RoutePlan plan(PlanRequest req, long userId) {
         Crs crs = Crs.parse(req.crs());
         boolean toStation = req.stationName() != null && !req.stationName().isBlank();
         if (toStation == (req.to() != null)) {
@@ -83,6 +91,14 @@ public class RouteService {
 
         List<RouteRepository.PathRow> profileRows = end == null ? List.of() : routes.path(edges, start, end);
         RouteView route = profileRows.isEmpty() ? null : view(profileRows, profile, now, hlEnd, crs, false);
+        if (route != null) {
+            try {
+                recordDetours(userId, profile, start, end, route, now, hlEnd);
+            } catch (RuntimeException e) {
+                // 绕行统计只是附带的，算不出来不影响规划
+                log.warn("没能统计这次规划绕开的障碍：{}", e.getMessage());
+            }
+        }
 
         boolean compare = req.compare() == null || req.compare();
         Long shortestEnd = toStation ? station.nearestHallByLength(start) : end;
@@ -179,6 +195,30 @@ public class RouteService {
                 .map(e -> routeEvent(e, crs))
                 .toList();
         return new RouteView(length, lengthOnly ? length : cost, path.toArray(new double[0][]), segments, events);
+    }
+
+    /**
+     * 帮助绕行（FR-U04）：同一画像不考虑障碍时会走的路线上、实际路线没有经过的活事件，算这次规划因为它们改了道。
+     * 和返回给界面的“避开的障碍”（对比普通最短路）不同：最短路上的台阶轮椅本来就不走，台阶上的障碍不算轮椅绕开的。
+     * 终点是地铁站时，按实际路线选中的站厅比较。
+     */
+    private void recordDetours(long userId, Profile profile, long start, long end, RouteView route, Instant now,
+                               double hlEnd) {
+        List<RouteRepository.PathRow> baseline = routes.path(RouteRepository.profileEdgesIgnoringEvents(profile),
+                start, end);
+        if (baseline.isEmpty()) {
+            return;
+        }
+        Set<Long> onRoute = route.events().stream().map(RouteEvent::eventId).collect(Collectors.toSet());
+        List<Long> baselineEdges = baseline.stream().map(RouteRepository.PathRow::edgeId).toList();
+        Set<Long> detoured = routes.liveEventsOnEdges(baselineEdges, profile, now, hlEnd).stream()
+                .filter(e -> affects(e.effect()))
+                .map(RouteRepository.EventRow::eventId)
+                .filter(id -> !onRoute.contains(id))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (!detoured.isEmpty()) {
+            detours.record(userId, profile, detoured, now);
+        }
     }
 
     /** 分类表里该画像的倍率是“阻断”“按坡度规则”或大于 1 的数，才算对这个画像有影响。 */

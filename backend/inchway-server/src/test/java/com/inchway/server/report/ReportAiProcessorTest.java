@@ -19,8 +19,11 @@ import com.inchway.server.ai.RecognitionResult;
 import com.inchway.server.media.ObjectStorage;
 import com.inchway.server.media.StorageProperties;
 import com.inchway.server.system.ObstacleTypeRepository;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +33,8 @@ import org.mockito.ArgumentCaptor;
 class ReportAiProcessorTest {
 
     private static final String RAW_KEY = "reports/2026/11/27/abc.png";
+    private static final Instant NOW = Instant.parse("2026-12-08T10:00:00Z");
+    private static final OffsetDateTime NOW_UTC = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC);
 
     private final ReportRepository reports = mock(ReportRepository.class);
     private final ObjectStorage storage = mock(ObjectStorage.class);
@@ -42,10 +47,10 @@ class ReportAiProcessorTest {
         when(types.findAll()).thenReturn(List.of());
         when(reports.findById(7L)).thenReturn(Optional.of(new ReportRepository.ReportRow(7L, 1L, "AI_PENDING",
                 116.4, 39.9, 5.0, null, null, null, null, null, null, null, null, OffsetDateTime.now(), RAW_KEY,
-                null, null, "GNSS")));
+                null, null, "GNSS", null, null)));
         when(storage.get("raw", RAW_KEY)).thenReturn(new byte[] {9});
         return new ReportAiProcessor(reports, storage, props, ai, types, new ObjectMapper(), Runnable::run,
-                new AiProperties(AiProperties.Mode.PYTHON, false, null, null, null));
+                new AiProperties(AiProperties.Mode.PYTHON, false, null, null, null), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -59,16 +64,16 @@ class ReportAiProcessorTest {
                 eq("image/jpeg"));
         verify(reports).updateMediaArtifacts(7L, "reports/2026/11/27/abc.jpg", 0xF0F0L);
         ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
-        verify(reports).markAiDone(eq(7L), json.capture(), eq("qwen-vl"), eq("v1"), eq(0.9));
+        verify(reports).markAiDone(eq(7L), json.capture(), eq("qwen-vl"), eq("v1"), eq(0.9), eq(NOW_UTC));
         assertFalse(json.getValue().contains("photo"), "照片处理结果不写进 ai_result：" + json.getValue());
     }
 
     @Test
-    @DisplayName("mock 和 Java 直连没有打码图：只记识别结果")
+    @DisplayName("mock 和 Java 直连没有打码图：只记识别结果和识别完成的时刻（取注入的 Clock）")
     void noArtifacts() {
         processor(new RecognitionResult(true, 0.8, "E99", 2, "模拟", "mock", "mock", "v1")).run(7L);
         verify(storage, never()).put(eq("public"), anyString(), any(), anyString());
         verify(reports, never()).updateMediaArtifacts(anyLong(), any(), any());
-        verify(reports).markAiDone(eq(7L), anyString(), eq("mock"), eq("v1"), eq(0.8));
+        verify(reports).markAiDone(eq(7L), anyString(), eq("mock"), eq("v1"), eq(0.8), eq(NOW_UTC));
     }
 }

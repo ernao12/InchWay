@@ -22,7 +22,9 @@ public record ReportView(
         @Schema(description = "预计结束日期（如施工期限）", nullable = true) LocalDate expectedEndDate,
         @Schema(description = "关联的事件 ID，提交后才有", nullable = true) Long eventId,
         @Schema(description = "原图的临时下载链接（15 分钟有效）", nullable = true) String photoUrl,
-        @Schema(description = "创建时间") OffsetDateTime createdAt) {
+        @Schema(description = "创建时间") OffsetDateTime createdAt,
+        @Schema(description = "这条上报帮助路线绕开障碍的次数（FR-U04）；只有“我的上报”列表返回，其余接口为 null", nullable = true)
+        Long detourCount) {
 
     /** AI 识别结果。 */
     @Schema(description = "AI 识别结果")

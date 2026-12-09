@@ -6,7 +6,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -19,7 +22,7 @@ public class ReportRepository {
             SELECT r.id, r.user_id, r.status, ST_X(r.geom) AS lng, ST_Y(r.geom) AS lat, r.accuracy_m, r.heading_deg,
                    r.ai_result::text AS ai_result, r.ai_model, r.ai_prob, r.user_type_code, r.user_severity,
                    r.reported_end_at, r.event_id, r.created_at, m.object_key_raw AS media_key,
-                   m.object_key_public AS media_public_key, m.phash, r.loc_source
+                   m.object_key_public AS media_public_key, m.phash, r.loc_source, r.ai_done_at, r.submitted_at
             FROM obstacle_report r
             LEFT JOIN LATERAL (
                 SELECT object_key_raw, object_key_public, phash FROM report_media WHERE report_id = r.id ORDER BY id LIMIT 1
@@ -36,7 +39,8 @@ public class ReportRepository {
     public record ReportRow(long id, long userId, String status, double lng, double lat, Double accuracyM,
                             Double headingDeg, String aiResult, String aiModel, Double aiProb, String userTypeCode,
                             Integer userSeverity, LocalDate reportedEndAt, Long eventId, OffsetDateTime createdAt,
-                            String mediaKey, String mediaPublicKey, Long phash, String locSource) {
+                            String mediaKey, String mediaPublicKey, Long phash, String locSource,
+                            OffsetDateTime aiDoneAt, OffsetDateTime submittedAt) {
     }
 
     public long insertDraft(long userId, LngLat p, Double accuracyM, Double headingDeg, String idempotencyKey,
@@ -108,23 +112,24 @@ public class ReportRepository {
                 .param("userId", userId).query(Long.class).single();
     }
 
-    public void markAiDone(long id, String resultJson, String model, String promptVersion, double aiProb) {
+    public void markAiDone(long id, String resultJson, String model, String promptVersion, double aiProb,
+                           OffsetDateTime at) {
         jdbc.sql("""
                         UPDATE obstacle_report SET status = 'AI_DONE', ai_result = CAST(:result AS jsonb),
-                            ai_model = :model, ai_prompt_ver = :ver, ai_prob = :prob
+                            ai_model = :model, ai_prompt_ver = :ver, ai_prob = :prob, ai_done_at = :at
                         WHERE id = :id AND status = 'AI_PENDING'
                         """)
                 .param("result", resultJson).param("model", model).param("ver", promptVersion)
-                .param("prob", aiProb).param("id", id)
+                .param("prob", aiProb).param("at", at).param("id", id)
                 .update();
     }
 
-    public void markAiFailed(long id, String resultJson) {
+    public void markAiFailed(long id, String resultJson, OffsetDateTime at) {
         jdbc.sql("""
-                        UPDATE obstacle_report SET status = 'AI_FAILED', ai_result = CAST(:result AS jsonb)
+                        UPDATE obstacle_report SET status = 'AI_FAILED', ai_result = CAST(:result AS jsonb), ai_done_at = :at
                         WHERE id = :id AND status = 'AI_PENDING'
                         """)
-                .param("result", resultJson).param("id", id)
+                .param("result", resultJson).param("at", at).param("id", id)
                 .update();
     }
 
@@ -141,13 +146,14 @@ public class ReportRepository {
     }
 
     /** AI 识别失败的草稿提交后进复核队列，审核通过前不融合（规划 v1.14）；返回 false 表示状态已变。 */
-    public boolean markInReview(long id, String typeCode, int severity, LocalDate endDate) {
+    public boolean markInReview(long id, String typeCode, int severity, LocalDate endDate, OffsetDateTime at) {
         return jdbc.sql("""
                         UPDATE obstacle_report SET status = 'IN_REVIEW', user_type_code = :code, user_severity = :severity,
-                            reported_end_at = :endDate
+                            reported_end_at = :endDate, submitted_at = :at
                         WHERE id = :id AND status = 'AI_FAILED'
                         """)
-                .param("code", typeCode).param("severity", severity).param("endDate", endDate).param("id", id)
+                .param("code", typeCode).param("severity", severity).param("endDate", endDate).param("at", at)
+                .param("id", id)
                 .update() == 1;
     }
 
@@ -172,15 +178,51 @@ public class ReportRepository {
     }
 
     /** 只有识别完成（成功或失败）的草稿能提交；返回 false 表示状态已变（如重复提交）。 */
-    public boolean markSubmitted(long id, boolean merged, String typeCode, int severity, LocalDate endDate, long eventId) {
+    public boolean markSubmitted(long id, boolean merged, String typeCode, int severity, LocalDate endDate, long eventId,
+                                 OffsetDateTime at) {
         return jdbc.sql("""
                         UPDATE obstacle_report SET status = :status, user_type_code = :code, user_severity = :severity,
-                            reported_end_at = :endDate, event_id = :eventId
+                            reported_end_at = :endDate, event_id = :eventId, submitted_at = :at
                         WHERE id = :id AND status IN ('AI_DONE', 'AI_FAILED')
                         """)
                 .param("status", merged ? "MERGED" : "SUBMITTED").param("code", typeCode)
-                .param("severity", severity).param("endDate", endDate).param("eventId", eventId).param("id", id)
+                .param("severity", severity).param("endDate", endDate).param("eventId", eventId).param("at", at)
+                .param("id", id)
                 .update() == 1;
+    }
+
+    /**
+     * 每条上报帮助路线绕开障碍的次数（FR-U04）：它融合进的事件在它提交之后被路线绕开的次数。
+     * 只算融合过的上报（提交或合并），被驳回、还在复核的不算。没有记录的上报不在结果里。
+     */
+    public Map<Long, Long> detourCounts(Collection<Long> reportIds) {
+        if (reportIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> out = new HashMap<>();
+        jdbc.sql("""
+                        SELECT r.id, count(d.id) AS n
+                        FROM obstacle_report r
+                        JOIN route_detour d ON d.event_id = r.event_id AND d.created_at >= coalesce(r.submitted_at, r.created_at)
+                        WHERE r.id IN (:ids) AND r.status IN ('SUBMITTED', 'MERGED')
+                        GROUP BY r.id
+                        """)
+                .param("ids", reportIds)
+                .query((rs, i) -> out.put(rs.getLong("id"), rs.getLong("n")))
+                .list();
+        return out;
+    }
+
+    /** 一个用户的上报合计帮助绕行的次数；同一次绕行算过一次就不再算（同一事件上报过两次时不重复计）。 */
+    public long detourTotal(long userId) {
+        return jdbc.sql("""
+                        SELECT count(DISTINCT d.id)
+                        FROM obstacle_report r
+                        JOIN route_detour d ON d.event_id = r.event_id AND d.created_at >= coalesce(r.submitted_at, r.created_at)
+                        WHERE r.user_id = :userId AND r.status IN ('SUBMITTED', 'MERGED')
+                        """)
+                .param("userId", userId)
+                .query(Long.class).single();
     }
 
     private static ReportRow map(ResultSet rs, int rowNum) throws SQLException {
@@ -191,6 +233,7 @@ public class ReportRepository {
                 rs.getObject("user_severity", Integer.class), rs.getObject("reported_end_at", LocalDate.class),
                 rs.getObject("event_id", Long.class), rs.getObject("created_at", OffsetDateTime.class),
                 rs.getString("media_key"), rs.getString("media_public_key"), rs.getObject("phash", Long.class),
-                rs.getString("loc_source"));
+                rs.getString("loc_source"), rs.getObject("ai_done_at", OffsetDateTime.class),
+                rs.getObject("submitted_at", OffsetDateTime.class));
     }
 }

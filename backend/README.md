@@ -65,7 +65,9 @@ java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
 | `POST /api/v1/reports/drafts` | multipart：`photo` + `lng`、`lat`、`crs`（默认 GCJ02）、`accuracy`、`heading`；请求头必带 `Idempotency-Key`。存照片、建草稿（AI_PENDING），后台开始识别 |
 | `GET /api/v1/reports/{id}` | 轮询识别结果（AI_DONE / AI_FAILED）；只能看自己的，审核员可看全部；带原图的 15 分钟临时链接 |
 | `POST /api/v1/reports/{id}/submit` | 确认或修正类型、等级（施工可填 `expectedEndDate`）后提交：半径 max(15 m, 2σ) 内找同大类的活事件合并，没有就新建，90 天内同位置出现过记一次复发。可带在地图上校正的位置 `lng`、`lat`、`crs`（FR-U03）：离定位点 200 米以内才收，位置来源记为 MANUAL、精度记为 5 米（关联半径因此是 15 米），关联和融合都按校正后的位置算 |
-| `GET /api/v1/reports/mine` | 我的上报 |
+| `GET /api/v1/reports/mine` | 我的上报，每条带 `detourCount`：帮助路线绕开障碍的次数（FR-U04） |
+| `GET /api/v1/reports/mine/summary` | 上报条数和合计帮助绕行次数（“我的上报”页顶部） |
+| `GET /api/v1/reports/{id}/timeline` | 上报的状态时间线（FR-U04）：上传 → AI 初筛 → 提交 → 人工复核 → 事件状态变化 → 工单流转，按时间排；合并进已有事件的只列提交之后的事。只能看自己的，审核员可看全部；不含审核员、处置人员的身份和处理说明，复核原因里不显示“信誉偏低” |
 | `GET /api/v1/events/nearby` | 附近的活事件，可信度用数据库函数按当前时刻现算 |
 | `GET /api/v1/events/{id}` | 事件详情（公众端）：类型、严重度、状态、可信度，上报、确认、否认次数，我上次的反馈和下次可以反馈的时间；坐标按 `crs` 返回 |
 | `POST /api/v1/events/{id}/feedback` | “还在吗？”：`stillThere`（true 还在 / false 没了）+ 当前位置 `lng`、`lat`、`crs`，作为确认或否认证据融合。只收疑似和生效事件；离事件 200 米以内才收（位置只用来核对距离，不保存）；同一用户对同一事件 10 分钟内只收一次，更早的重复反馈按多样性折扣。返回融合前后的可信度、Δℓ 和状态 |
@@ -79,6 +81,8 @@ AI 网关（`inchway.ai.mode` / `AI_MODE`）：
 
 融合用的 AI 证据是“照片里有障碍的概率”，用户改了类型也照样有效；识别失败时记 0.5（不加分也不减分）。空间查询用 `JdbcClient` 手写 SQL，简单的增删改查用 MyBatis-Plus。
 
+状态时间线的数据（V13）：上报记下 AI 识别完成和提交的时刻（`ai_done_at`、`submitted_at`）；事件每次状态变化记一行 `obstacle_event_status_log`，融合、复核、工单验收和定时衰减都发布 `EventUpdated`，由 `EventStatusLog` 统一记（排在建单、取消工单的监听方前面）。V13 从复核任务和证据表回填了旧数据，回填不出来的时刻为空，时间线上显示“时间未记录”。
+
 ## 路线与地点搜索
 
 | 接口 | 说明 |
@@ -88,6 +92,8 @@ AI 网关（`inchway.ai.mode` / `AI_MODE`）：
 | `GET /api/v1/routes/zones` | 试点片区（中心点和外包框），路线页用来提示范围、跳转地图 |
 | `GET /api/v1/places/suggest` | 按名称搜地点（`keyword`，可带 `lng`、`lat` 让附近的排前面）：后端调高德 Web服务的输入提示，坐标按 `crs` 返回。Web服务 Key（`AMAP_SERVICE_KEY`）只在后端，城市由 `AMAP_CITY` 限定；没配 Key、高德超时（`inchway.amap.timeout`，默认 5 秒）或出错时返回 502 / C0001 |
 | `GET /api/v1/admin/network` | 管理端“试点路网”页用的边、节点和片区（只给管理端角色） |
+
+规划成功后记“帮助绕行”（FR-U04，`RouteDetourRecorder`）：同一画像下不考虑障碍（人工封闭照算）的路线经过、实际路线避开了的活事件，各记一条 `route_detour`，只存事件、画像和时刻，不存规划人和起终点。同一人对同一事件在同一个整点小时内只记一次（Redis `iw:detour:*`，2 小时过期）；规划人自己上报过的事件不记；终点是地铁站时，对比路线用实际路线选中的那个站厅出入口。记录失败只打日志，不影响规划。上报的绕行次数 = 它融合进的事件在它提交之后被记的次数，被驳回的上报不算。
 
 本机经代理访问高德 Web服务时可能很慢（2026-12-06 实测 TLS 握手 7–13 秒，时常失败），地点搜索会超时；国内部署不受影响。本机要稳定联调，可以把 `restapi.amap.com` 设为直连，或用环境变量 `INCHWAY_AMAP_TIMEOUT=15s` 临时放宽超时。
 

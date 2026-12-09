@@ -31,9 +31,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class ReportController {
 
     private final ReportService reports;
+    private final ReportTimelineService timelines;
 
-    public ReportController(ReportService reports) {
+    public ReportController(ReportService reports, ReportTimelineService timelines) {
         this.reports = reports;
+        this.timelines = timelines;
     }
 
     @PostMapping(value = "/drafts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -71,11 +73,27 @@ public class ReportController {
     }
 
     @GetMapping("/mine")
-    @Operation(summary = "我的上报（按时间倒序）")
+    @Operation(summary = "我的上报（按时间倒序）", description = "每条带 detourCount：帮助路线绕开障碍的次数（FR-U04）")
     public ApiResponse<PageResult<ReportView>> mine(@RequestParam(defaultValue = "1") int page,
                                                     @RequestParam(defaultValue = "20") int size,
                                                     @RequestParam(required = false) String crs) {
         return ApiResponse.ok(reports.mine(StpUtil.getLoginIdAsLong(), page, size, Crs.parse(crs)),
                 TraceIdFilter.current());
+    }
+
+    @GetMapping("/mine/summary")
+    @Operation(summary = "我的上报汇总：上报条数和合计帮助路线绕开障碍的次数（FR-U04）",
+            description = "绕行次数：上报融合进的事件在提交之后，出现在别人规划路线的“不考虑障碍时的路线”上、"
+                    + "实际路线避开了它的次数。同一个人在同一个整点小时内对同一处障碍只算一次；自己规划路线不算；被驳回的上报不算")
+    public ApiResponse<MyReportSummary> mineSummary() {
+        return ApiResponse.ok(reports.summary(StpUtil.getLoginIdAsLong()), TraceIdFilter.current());
+    }
+
+    @GetMapping("/{id}/timeline")
+    @Operation(summary = "上报的状态时间线（FR-U04）",
+            description = "上传 → AI 初筛 → 提交 → 人工复核 → 事件生效或失效 → 派单 → 整改 → 办结，按时间先后。"
+                    + "只能看自己的上报；审核员、运营、超级管理员可以看全部。不含审核员和处置人员的身份、处理说明")
+    public ApiResponse<ReportTimelineView> timeline(@PathVariable long id) {
+        return ApiResponse.ok(timelines.timeline(id, StpUtil.getLoginIdAsLong()), TraceIdFilter.current());
     }
 }

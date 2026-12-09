@@ -9,6 +9,9 @@ import com.inchway.server.ai.RecognitionResult;
 import com.inchway.server.media.ObjectStorage;
 import com.inchway.server.media.StorageProperties;
 import com.inchway.server.system.ObstacleTypeRepository;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +39,7 @@ public class ReportAiProcessor {
     private final ObjectMapper mapper;
     private final TaskExecutor executor;
     private final boolean async;
+    private final Clock clock;
 
     /**
      * 执行器指定用 Spring Boot 的 applicationTaskExecutor：开了定时任务以后，taskScheduler 也是 TaskExecutor，
@@ -44,7 +48,7 @@ public class ReportAiProcessor {
     public ReportAiProcessor(ReportRepository reports, ObjectStorage storage, StorageProperties storageProperties,
                              AiRecognitionPort ai, ObstacleTypeRepository types, ObjectMapper mapper,
                              @Qualifier(TaskExecutionAutoConfiguration.APPLICATION_TASK_EXECUTOR_BEAN_NAME)
-                             TaskExecutor executor, AiProperties aiProperties) {
+                             TaskExecutor executor, AiProperties aiProperties, Clock clock) {
         this.reports = reports;
         this.storage = storage;
         this.storageProperties = storageProperties;
@@ -53,6 +57,7 @@ public class ReportAiProcessor {
         this.mapper = mapper;
         this.executor = executor;
         this.async = aiProperties.async();
+        this.clock = clock;
     }
 
     public void process(long reportId) {
@@ -74,18 +79,23 @@ public class ReportAiProcessor {
             RecognitionResult result = ai.recognize(new RecognitionRequest(image, contentType, taxonomy));
             storePhotoArtifacts(reportId, r.mediaKey(), result.photo());
             reports.markAiDone(reportId, mapper.writeValueAsString(result), result.model(), result.promptVersion(),
-                    result.obstacleProb());
+                    result.obstacleProb(), now());
         } catch (Exception e) {
             log.warn("上报 {} 的 AI 识别失败：{}", reportId, e.getMessage());
             Map<String, Object> failure = new LinkedHashMap<>();
             failure.put("failed", true);
             failure.put("error", e.getClass().getSimpleName());
             try {
-                reports.markAiFailed(reportId, mapper.writeValueAsString(failure));
+                reports.markAiFailed(reportId, mapper.writeValueAsString(failure), now());
             } catch (Exception inner) {
                 log.error("上报 {} 无法标记为 AI_FAILED", reportId, inner);
             }
         }
+    }
+
+    /** AI 初筛结束的时刻（上报时间线用，FR-U04）：取注入的时钟。 */
+    private OffsetDateTime now() {
+        return OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 
     /**

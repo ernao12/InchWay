@@ -96,7 +96,7 @@ export interface paths {
         put?: never;
         /**
          * 路线规划
-         * @description 起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚
+         * @description 起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚。同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）
          */
         post: operations["plan"];
         delete?: never;
@@ -663,6 +663,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 上报的状态时间线（FR-U04）
+         * @description 上传 → AI 初筛 → 提交 → 人工复核 → 事件生效或失效 → 派单 → 整改 → 办结，按时间先后。只能看自己的上报；审核员、运营、超级管理员可以看全部。不含审核员和处置人员的身份、处理说明
+         */
+        get: operations["timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/mine": {
         parameters: {
             query?: never;
@@ -670,8 +690,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 我的上报（按时间倒序） */
+        /**
+         * 我的上报（按时间倒序）
+         * @description 每条带 detourCount：帮助路线绕开障碍的次数（FR-U04）
+         */
         get: operations["mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/mine/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我的上报汇总：上报条数和合计帮助路线绕开障碍的次数（FR-U04）
+         * @description 绕行次数：上报融合进的事件在提交之后，出现在别人规划路线的“不考虑障碍时的路线”上、实际路线避开了它的次数。同一个人在同一个整点小时内对同一处障碍只算一次；自己规划路线不算；被驳回的上报不算
+         */
+        get: operations["mineSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1168,7 +1211,7 @@ export interface paths {
          * 事件可信度时间线
          * @description P(t) 曲线（服务端按融合引擎的衰减公式采样）、迟滞阈值和每条证据的贡献（FR-W04）
          */
-        get: operations["timeline"];
+        get: operations["timeline_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1625,6 +1668,11 @@ export interface components {
              * @description 创建时间
              */
             createdAt: string;
+            /**
+             * Format: int64
+             * @description 这条上报帮助路线绕开障碍的次数（FR-U04）；只有“我的上报”列表返回，其余接口为 null
+             */
+            detourCount: number | null;
         };
         /** @description 发起求助 */
         CreateRequest: {
@@ -2203,6 +2251,54 @@ export interface components {
              */
             lat: number;
         };
+        ApiResponseReportTimelineView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["ReportTimelineView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 上报时间线的一步 */
+        ReportTimelineStep: {
+            /**
+             * Format: date-time
+             * @description 时刻；以前的数据没记时为 null
+             */
+            at: string | null;
+            /** @description 阶段：UPLOAD 上传、AI 初筛、SUBMIT 提交、REVIEW 人工复核、EVENT 事件状态、ORDER 整改工单 */
+            stage: string;
+            /**
+             * @description 标题
+             * @example 生效
+             */
+            title: string;
+            /** @description 说明 */
+            detail: string | null;
+        };
+        /** @description 上报的状态时间线 */
+        ReportTimelineView: {
+            /**
+             * Format: int64
+             * @description 上报 ID
+             */
+            reportId: number;
+            /** @description 上报状态 */
+            status: string;
+            /**
+             * Format: int64
+             * @description 融合进的事件；还没融合时为 null
+             */
+            eventId: number | null;
+            /** @description 事件现在的状态：PENDING 疑似、ACTIVE 生效、EXPIRED 失效、REJECTED 驳回、RESOLVED 办结 */
+            eventStatus: string | null;
+            /**
+             * Format: int64
+             * @description 这条上报帮助路线绕开障碍的次数
+             */
+            detourCount: number;
+            /** @description 各步，按时间先后 */
+            steps: components["schemas"]["ReportTimelineStep"][];
+        };
         ApiResponsePageResultReportView: {
             code: string;
             message: string;
@@ -2214,6 +2310,26 @@ export interface components {
             records: components["schemas"]["ReportView"][];
             /** Format: int64 */
             total: number;
+        };
+        ApiResponseMyReportSummary: {
+            code: string;
+            message: string;
+            data: components["schemas"]["MyReportSummary"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 我的上报汇总 */
+        MyReportSummary: {
+            /**
+             * Format: int64
+             * @description 上报条数（含草稿）
+             */
+            reportCount: number;
+            /**
+             * Format: int64
+             * @description 合计帮助路线绕开障碍的次数：融合进的事件在提交之后被路线绕开的次数，同一次绕行只算一次
+             */
+            detourCount: number;
         };
         ApiResponseListPlaceSuggestion: {
             code: string;
@@ -4572,6 +4688,28 @@ export interface operations {
             };
         };
     };
+    timeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseReportTimelineView"];
+                };
+            };
+        };
+    };
     mine: {
         parameters: {
             query?: {
@@ -4592,6 +4730,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResultReportView"];
+                };
+            };
+        };
+    };
+    mineSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMyReportSummary"];
                 };
             };
         };
@@ -5195,7 +5353,7 @@ export interface operations {
             };
         };
     };
-    timeline: {
+    timeline_1: {
         parameters: {
             query?: {
                 /** @description 坐标系：GCJ02（默认）或 WGS84 */

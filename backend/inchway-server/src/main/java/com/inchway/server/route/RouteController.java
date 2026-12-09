@@ -1,5 +1,6 @@
 package com.inchway.server.route;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.inchway.common.api.ApiResponse;
 import com.inchway.common.geo.Crs;
 import com.inchway.server.route.RouteDtos.PilotZoneView;
@@ -34,9 +35,10 @@ public class RouteController {
     @PostMapping("/plan")
     @Operation(summary = "路线规划",
             description = "起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，"
-                    + "生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚")
+                    + "生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚。"
+                    + "同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）")
     public ApiResponse<RoutePlan> plan(@Valid @RequestBody PlanRequest request) {
-        return ApiResponse.ok(routes.plan(request), TraceIdFilter.current());
+        return ApiResponse.ok(routes.plan(request, StpUtil.getLoginIdAsLong()), TraceIdFilter.current());
     }
 
     @GetMapping("/zones")
