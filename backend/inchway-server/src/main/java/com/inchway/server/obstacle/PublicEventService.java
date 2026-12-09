@@ -112,7 +112,7 @@ public class PublicEventService {
             throw new BizException(ErrorCode.PARAM_INVALID,
                     "你离这处障碍约 " + distanceText(d) + "，走到 " + Math.round(FEEDBACK_RADIUS_M) + " 米以内再反馈");
         }
-        double reliability = reputations.find(userId).reliability();
+        double reliability = reputations.find(userId, clock.instant()).reliability();
         FusionService.FeedbackOutcome o = fusion.applyFeedback(eventId, userId, request.stillThere(), reliability,
                 FEEDBACK_COOLDOWN);
         EvidenceRecord r = o.record();

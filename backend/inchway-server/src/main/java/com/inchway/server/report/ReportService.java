@@ -141,8 +141,8 @@ public class ReportService {
         EventRepository.TypeInfo type = events.findType(typeCode)
                 .orElseThrow(() -> new BizException(ErrorCode.PARAM_INVALID, "未知的障碍类型：" + typeCode));
         int severity = req.severity() == null ? type.defaultSeverity() : req.severity();
-        double reliability = reputations.find(userId).reliability();
         Instant now = clock.instant();
+        double reliability = reputations.find(userId, now).reliability();
         OffsetDateTime submittedAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
         // 地图校正（FR-U03）：用户点的位置代替定位点，关联和融合都按校正后的位置算
         LngLat corrected = correctedPoint(r, req);

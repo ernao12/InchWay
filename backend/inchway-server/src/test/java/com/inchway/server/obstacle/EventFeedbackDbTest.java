@@ -12,12 +12,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.inchway.fusion.FusionParams;
 import com.inchway.fusion.LogOdds;
+import com.inchway.fusion.Reputation;
 import com.inchway.server.support.AbstractDbTest;
 import com.inchway.server.support.RequiresDatabase;
 import com.inchway.server.support.RequiresObjectStorage;
+import com.inchway.server.support.StoredReputation;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -37,7 +40,8 @@ import org.springframework.test.web.servlet.ResultActions;
  *
  * <p>反馈本身不改信誉，用哪个账号都行；复核通过会给上报人记“被证实”、给被证实的否认人 β + 1，这两类只用其他测试
  * 不依赖其信誉的账号（handler-estate 上报，handler-city、operator 否认）。期望的 Δℓ 按账号当时的信誉现算，
- * 不受测试执行顺序影响。坐标是公开的示例点（北京），与试点无关。
+ * 不受测试执行顺序影响；服务端用信誉前先按遗忘收缩到当时（规划 §6.2.5），期望值也一样收缩。
+ * 坐标是公开的示例点（北京），与试点无关。
  */
 @RequiresDatabase
 @RequiresObjectStorage
@@ -46,6 +50,8 @@ class EventFeedbackDbTest extends AbstractDbTest {
     private static final double BASE_LNG = 116.60;
     private static final double BASE_LAT = 40.05;
     private static final double DEG_PER_M_LAT = 1 / 111_000.0;
+    /** 按此刻的信誉现算 Δℓ 时的容差：服务端取信誉比测试早几十毫秒，这段时间的遗忘让 Δℓ 差 1e-9 量级。 */
+    private static final double NOW_EPS = 1e-7;
 
     @Autowired
     private MockMvc mvc;
@@ -59,6 +65,9 @@ class EventFeedbackDbTest extends AbstractDbTest {
     @Autowired
     private FusionParams params;
 
+    @Autowired
+    private Clock clock;
+
     @Test
     @DisplayName("确认让可信度上升、否认让它下降；Δℓ 符合信誉公式，并与事件时间线里的一致")
     void confirmAndDenyMoveCredibility() throws Exception {
@@ -69,7 +78,7 @@ class EventFeedbackDbTest extends AbstractDbTest {
         JsonNode c = data(feedback(token("public1"), eventId, true, lng, lat + 30 * DEG_PER_M_LAT)
                 .andExpect(status().isOk()));
         assertEquals(params.wConfirm() * Math.max(0, LogOdds.logit(reliability("public1"))),
-                c.get("deltaLogOdds").asDouble(), 1e-9);
+                c.get("deltaLogOdds").asDouble(), NOW_EPS);
         assertEquals(1.0, c.get("weight").asDouble(), 1e-12, "第一次反馈不打折");
         assertTrue(c.get("credibility").asDouble() > c.get("credibilityBefore").asDouble(), "确认后上升");
         assertEquals(30, c.get("distanceM").asDouble(), 1.0, "反馈人站在 30 米外");
@@ -77,7 +86,7 @@ class EventFeedbackDbTest extends AbstractDbTest {
 
         JsonNode d = data(feedback(token("public2"), eventId, false, lng, lat).andExpect(status().isOk()));
         assertEquals(-params.wDeny() * Math.max(0, LogOdds.logit(reliability("public2"))),
-                d.get("deltaLogOdds").asDouble(), 1e-9);
+                d.get("deltaLogOdds").asDouble(), NOW_EPS);
         assertTrue(d.get("credibility").asDouble() < d.get("credibilityBefore").asDouble(), "否认后下降");
         assertEquals("PENDING", d.get("status").asText());
 
@@ -174,7 +183,7 @@ class EventFeedbackDbTest extends AbstractDbTest {
         long eventId = submitForEvent(reporter, reportId, "A03", 4);
         // 先有人确认，免得两次否认把事件压到失效阈值以下（那样复核就不会再改事件）
         feedback(token("public2"), eventId, true, lng, lat).andExpect(status().isOk());
-        double betaBefore = beta("handler-city");
+        StoredReputation before = StoredReputation.of(jdbc, "handler-city");
         String denier = token("handler-city");
         feedback(denier, eventId, false, lng, lat).andExpect(status().isOk());
         shiftFeedback(eventId, "handler-city", Duration.ofMinutes(11));
@@ -182,7 +191,11 @@ class EventFeedbackDbTest extends AbstractDbTest {
 
         JsonNode result = approve(reportId);
         assertEquals("ACTIVE", result.get("eventStatus").asText(), "复核改的是活事件");
-        assertEquals(betaBefore + 1, beta("handler-city"), 1e-9, "否认被证实：β + 1，两次否认只算一次");
+        // 写入时先按遗忘收缩到这次复核的时刻，再 β + 1
+        StoredReputation after = StoredReputation.of(jdbc, "handler-city");
+        Reputation expected = before.at(after.updatedAt()).denialRefuted();
+        assertEquals(expected.beta(), after.value().beta(), 1e-9, "否认被证实：β + 1，两次否认只算一次");
+        assertEquals(expected.alpha(), after.value().alpha(), 1e-9, "α 不加，只随遗忘收缩");
     }
 
     @Test
@@ -194,12 +207,12 @@ class EventFeedbackDbTest extends AbstractDbTest {
         long reportId = draftId(reporter, lng, lat);
         long eventId = submitForEvent(reporter, reportId, "A01", 4);
         feedback(token("public2"), eventId, true, lng, lat).andExpect(status().isOk());
-        double betaBefore = beta("operator");
+        StoredReputation before = StoredReputation.of(jdbc, "operator");
         feedback(token("operator"), eventId, false, lng, lat).andExpect(status().isOk());
 
         JsonNode result = approve(reportId);
         assertEquals("ACTIVE", result.get("eventStatus").asText(), "复核改的是活事件");
-        assertEquals(betaBefore, beta("operator"), 1e-9);
+        assertEquals(before, StoredReputation.of(jdbc, "operator"), "没有被证实的否认，信誉记录不变");
     }
 
     // ------------------------------------------------------------------ 工具
@@ -260,25 +273,9 @@ class EventFeedbackDbTest extends AbstractDbTest {
                 .update();
     }
 
-    private double beta(String username) {
-        return reputation(username)[1];
-    }
-
+    /** 服务端此刻会用的信誉：存的值按遗忘收缩到现在。 */
     private double reliability(String username) {
-        double[] r = reputation(username);
-        return r[0] / (r[0] + r[1]);
-    }
-
-    /** [α, β]；没有记录的是新用户（3, 2）。 */
-    private double[] reputation(String username) {
-        return jdbc.sql("""
-                        SELECT r.alpha, r.beta FROM user_reputation r JOIN sys_user u ON u.id = r.user_id
-                        WHERE u.username = :username
-                        """)
-                .param("username", username)
-                .query((rs, i) -> new double[] {rs.getDouble("alpha"), rs.getDouble("beta")})
-                .optional()
-                .orElse(new double[] {3, 2});
+        return StoredReputation.of(jdbc, username).at(clock.instant()).reliability();
     }
 
     private JsonNode data(ResultActions result) throws Exception {

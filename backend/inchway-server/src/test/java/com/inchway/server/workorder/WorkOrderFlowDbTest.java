@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.inchway.server.support.AbstractDbTest;
 import com.inchway.server.support.RequiresDatabase;
 import com.inchway.server.support.RequiresObjectStorage;
+import com.inchway.server.support.StoredReputation;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -106,7 +107,7 @@ class WorkOrderFlowDbTest extends AbstractDbTest {
                 Map.of("passed", false, "comment", "照片看不清"))).get("status").asText());
         assertEquals("TO_VERIFY", data(rectify(handler, orderId, "重新拍了一张")).get("status").asText());
 
-        double alphaBefore = alpha("admin");
+        StoredReputation before = StoredReputation.of(jdbc, "admin");
         JsonNode closed = data(action(reviewer, orderId, "verify", Map.of("passed", true)));
         assertEquals("CLOSED", closed.get("status").asText());
         assertFalse(closed.get("closedAt").isNull());
@@ -114,7 +115,9 @@ class WorkOrderFlowDbTest extends AbstractDbTest {
                 .query(String.class).single(), "验收通过后事件转为已处置");
         assertEquals("ORDER_RESOLVED", jdbc.sql("SELECT kind FROM obstacle_evidence WHERE event_id = :id ORDER BY id DESC LIMIT 1")
                 .param("id", eventId).query(String.class).single());
-        assertEquals(alphaBefore + 1, alpha("admin"), 1e-9, "上报人记一次被证实");
+        StoredReputation after = StoredReputation.of(jdbc, "admin");
+        assertEquals(before.at(after.updatedAt()).alpha() + 1, after.value().alpha(), 1e-9,
+                "上报人记一次被证实（先按遗忘收缩到验收时刻）");
 
         JsonNode finalDetail = data(mvc.perform(get("/api/v1/admin/work-orders/" + orderId)
                 .header("Authorization", operator)).andExpect(status().isOk()));
@@ -219,14 +222,6 @@ class WorkOrderFlowDbTest extends AbstractDbTest {
     private ResultActions rectify(String token, long orderId, String comment) throws Exception {
         return mvc.perform(multipart("/api/v1/admin/work-orders/" + orderId + "/rectification").file(photo())
                 .param("comment", comment).header("Authorization", token)).andExpect(status().isOk());
-    }
-
-    private double alpha(String username) {
-        return jdbc.sql("""
-                        SELECT COALESCE((SELECT r.alpha FROM user_reputation r WHERE r.user_id = u.id), 3)
-                        FROM sys_user u WHERE u.username = :name
-                        """)
-                .param("name", username).query(Double.class).single();
     }
 
     private ResultActions draft(String token, double lng, double lat) throws Exception {

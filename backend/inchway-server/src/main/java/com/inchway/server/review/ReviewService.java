@@ -118,7 +118,7 @@ public class ReviewService {
 
         ReviewRepository.ReporterHistory history = reviews.reporterHistory(r.userId());
         var reporter = new ReviewTaskDetail.ReviewReporter(r.userId(), users.get(r.userId()).getDisplayName(),
-                reputations.find(r.userId()).reliability(), reports.countByUser(r.userId()), history.approved(),
+                reputations.find(r.userId(), now).reliability(), reports.countByUser(r.userId()), history.approved(),
                 history.rejected());
 
         ReviewTaskDetail.ReviewEvent event = t.eventId() == null ? null
@@ -198,7 +198,7 @@ public class ReviewService {
         if (reportTarget) {
             Long mergeInto = req.decision() == ReviewDecision.MERGE ? req.mergeIntoEventId() : null;
             FusionOutcome o = fusion.fuseApprovedReport(r.id(), r.userId(), new LngLat(r.lng(), r.lat()),
-                    r.accuracyM(), decidedType, decidedSeverity, reputations.find(r.userId()).reliability(),
+                    r.accuracyM(), decidedType, decidedSeverity, reputations.find(r.userId(), now).reliability(),
                     ReportService.expectedEndInstant(r.reportedEndAt()), mergeInto);
             if (!reports.markReviewedIntoEvent(r.id(), o.merged(), o.eventId())) {
                 throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "上报状态已经变了，请刷新后重试");

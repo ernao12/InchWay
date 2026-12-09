@@ -27,7 +27,8 @@ public record Reputation(double alpha, double beta) {
     /** 每周向先验收缩的比例，让信誉反映近期表现。 */
     public static final double WEEKLY_SHRINK = 0.02;
 
-    private static final double WEEK_SECONDS = Duration.ofDays(7).getSeconds();
+    /** 收缩按周折算用的一周秒数；服务端在 SQL 里收缩时用同一个值。 */
+    public static final double WEEK_SECONDS = Duration.ofDays(7).getSeconds();
 
     public Reputation {
         if (!(alpha > 0 && beta > 0)) {
