@@ -3148,9 +3148,14 @@ export interface components {
             crs: string;
             /**
              * Format: double
-             * @description 定位精度（米）
+             * @description 定位精度（米）；上报者在地图上校正过的固定记为 5，不是手机给的精度
              */
             accuracyM: number | null;
+            /**
+             * @description 位置来源：GNSS 手机定位，MANUAL 上报者在地图上校正（FR-U03）
+             * @example GNSS
+             */
+            locSource: string | null;
             /**
              * Format: date-time
              * @description 上报时间

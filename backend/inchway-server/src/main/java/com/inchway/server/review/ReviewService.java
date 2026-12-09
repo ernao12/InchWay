@@ -112,7 +112,7 @@ public class ReviewService {
                 : storage.presignGet(storageProperties.publicBucket(), r.mediaPublicKey(),
                         storageProperties.presignTtl()).toString();
         var report = new ReviewTaskDetail.ReviewReport(r.id(), r.status(), rp.lng(), rp.lat(), crs.name(),
-                r.accuracyM(), r.createdAt(), r.userTypeCode(),
+                r.accuracyM(), r.locSource(), r.createdAt(), r.userTypeCode(),
                 r.userTypeCode() == null ? null : typeNames.get(r.userTypeCode()), r.userSeverity(),
                 r.reportedEndAt(), aiViews.toView(r.aiResult()), redactedUrl);
 

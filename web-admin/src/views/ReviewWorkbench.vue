@@ -315,7 +315,8 @@ async function renderMiniMap(d: ReviewTaskDetail): Promise<void> {
       fillColor: '#1f6feb', fillOpacity: 0.08, bubble: true,
     }))
   }
-  miniOverlays.push(new AMap.Marker({ position: report, content: dot('#1f6feb', 14, 2, '上报位置'), anchor: 'center', zIndex: 120 }))
+  const reportLabel = d.report.locSource === 'MANUAL' ? '上报位置（上报者在地图上校正过）' : '上报位置'
+  miniOverlays.push(new AMap.Marker({ position: report, content: dot('#1f6feb', 14, 2, reportLabel), anchor: 'center', zIndex: 120 }))
   if (d.event) {
     const p: [number, number] = [d.event.lng, d.event.lat]
     points.push(p)
@@ -453,7 +454,9 @@ onBeforeUnmount(() => {
           </p>
           <p class="muted small">
             上报于 {{ formatTime(detail.report.createdAt) }}（北京时间）
-            <template v-if="detail.report.accuracyM != null"> · 定位精度 ±{{ Math.round(detail.report.accuracyM) }} 米</template>
+            <!-- 校正过的精度是固定的 5 米，不是手机给的，不显示成“定位精度”（FR-U03） -->
+            <template v-if="detail.report.locSource === 'MANUAL'"> · 位置经上报者在地图上校正，不是手机定位</template>
+            <template v-else-if="detail.report.accuracyM != null"> · 定位精度 ±{{ Math.round(detail.report.accuracyM) }} 米</template>
           </p>
         </section>
 

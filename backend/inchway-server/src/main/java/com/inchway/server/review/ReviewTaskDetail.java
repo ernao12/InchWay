@@ -30,7 +30,9 @@ public record ReviewTaskDetail(
             @Schema(description = "经度") double lng,
             @Schema(description = "纬度") double lat,
             @Schema(description = "坐标系") String crs,
-            @Schema(description = "定位精度（米）", nullable = true) Double accuracyM,
+            @Schema(description = "定位精度（米）；上报者在地图上校正过的固定记为 5，不是手机给的精度", nullable = true) Double accuracyM,
+            @Schema(description = "位置来源：GNSS 手机定位，MANUAL 上报者在地图上校正（FR-U03）", example = "GNSS", nullable = true)
+            String locSource,
             @Schema(description = "上报时间") OffsetDateTime createdAt,
             @Schema(description = "上报者选的类型", nullable = true) String userTypeCode,
             @Schema(description = "上报者选的类型名称", nullable = true) String userTypeName,

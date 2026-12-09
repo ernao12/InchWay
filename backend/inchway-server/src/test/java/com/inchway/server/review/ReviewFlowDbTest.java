@@ -75,6 +75,7 @@ class ReviewFlowDbTest extends AbstractDbTest {
                 .header("Authorization", reviewer)).andExpect(status().isOk()));
         assertEquals("A02", detail.at("/report/userTypeCode").asText());
         assertEquals(BASE_LNG, detail.at("/report/lng").asDouble(), 1e-6, "按请求的坐标系返回");
+        assertEquals("GNSS", detail.at("/report/locSource").asText(), "没在地图上校正过的是手机定位");
         assertTrue(detail.at("/report/ai/failed").asBoolean());
         assertTrue(detail.at("/report/redactedPhotoUrl").isNull(), "模拟 AI 不产出打码图");
         assertEquals("志愿者小周", detail.at("/reporter/displayName").asText());

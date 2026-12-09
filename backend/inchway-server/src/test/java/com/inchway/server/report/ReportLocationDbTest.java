@@ -162,6 +162,33 @@ class ReportLocationDbTest extends AbstractDbTest {
         assertEquals("MANUAL", v.get("locSource").asText());
         assertEquals(5.0, v.get("accuracyM").asDouble(), 1e-9);
         assertEquals(fixedLng, v.get("lng").asDouble(), 1e-6, "审核通过后按这个位置融合");
+
+        // 复核工作台要看得出位置是上报者校正过的：这时的 5 米不是手机给的精度
+        String reviewer = token("reviewer");
+        JsonNode records = data(mvc.perform(get("/api/v1/admin/review-tasks").param("size", "100")
+                .header("Authorization", reviewer)).andExpect(status().isOk())).get("records");
+        long taskId = -1;
+        for (JsonNode t : records) {
+            if (t.get("reportId").asLong() == id) {
+                taskId = t.get("id").asLong();
+            }
+        }
+        assertTrue(taskId > 0, "复核队列里有这条上报的任务");
+        JsonNode detail = data(mvc.perform(get("/api/v1/admin/review-tasks/" + taskId).param("crs", "GCJ02")
+                .header("Authorization", reviewer)).andExpect(status().isOk()));
+        assertEquals("MANUAL", detail.at("/report/locSource").asText());
+        assertEquals(fixedLng, detail.at("/report/lng").asDouble(), 1e-6);
+
+        // 审核通过：按校正点融合，新事件建在校正点上
+        JsonNode decided = data(mvc.perform(post("/api/v1/admin/review-tasks/" + taskId + "/decision")
+                        .header("Authorization", reviewer).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("decision", "APPROVE", "typeCode", "A01", "severity", 3))))
+                .andExpect(status().isOk()));
+        LngLat wgs = CoordTransformer.toWgs84(new LngLat(fixedLng, BASE_LAT), Crs.GCJ02);
+        Map<String, Object> event = jdbc.sql("SELECT ST_X(geom) AS lng, ST_Y(geom) AS lat FROM obstacle_event WHERE id = :id")
+                .param("id", decided.get("eventId").asLong()).query().singleRow();
+        assertEquals(wgs.lng(), ((Number) event.get("lng")).doubleValue(), 1e-7, "事件建在校正点上，不是原来的定位点");
+        assertEquals(wgs.lat(), ((Number) event.get("lat")).doubleValue(), 1e-7);
     }
 
     // ------------------------------------------------------------------ 工具
