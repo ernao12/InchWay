@@ -46,8 +46,10 @@ class PilotNetworkDbTest extends AbstractDbTest {
     private JdbcClient jdbc;
 
     @Test
-    @DisplayName("两个片区都已加载，每个片区只有一个连通分量")
+    @DisplayName("两个片区都已加载，合计不少于 300 条边（S2），每个片区只有一个连通分量")
     void eachZoneConnected() {
+        long edges = jdbc.sql("SELECT count(*) FROM ped_edge WHERE zone IS NOT NULL").query(Long.class).single();
+        assertTrue(edges >= 300, "S2 要求两个片区合计不少于 300 条边，现在 " + edges + " 条");
         Map<String, Long> components = jdbc.sql("""
                         SELECT n.zone, count(DISTINCT c.component) AS k
                         FROM pgr_connectedComponents(
