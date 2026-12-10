@@ -48,7 +48,7 @@ function can(action: WorkOrderAction): boolean {
 
 async function load(): Promise<void> {
   try {
-    detail.value = await fetchWorkOrder(id.value, 'WGS84')
+    detail.value = await fetchWorkOrder(id.value, 'GCJ02')
     errorText.value = ''
     if (can('DISPATCH') && orgs.value.length === 0) {
       orgs.value = await fetchOrgs()
@@ -152,7 +152,7 @@ onMounted(() => void load())
           </div>
           <div><dt>建单</dt><dd>{{ formatTime(order.createdAt) }}</dd></div>
           <div v-if="order.closedAt"><dt>结束</dt><dd>{{ formatTime(order.closedAt) }}</dd></div>
-          <div><dt>位置</dt><dd>{{ detail.lng.toFixed(6) }}, {{ detail.lat.toFixed(6) }}（WGS-84）</dd></div>
+          <div><dt>位置</dt><dd>{{ detail.lng.toFixed(6) }}, {{ detail.lat.toFixed(6) }}（GCJ-02，与地图一致）</dd></div>
         </dl>
         <p class="muted small">时间均为北京时间。</p>
       </section>
