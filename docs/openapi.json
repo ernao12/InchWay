@@ -1,0 +1,7292 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "寸步无碍 API",
+    "description": "统一响应 {code, message, data, traceId}；坐标参数 crs=GCJ02|WGS84（默认 GCJ02）",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:18080",
+      "description": "Generated server url"
+    }
+  ],
+  "tags": [
+    {
+      "name": "分类体系",
+      "description": "障碍分类与融合、路由参数（规划 §3.3）"
+    },
+    {
+      "name": "地点",
+      "description": "按名称搜地点（高德输入提示），路线页选终点用"
+    },
+    {
+      "name": "认证",
+      "description": "登录、注销、当前用户"
+    },
+    {
+      "name": "人工复核",
+      "description": "AI 初筛后的人工复核：队列、详情、结论、看原图"
+    },
+    {
+      "name": "志愿者",
+      "description": "申请成为志愿者；管理端审核、驳回、停用"
+    },
+    {
+      "name": "工单",
+      "description": "自动建单、派单、接单、处置、整改、验收"
+    },
+    {
+      "name": "试点路网",
+      "description": "管理端的路网图层：片区、边、地铁出入口"
+    },
+    {
+      "name": "管理端事件",
+      "description": "Web 管理端的事件地图与查询"
+    },
+    {
+      "name": "求助",
+      "description": "发起求助、志愿者接单、位置共享、结束或取消；志愿者上下线"
+    },
+    {
+      "name": "演示时钟",
+      "description": "演示环境下加速时间，展示衰减过程（FR-W11）"
+    },
+    {
+      "name": "统计",
+      "description": "KPI、趋势、类型分布、蜂窝聚合、反复点位、合规统计"
+    },
+    {
+      "name": "组织",
+      "description": "处置单位、运营方等组织"
+    },
+    {
+      "name": "路线",
+      "description": "按出行画像规划避障路线，可与普通最短路对比；终点是地铁站时推荐出入口"
+    },
+    {
+      "name": "用户管理",
+      "description": "管理端的用户与角色（FR-W01）"
+    },
+    {
+      "name": "随手拍上报",
+      "description": "拍照建草稿 → AI 识别 → 确认后提交 → 融合进事件"
+    },
+    {
+      "name": "障碍事件",
+      "description": "融合后的障碍事件"
+    }
+  ],
+  "paths": {
+    "/api/v1/admin/users/{id}/role": {
+      "put": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "改角色",
+        "description": "超级管理员；不能改自己；处置单位要选组织；记审计日志",
+        "operationId": "changeRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/volunteers/me/online": {
+      "post": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "志愿者上线 / 心跳",
+        "description": "每 10 秒上报一次位置；60 秒没有心跳自动算下线",
+        "operationId": "online",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePresenceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/volunteers/me/offline": {
+      "post": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "志愿者下线",
+        "operationId": "offline",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePresenceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/volunteers/me/application": {
+      "get": {
+        "tags": [
+          "志愿者"
+        ],
+        "summary": "我的志愿者申请",
+        "description": "没有申请过时 data 为 null",
+        "operationId": "myApplication",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseApplicationView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "志愿者"
+        ],
+        "summary": "申请成为志愿者",
+        "description": "公众账号可申请；审核中可以修改，被驳回后可以重新申请。审核通过后账号角色改为志愿者",
+        "operationId": "apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseApplicationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routes/plan": {
+      "post": {
+        "tags": [
+          "路线"
+        ],
+        "summary": "路线规划",
+        "description": "起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚。同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）",
+        "operationId": "plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRoutePlan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/{id}/submit": {
+      "post": {
+        "tags": [
+          "随手拍上报"
+        ],
+        "summary": "确认或修正后提交，进入融合",
+        "description": "AI 识别完成（成功或失败）后才能提交；只能提交一次",
+        "operationId": "submit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSubmitResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/drafts": {
+      "post": {
+        "tags": [
+          "随手拍上报"
+        ],
+        "summary": "上传照片和位置，创建草稿并触发 AI 识别",
+        "description": "必须带请求头 Idempotency-Key；同一个 Key 重复请求返回同一条草稿。识别在后台进行，轮询 GET /reports/{id} 取结果",
+        "operationId": "createDraft",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "description": "经度",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "description": "纬度",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "accuracy",
+            "in": "query",
+            "description": "定位精度（米）",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "heading",
+            "in": "query",
+            "description": "拍摄朝向（度）",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "photo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "照片（JPEG 或 PNG，最大 10 MB）"
+                  }
+                },
+                "required": [
+                  "photo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReportView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests": {
+      "post": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "发起求助",
+        "description": "必须带请求头 Idempotency-Key；向 1 公里内在线、空闲的志愿者推送，60 秒无人接单扩大到 3 公里，仍无人接单结束广播（HELP_ESCALATED）。一个人同时只能有一个进行中的求助",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseCreateResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests/{id}/location": {
+      "post": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "共享位置",
+        "description": "接单后双方每 3–5 秒上报一次，转发给对方；相距 15 米以内自动判定到达",
+        "operationId": "location",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHelpView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests/{id}/finish": {
+      "post": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "结束服务",
+        "description": "求助者或志愿者；共享位置随即删除",
+        "operationId": "finish",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHelpView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests/{id}/cancel": {
+      "post": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "取消求助",
+        "description": "求助者在广播中或接单后可取消；志愿者在接单后、到达前可取消",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHelpView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests/{id}/arrive": {
+      "post": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "志愿者确认到达",
+        "description": "已接单 → 服务中",
+        "operationId": "arrive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHelpView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests/{id}/accept": {
+      "post": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "志愿者接单",
+        "description": "先到先得；要先上线，且在求助的广播范围内",
+        "operationId": "accept",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHelpView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}/feedback": {
+      "post": {
+        "tags": [
+          "障碍事件"
+        ],
+        "summary": "“还在吗？”反馈：确认还在或否认",
+        "description": "作为融合证据：确认 Δℓ = w_c·max(0, logit r_u)，否认 Δℓ = −w_d·max(0, logit r_u)；同一用户 24 小时内的重复证据按 γ^(k−1) 折扣。要在事件 200 米以内（位置只用来核对，不存库）；同一用户对同一事件 10 分钟内只能反馈一次（409）；事件已结束返回 409",
+        "operationId": "feedback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseFeedbackResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "认证"
+        ],
+        "summary": "注销当前令牌",
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "认证"
+        ],
+        "summary": "账号密码登录",
+        "description": "演示账号见 backend/README.md；失败时不区分“用户不存在”和“密码错误”",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLoginResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/work-orders/{id}/verify": {
+      "post": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "验收",
+        "description": "待验收 → 办结（事件转为已处置）或回到处置中；运营、审核员、超级管理员",
+        "operationId": "verify",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkOrderSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/work-orders/{id}/start": {
+      "post": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "开始处置",
+        "description": "已接单 → 处置中；所属处置单位",
+        "operationId": "start",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkOrderSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/work-orders/{id}/return": {
+      "post": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "退回",
+        "description": "已派单 → 待派单（不是本单位职责）；所属处置单位",
+        "operationId": "returnToDispatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkOrderSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/work-orders/{id}/rectification": {
+      "post": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "上传整改照片",
+        "description": "处置中 → 待验收；所属处置单位；照片 JPEG 或 PNG，最大 10 MB",
+        "operationId": "rectify",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "comment",
+            "in": "query",
+            "description": "整改说明",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "photo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "整改后的照片"
+                  }
+                },
+                "required": [
+                  "photo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkOrderSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/work-orders/{id}/dispatch": {
+      "post": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "派单",
+        "description": "待派单 → 已派单；运营、超级管理员",
+        "operationId": "dispatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkOrderSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/work-orders/{id}/accept": {
+      "post": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "接单",
+        "description": "已派单 → 已接单；所属处置单位",
+        "operationId": "accept_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkOrderSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/volunteers/{userId}/suspend": {
+      "post": {
+        "tags": [
+          "志愿者"
+        ],
+        "summary": "停用",
+        "description": "已通过 → 已停用，角色改回公众并强制下线；正在服务中的不能停用；记审计日志",
+        "operationId": "suspend",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAdminView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/volunteers/{userId}/reject": {
+      "post": {
+        "tags": [
+          "志愿者"
+        ],
+        "summary": "驳回",
+        "description": "待审核 → 已驳回，必须写原因；记审计日志",
+        "operationId": "reject",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAdminView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/volunteers/{userId}/approve": {
+      "post": {
+        "tags": [
+          "志愿者"
+        ],
+        "summary": "通过",
+        "description": "待审核或已停用 → 已通过，账号角色改为志愿者；记审计日志",
+        "operationId": "approve",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAdminView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/enable": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "启用账号",
+        "description": "超级管理员；记审计日志",
+        "operationId": "enable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/disable": {
+      "post": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "停用账号",
+        "description": "超级管理员；登录被拒，已登录的会话踢下线；记审计日志",
+        "operationId": "disable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/review-tasks/{id}/decision": {
+      "post": {
+        "tags": [
+          "人工复核"
+        ],
+        "summary": "提交复核结论",
+        "description": "通过、驳回、合并；改类型、改严重度随“通过”一起提交。同一任务只能处理一次",
+        "operationId": "decide",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDecisionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/demo-clock": {
+      "get": {
+        "tags": [
+          "演示时钟"
+        ],
+        "summary": "演示时钟状态",
+        "description": "管理端页头据此显示“演示时钟 ×N”角标；没启用时 enabled 为 false",
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDemoClockView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "演示时钟"
+        ],
+        "summary": "调整演示时钟",
+        "description": "设置倍速、向前跳、复位到真实时间；只在 DEMO_CLOCK_ENABLED=true 时可用；运营、超级管理员",
+        "operationId": "update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoClockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDemoClockView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/volunteers/me/presence": {
+      "get": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "志愿者在线状态",
+        "operationId": "presence",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePresenceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routes/zones": {
+      "get": {
+        "tags": [
+          "路线"
+        ],
+        "summary": "试点片区",
+        "description": "路线只在片区内规划；起终点不在同一个片区时规划会直接提示。返回中心和外包框，供地图定位",
+        "operationId": "zones",
+        "parameters": [
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPilotZoneView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routes/stations": {
+      "get": {
+        "tags": [
+          "路线"
+        ],
+        "summary": "地铁站列表",
+        "description": "路网里有出入口数据的地铁站，供选择终点",
+        "operationId": "stations",
+        "parameters": [
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListStationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/{id}": {
+      "get": {
+        "tags": [
+          "随手拍上报"
+        ],
+        "summary": "查询草稿与 AI 结果（客户端轮询）",
+        "description": "只能看自己的上报；审核员、运营、超级管理员可以看全部，但照片只给打码图（原图在复核工作台申请，记审计）",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReportView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/{id}/timeline": {
+      "get": {
+        "tags": [
+          "随手拍上报"
+        ],
+        "summary": "上报的状态时间线（FR-U04）",
+        "description": "上传 → AI 初筛 → 提交 → 人工复核 → 事件生效或失效 → 派单 → 整改 → 办结，按时间先后。只能看自己的上报；审核员、运营、超级管理员可以看全部。不含审核员和处置人员的身份、处理说明",
+        "operationId": "timeline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReportTimelineView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/mine": {
+      "get": {
+        "tags": [
+          "随手拍上报"
+        ],
+        "summary": "我的上报（按时间倒序）",
+        "description": "每条带 detourCount：帮助路线绕开障碍的次数（FR-U04）",
+        "operationId": "mine",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResultReportView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/mine/summary": {
+      "get": {
+        "tags": [
+          "随手拍上报"
+        ],
+        "summary": "我的上报汇总：上报条数和合计帮助路线绕开障碍的次数（FR-U04）",
+        "description": "绕行次数：上报融合进的事件在提交之后，出现在别人规划路线的“不考虑障碍时的路线”上、实际路线避开了它的次数。同一个人在同一个整点小时内对同一处障碍只算一次；自己规划路线不算；被驳回的上报不算",
+        "operationId": "mineSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMyReportSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/places/suggest": {
+      "get": {
+        "tags": [
+          "地点"
+        ],
+        "summary": "地点联想",
+        "description": "高德 Web服务输入提示，限定城市（默认北京），最多 10 条，没有坐标的提示不返回；给了 lng、lat 时优先返回附近的结果",
+        "operationId": "suggest",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "搜索词，1–40 个字",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "花庄"
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lng",
+            "in": "query",
+            "description": "附近的点：经度（按 crs）",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "description": "附近的点：纬度（按 crs）",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListPlaceSuggestion"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/obstacle-types": {
+      "get": {
+        "tags": [
+          "分类体系"
+        ],
+        "summary": "列出全部障碍类型",
+        "description": "小程序修改 AI 识别出的类型、AI 服务拼提示词、Web 端展示时使用",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListObstacleTypeView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests/{id}": {
+      "get": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "求助详情",
+        "description": "只有求助者和接单志愿者能看；含对方最新位置和双方距离",
+        "operationId": "detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHelpView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests/nearby": {
+      "get": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "附近正在广播的求助",
+        "description": "志愿者用：半径覆盖到自己位置的求助，按距离排序（推送断线时轮询）",
+        "operationId": "nearby",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListNearbyHelpView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/help-requests/current": {
+      "get": {
+        "tags": [
+          "求助"
+        ],
+        "summary": "我进行中的求助",
+        "description": "作为求助者或接单志愿者；没有时 data 为 null（应用重新打开时恢复界面用）",
+        "operationId": "current",
+        "parameters": [
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHelpView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}": {
+      "get": {
+        "tags": [
+          "障碍事件"
+        ],
+        "summary": "事件详情（公众端）",
+        "description": "已结束的事件也能查（状态为 EXPIRED、REJECTED、RESOLVED），用于从旧链接点进来时说明情况；带上当前用户最近一次反馈和下一次可以反馈的时间",
+        "operationId": "publicDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseEventDetailView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/nearby": {
+      "get": {
+        "tags": [
+          "障碍事件"
+        ],
+        "summary": "附近的活事件（生效和待确认）",
+        "description": "可信度用数据库函数 fn_credibility 按当前时刻现算，与融合引擎一致；按距离由近到远，最多 200 条",
+        "operationId": "nearby_1",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "description": "经度",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "description": "纬度",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "radius",
+            "in": "query",
+            "description": "半径（米），默认 500，最大 2000",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "default": 500
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListNearbyEventView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "认证"
+        ],
+        "summary": "当前登录用户",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseUserView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/work-orders": {
+      "get": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "工单列表",
+        "description": "超时的排前面，其余按时限由近到远；处置单位只看到本单位的",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "按状态筛选",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TO_DISPATCH",
+                "DISPATCHED",
+                "ACCEPTED",
+                "PROCESSING",
+                "TO_VERIFY",
+                "CLOSED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "orgId",
+            "in": "query",
+            "description": "按处置单位筛选（处置单位账号忽略此项）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "overdue",
+            "in": "query",
+            "description": "只看超时的",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResultWorkOrderSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/work-orders/{id}": {
+      "get": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "工单详情",
+        "description": "流转记录（含整改照片）、同一位置的历史事件、当前用户能做的操作",
+        "operationId": "detail_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/volunteers": {
+      "get": {
+        "tags": [
+          "志愿者"
+        ],
+        "summary": "志愿者申请列表",
+        "description": "运营和超级管理员；按申请时间倒序",
+        "operationId": "list_2",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "按状态筛选",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "SUSPENDED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResultAdminView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "用户管理"
+        ],
+        "summary": "分页列出用户",
+        "description": "运营和超级管理员；按角色、用户名或显示名筛选",
+        "operationId": "list_3",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "description": "按角色筛选",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUPER_ADMIN",
+                "OPERATOR",
+                "REVIEWER",
+                "ORG_HANDLER",
+                "VOLUNTEER",
+                "PUBLIC",
+                "ASSISTED"
+              ]
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "用户名或显示名包含",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResultAdminUserView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/types": {
+      "get": {
+        "tags": [
+          "统计"
+        ],
+        "summary": "障碍类型分布",
+        "description": "窗口内首次发现的事件（不含被驳回的），按数量降序",
+        "operationId": "types",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "统计窗口（天）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListTypeCount"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/trend": {
+      "get": {
+        "tags": [
+          "统计"
+        ],
+        "summary": "每日趋势",
+        "description": "最近 days 天（含今天，北京时间）每天的上报数、办结工单数和按时办结数",
+        "operationId": "trend",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "天数",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 30
+            }
+          },
+          {
+            "name": "orgId",
+            "in": "query",
+            "description": "只统计这个处置单位的工单（处置单位账号忽略此项）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListTrendDay"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/recurrent": {
+      "get": {
+        "tags": [
+          "统计"
+        ],
+        "summary": "反复点位榜",
+        "description": "复发次数 ≥ 2 的位置（同一位置出现 3 次及以上），按复发次数降序",
+        "operationId": "recurrent",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "条数（1–100）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListRecurrentPoint"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/kpi": {
+      "get": {
+        "tags": [
+          "统计"
+        ],
+        "summary": "KPI 行",
+        "description": "活跃障碍数、今日上报、AI 初筛通过率、平均处置时长、整改及时率、超时未办；工单类指标处置单位账号只统计本单位",
+        "operationId": "kpi",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "统计窗口（天）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 30
+            }
+          },
+          {
+            "name": "orgId",
+            "in": "query",
+            "description": "只统计这个处置单位的工单（处置单位账号忽略此项）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseKpiView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/hex": {
+      "get": {
+        "tags": [
+          "统计"
+        ],
+        "summary": "蜂窝聚合",
+        "description": "可视范围内活事件（生效 + 疑似）按六边形格子聚合，权重 = Σ 严重度 × 当前可信度；只返回有事件的格子",
+        "operationId": "hex",
+        "parameters": [
+          {
+            "name": "bbox",
+            "in": "query",
+            "description": "可视范围：minLng,minLat,maxLng,maxLat",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "116.39,39.90,116.42,39.93"
+          },
+          {
+            "name": "sizeM",
+            "in": "query",
+            "description": "六边形边长（米，25–5000）",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "default": 200
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHexView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/stats/compliance": {
+      "get": {
+        "tags": [
+          "统计"
+        ],
+        "summary": "合规统计",
+        "description": "盲道连续性（A03、A05）、坡道（B01–B04）、电梯（D01）的问题数、整改率和整改后 30 天复发率",
+        "operationId": "compliance",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "统计窗口（天）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 90
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListComplianceRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/review-tasks": {
+      "get": {
+        "tags": [
+          "人工复核"
+        ],
+        "summary": "待复核队列",
+        "description": "按优先级（严重度 × 不确定性 × 等待时长）由高到低",
+        "operationId": "queue",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResultReviewTaskSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/review-tasks/{id}": {
+      "get": {
+        "tags": [
+          "人工复核"
+        ],
+        "summary": "复核任务详情",
+        "description": "照片默认给打码版；原图另外申请（会记审计）",
+        "operationId": "detail_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReviewTaskDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/review-tasks/{id}/original-photo": {
+      "get": {
+        "tags": [
+          "人工复核"
+        ],
+        "summary": "申请查看原图",
+        "description": "返回原图的临时链接，每次申请都记一条审计",
+        "operationId": "originalPhoto",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOriginalPhotoView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/orgs": {
+      "get": {
+        "tags": [
+          "组织"
+        ],
+        "summary": "组织列表",
+        "description": "派单时选择处置单位用",
+        "operationId": "list_4",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListOrgView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/network": {
+      "get": {
+        "tags": [
+          "试点路网"
+        ],
+        "summary": "试点路网",
+        "description": "片区边界、全部边（含来源和人工封闭原因）、地铁出入口和站厅；zone 不传时返回全部片区",
+        "operationId": "network",
+        "parameters": [
+          {
+            "name": "zone",
+            "in": "query",
+            "description": "片区代码，如 CAMPUS、HUAZHUANG；不传返回全部",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseNetworkView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events": {
+      "get": {
+        "tags": [
+          "管理端事件"
+        ],
+        "summary": "地图可视范围内的活事件",
+        "description": "bbox 为 西,南,东,北（按 crs 声明的坐标系）；可信度按当前时刻现算；最多 1000 条，按最近证据时间倒序",
+        "operationId": "inViewport",
+        "parameters": [
+          {
+            "name": "bbox",
+            "in": "query",
+            "description": "可视范围：minLng,minLat,maxLng,maxLat",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "116.39,39.90,116.42,39.93"
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListMapEventView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events/{id}/timeline": {
+      "get": {
+        "tags": [
+          "管理端事件"
+        ],
+        "summary": "事件可信度时间线",
+        "description": "P(t) 曲线（服务端按融合引擎的衰减公式采样）、迟滞阈值和每条证据的贡献（FR-W04）",
+        "operationId": "timeline_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseEventTimelineView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events/extent": {
+      "get": {
+        "tags": [
+          "管理端事件"
+        ],
+        "summary": "全部活事件的外包框",
+        "description": "地图首次打开和点“查看全部”时用来定位（试点范围定下来之前没有固定的默认中心）；没有活事件时 data 为 null",
+        "operationId": "extent",
+        "parameters": [
+          {
+            "name": "crs",
+            "in": "query",
+            "description": "坐标系：GCJ02（默认）或 WGS84",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseEventExtentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ChangeRoleRequest": {
+        "type": "object",
+        "description": "改角色",
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "新角色",
+            "enum": [
+              "SUPER_ADMIN",
+              "OPERATOR",
+              "REVIEWER",
+              "ORG_HANDLER",
+              "VOLUNTEER",
+              "PUBLIC",
+              "ASSISTED"
+            ]
+          },
+          "orgId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "所属组织；处置单位必填，其他角色忽略"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "ApiResponseVoid": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {},
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LocationRequest": {
+        "type": "object",
+        "description": "上报位置（志愿者在线心跳，或求助进行中的位置共享）",
+        "properties": {
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "crs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "坐标系：GCJ02（默认）或 WGS84"
+          }
+        }
+      },
+      "ApiResponsePresenceView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PresenceView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PresenceView": {
+        "type": "object",
+        "description": "志愿者在线状态",
+        "properties": {
+          "online": {
+            "type": "boolean",
+            "description": "是否在线（60 秒内有心跳）"
+          },
+          "heartbeatSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "心跳间隔建议（秒）"
+          }
+        }
+      },
+      "ApplyRequest": {
+        "type": "object",
+        "description": "申请成为志愿者",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "description": "擅长的求助类型，至少选一项",
+            "items": {
+              "type": "string",
+              "enum": [
+                "GUIDE_CROSSING",
+                "FIND_ENTRANCE",
+                "CARRY",
+                "OTHER"
+              ]
+            },
+            "minItems": 1
+          },
+          "intro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "自我介绍，最多 200 字",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "skills"
+        ]
+      },
+      "ApiResponseApplicationView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ApplicationView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ApplicationView": {
+        "type": "object",
+        "description": "我的志愿者申请",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "状态：PENDING 审核中、APPROVED 已通过、REJECTED 已驳回、SUSPENDED 已停用",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "SUSPENDED"
+            ]
+          },
+          "skills": {
+            "type": "array",
+            "description": "擅长的求助类型",
+            "items": {
+              "type": "string",
+              "enum": [
+                "GUIDE_CROSSING",
+                "FIND_ENTRANCE",
+                "CARRY",
+                "OTHER"
+              ]
+            }
+          },
+          "skillLabels": {
+            "type": "array",
+            "description": "求助类型名称",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "自我介绍"
+          },
+          "appliedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "申请时间"
+          },
+          "reviewedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "审核时间"
+          },
+          "reviewComment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "驳回或停用的原因"
+          }
+        }
+      },
+      "PlanRequest": {
+        "type": "object",
+        "description": "路线规划请求：终点给一个点，或者给地铁站名（按画像推荐出入口）",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/PointParam",
+            "description": "起点"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointParam"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "终点；和 stationName 二选一"
+          },
+          "stationName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "终点地铁站名；和 to 二选一"
+          },
+          "profile": {
+            "type": "string",
+            "description": "出行画像",
+            "enum": [
+              "WC_M",
+              "WC_E",
+              "STR",
+              "LUG",
+              "VI",
+              "ELD"
+            ]
+          },
+          "crs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "坐标系：GCJ02（默认）或 WGS84"
+          },
+          "compare": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "是否同时给出普通最短路做对比（默认是）"
+          }
+        },
+        "required": [
+          "from",
+          "profile"
+        ]
+      },
+      "PointParam": {
+        "type": "object",
+        "description": "一个点",
+        "properties": {
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度",
+            "example": 116.397
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度",
+            "example": 39.909
+          }
+        }
+      },
+      "ApiResponseRoutePlan": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RoutePlan"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EntranceOption": {
+        "type": "object",
+        "description": "一个出入口对当前画像的情况",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "出入口编号",
+            "example": "D"
+          },
+          "hasElevator": {
+            "type": "boolean",
+            "description": "有无无障碍直梯"
+          },
+          "escalator": {
+            "type": "string",
+            "description": "扶梯方向（以进站为准）：UP、DOWN、BOTH、NONE"
+          },
+          "hasRamp": {
+            "type": "boolean",
+            "description": "有无坡道"
+          },
+          "reachable": {
+            "type": "boolean",
+            "description": "当前画像能否从这个口进站"
+          },
+          "costM": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "经这个口进站的画像代价（等效米）"
+          },
+          "notes": {
+            "type": "array",
+            "description": "说明，如“电梯停用（事件 #12）”“只有楼梯”",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RouteEvent": {
+        "type": "object",
+        "description": "路线相关的活事件",
+        "properties": {
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件编号"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "status": {
+            "type": "string",
+            "description": "PENDING 疑似 / ACTIVE 生效"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "严重度"
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double",
+            "description": "当前可信度"
+          },
+          "blocking": {
+            "type": "boolean",
+            "description": "对当前画像是否构成阻断（生效且画像倍率为“阻断”）"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度（按 crs）"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度（按 crs）"
+          }
+        }
+      },
+      "RoutePlan": {
+        "type": "object",
+        "description": "路线规划结果",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "出行画像",
+            "enum": [
+              "WC_M",
+              "WC_E",
+              "STR",
+              "LUG",
+              "VI",
+              "ELD"
+            ]
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "按画像规划的路线；走不通时为 null"
+          },
+          "unreachableReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "走不通的原因"
+          },
+          "shortest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "普通最短路（不考虑画像和障碍，只按长度；扶梯仍只能顺行）"
+          },
+          "avoidedEvents": {
+            "type": "array",
+            "description": "最短路上会遇到、画像路线避开了的障碍",
+            "items": {
+              "$ref": "#/components/schemas/RouteEvent"
+            }
+          },
+          "station": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StationChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "终点是地铁站时的出入口推荐"
+          }
+        }
+      },
+      "RouteSegment": {
+        "type": "object",
+        "description": "路线上的一段（一条边）",
+        "properties": {
+          "edgeId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "边编号"
+          },
+          "edgeType": {
+            "type": "string",
+            "description": "边类型：SIDEWALK、CROSSING、CURB_RAMP、RAMP、STAIRS、ELEVATOR、ESCALATOR、FOOTWAY"
+          },
+          "lengthM": {
+            "type": "number",
+            "format": "double",
+            "description": "长度（米）"
+          },
+          "slopePct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "沿行进方向的坡度（%），上坡为正"
+          },
+          "signal": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "过街是否有信号灯"
+          }
+        }
+      },
+      "RouteView": {
+        "type": "object",
+        "description": "一条路线",
+        "properties": {
+          "lengthM": {
+            "type": "number",
+            "format": "double",
+            "description": "长度（米）"
+          },
+          "costM": {
+            "type": "number",
+            "format": "double",
+            "description": "画像代价（等效米）：长度加候梯、等灯的等效长度，乘属性和障碍倍率"
+          },
+          "path": {
+            "type": "array",
+            "description": "折线顶点 [lng, lat]，按行进方向",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "segments": {
+            "type": "array",
+            "description": "逐段说明，按行进方向",
+            "items": {
+              "$ref": "#/components/schemas/RouteSegment"
+            }
+          },
+          "events": {
+            "type": "array",
+            "description": "沿途对当前画像有影响的活事件（沿途提示）",
+            "items": {
+              "$ref": "#/components/schemas/RouteEvent"
+            }
+          }
+        }
+      },
+      "StationChoice": {
+        "type": "object",
+        "description": "地铁站出入口推荐（§6.3）",
+        "properties": {
+          "stationName": {
+            "type": "string",
+            "description": "站名"
+          },
+          "chosenCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "推荐的出入口编号；都走不通时为 null"
+          },
+          "reason": {
+            "type": "string",
+            "description": "推荐理由，如“推荐 D 口：B 口电梯停用；D 口有直梯”"
+          },
+          "entrances": {
+            "type": "array",
+            "description": "各出入口对当前画像的情况，按代价从低到高，走不通的排最后",
+            "items": {
+              "$ref": "#/components/schemas/EntranceOption"
+            }
+          }
+        }
+      },
+      "SubmitRequest": {
+        "type": "object",
+        "description": "提交上报",
+        "properties": {
+          "typeCode": {
+            "type": "string",
+            "description": "障碍类型编码",
+            "example": "A01",
+            "minLength": 1
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "严重等级 1–5，不填用类型的默认等级",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "expectedEndDate": {
+            "type": "string",
+            "format": "date",
+            "description": "预计结束日期（施工围挡等有期限的障碍可填，北京时间当天结束）"
+          },
+          "lng": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "在地图上校正后的经度；不校正时不填，用建草稿时的定位点。要和 lat 同时给，离定位点不超过 200 米",
+            "maximum": 180,
+            "minimum": -180
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "在地图上校正后的纬度",
+            "maximum": 90,
+            "minimum": -90
+          },
+          "crs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "lng、lat 的坐标系：GCJ02（默认）或 WGS84",
+            "example": "GCJ02"
+          }
+        },
+        "required": [
+          "typeCode"
+        ]
+      },
+      "ApiResponseSubmitResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SubmitResult"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FusionOutcome": {
+        "type": "object",
+        "description": "上报融合结果",
+        "properties": {
+          "eventId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "eventStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "EXPIRED",
+              "REJECTED",
+              "RESOLVED"
+            ]
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SubmitResult": {
+        "type": "object",
+        "description": "提交结果",
+        "properties": {
+          "reportId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "上报 ID"
+          },
+          "reportStatus": {
+            "type": "string",
+            "description": "上报的新状态：SUBMITTED 新建事件、MERGED 合并进已有事件、IN_REVIEW 等待人工复核（AI 识别失败）"
+          },
+          "fusion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FusionOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "融合结果；等待人工复核时为 null"
+          },
+          "reviewReasons": {
+            "type": "array",
+            "description": "进入人工复核队列的原因；不需要复核时为空列表",
+            "items": {
+              "type": "string",
+              "enum": [
+                "AI_FAILED",
+                "HIGH_SEVERITY",
+                "UNCERTAIN",
+                "LOW_REPUTATION",
+                "TYPE_CHANGED"
+              ]
+            }
+          }
+        }
+      },
+      "AiView": {
+        "type": "object",
+        "description": "AI 识别结果",
+        "properties": {
+          "failed": {
+            "type": "boolean",
+            "description": "识别是否失败（失败时用户仍可自己选类型提交）"
+          },
+          "obstaclePresent": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "照片里是否有障碍"
+          },
+          "obstacleProb": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "照片里有障碍的概率"
+          },
+          "typeCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "建议的类型",
+            "example": "A01"
+          },
+          "severity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "建议的严重等级"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "一句话描述"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "来源：mock、python、qwen、glm、doubao"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "模型"
+          }
+        }
+      },
+      "ApiResponseReportView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReportView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportView": {
+        "type": "object",
+        "description": "上报",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "上报 ID"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：AI_PENDING 识别中、AI_DONE 已识别、AI_FAILED 识别失败、IN_REVIEW 已提交、等待人工复核、SUBMITTED 已提交（新事件）、MERGED 已提交（合并进已有事件）、REJECTED 复核未通过"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系",
+            "example": "GCJ02"
+          },
+          "accuracyM": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "定位精度（米）；在地图上校正过的记为点选的误差 5 米"
+          },
+          "locSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "位置来源：GNSS 手机定位，MANUAL 用户在地图上校正（FR-U03）",
+            "example": "GNSS"
+          },
+          "ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI 识别结果；识别中为 null"
+          },
+          "userTypeCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "用户确认后的类型"
+          },
+          "userSeverity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "用户确认后的严重等级"
+          },
+          "expectedEndDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "预计结束日期（如施工期限）"
+          },
+          "eventId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "关联的事件 ID，提交后才有"
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "照片的临时链接（15 分钟有效）：本人看到原图；审核员等非本人看到打码图，没有打码图时为空（原图在复核工作台申请，记审计）"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间"
+          },
+          "detourCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "这条上报帮助路线绕开障碍的次数（FR-U04）；只有“我的上报”列表返回，其余接口为 null"
+          }
+        }
+      },
+      "CreateRequest": {
+        "type": "object",
+        "description": "发起求助",
+        "properties": {
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "crs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "坐标系：GCJ02（默认）或 WGS84"
+          },
+          "needType": {
+            "type": "string",
+            "description": "求助类型",
+            "enum": [
+              "GUIDE_CROSSING",
+              "FIND_ENTRANCE",
+              "CARRY",
+              "OTHER"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "补充说明，最多 200 字",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "needType"
+        ]
+      },
+      "ApiResponseCreateResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CreateResult"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateResult": {
+        "type": "object",
+        "description": "发起求助的结果",
+        "properties": {
+          "help": {
+            "$ref": "#/components/schemas/HelpView",
+            "description": "求助"
+          },
+          "notified": {
+            "type": "integer",
+            "format": "int32",
+            "description": "这次收到推送的在线志愿者人数（1 公里内）"
+          }
+        }
+      },
+      "HelpView": {
+        "type": "object",
+        "description": "一个求助（求助者和接单志愿者看到的内容）",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "求助编号"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态",
+            "enum": [
+              "BROADCASTING",
+              "MATCHED",
+              "IN_SERVICE",
+              "FINISHED",
+              "CANCELLED",
+              "ESCALATED"
+            ]
+          },
+          "needType": {
+            "type": "string",
+            "description": "求助类型",
+            "enum": [
+              "GUIDE_CROSSING",
+              "FIND_ENTRANCE",
+              "CARRY",
+              "OTHER"
+            ]
+          },
+          "needLabel": {
+            "type": "string",
+            "description": "求助类型名称"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "补充说明"
+          },
+          "party": {
+            "type": "string",
+            "description": "当前用户的身份",
+            "enum": [
+              "REQUESTER",
+              "VOLUNTEER"
+            ]
+          },
+          "radiusM": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前广播半径（米）"
+          },
+          "requesterName": {
+            "type": "string",
+            "description": "求助者昵称"
+          },
+          "volunteerName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "接单志愿者昵称"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "求助者位置：广播中为发起时的位置，接单后为最新共享的位置（按 crs）"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "求助者位置纬度（按 crs）"
+          },
+          "counterpart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "对方最新共享的位置（按 crs）；还没有时为 null"
+          },
+          "distanceM": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "双方距离（米）；不知道对方位置时为 null"
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "发起时间"
+          },
+          "matchedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "接单时间"
+          },
+          "arrivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "到达时间"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "结束时间"
+          }
+        }
+      },
+      "PointView": {
+        "type": "object",
+        "description": "一个点",
+        "properties": {
+          "lng": {
+            "type": "number",
+            "format": "double"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ApiResponseHelpView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HelpView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FeedbackRequest": {
+        "type": "object",
+        "description": "“还在吗？”反馈",
+        "properties": {
+          "stillThere": {
+            "type": "boolean",
+            "description": "true：还在；false：没了"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "反馈人当前位置的经度",
+            "maximum": 180,
+            "minimum": -180
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "反馈人当前位置的纬度",
+            "maximum": 90,
+            "minimum": -90
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系：GCJ02（默认）或 WGS84"
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "stillThere"
+        ]
+      },
+      "ApiResponseFeedbackResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/FeedbackResult"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FeedbackResult": {
+        "type": "object",
+        "description": "“还在吗？”反馈的结果",
+        "properties": {
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "stillThere": {
+            "type": "boolean",
+            "description": "true 还在、false 没了"
+          },
+          "weight": {
+            "type": "number",
+            "format": "double",
+            "description": "这条反馈的权重：同一用户 24 小时内对同一事件的第 k 条证据乘 γ^(k−1)"
+          },
+          "deltaLogOdds": {
+            "type": "number",
+            "format": "double",
+            "description": "这条反馈贡献的对数几率变化 Δℓ；信誉不高于 0.5 的用户为 0"
+          },
+          "credibilityBefore": {
+            "type": "number",
+            "format": "double",
+            "description": "反馈前的可信度（衰减到反馈时刻）"
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double",
+            "description": "反馈后的可信度"
+          },
+          "statusBefore": {
+            "type": "string",
+            "description": "反馈前的状态",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "EXPIRED",
+              "REJECTED",
+              "RESOLVED"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "反馈后的状态",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "EXPIRED",
+              "REJECTED",
+              "RESOLVED"
+            ]
+          },
+          "distanceM": {
+            "type": "number",
+            "format": "double",
+            "description": "反馈人离事件的距离（米）"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "description": "账号密码登录",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "用户名",
+            "example": "public1",
+            "maxLength": 32,
+            "minLength": 0
+          },
+          "password": {
+            "type": "string",
+            "description": "密码",
+            "maxLength": 72,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "password",
+          "username"
+        ]
+      },
+      "ApiResponseLoginResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LoginResult"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LoginResult": {
+        "type": "object",
+        "description": "登录结果",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "令牌"
+          },
+          "tokenType": {
+            "type": "string",
+            "description": "令牌类型，固定为 Bearer",
+            "example": "Bearer"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "剩余有效期（秒）"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserView",
+            "description": "当前用户"
+          }
+        }
+      },
+      "UserView": {
+        "type": "object",
+        "description": "用户",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID"
+          },
+          "username": {
+            "type": "string",
+            "description": "用户名",
+            "example": "public1"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "显示名",
+            "example": "小李"
+          },
+          "role": {
+            "type": "string",
+            "description": "角色",
+            "example": "PUBLIC"
+          },
+          "orgId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "所属组织 ID，处置单位账号才有"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：ACTIVE 或 DISABLED"
+          }
+        }
+      },
+      "VerifyRequest": {
+        "type": "object",
+        "description": "验收工单",
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "description": "是否通过"
+          },
+          "comment": {
+            "type": "string",
+            "description": "说明（不通过时建议写明原因）",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "passed"
+        ]
+      },
+      "ApiResponseWorkOrderSummary": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkOrderSummary"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkOrderSummary": {
+        "type": "object",
+        "description": "工单",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "工单 ID"
+          },
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态",
+            "enum": [
+              "TO_DISPATCH",
+              "DISPATCHED",
+              "ACCEPTED",
+              "PROCESSING",
+              "TO_VERIFY",
+              "CLOSED",
+              "CANCELLED"
+            ]
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "建单时的严重等级（决定时限）"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "障碍类型编码"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "障碍类型名称"
+          },
+          "eventStatus": {
+            "type": "string",
+            "description": "事件当前状态"
+          },
+          "orgId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "处置单位 ID，待派单时为 null"
+          },
+          "orgName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "处置单位名称，待派单时为 null"
+          },
+          "slaDeadline": {
+            "type": "string",
+            "format": "date-time",
+            "description": "处置时限"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "是否超时（未办结且已过时限；按服务端当前时刻现算）"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "该位置的复发次数，≥ 2 即反复点位"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "建单时间"
+          },
+          "dispatchedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "派单时间"
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "办结或取消时间"
+          }
+        }
+      },
+      "ReturnRequest": {
+        "type": "object",
+        "description": "退回工单",
+        "properties": {
+          "comment": {
+            "type": "string",
+            "description": "退回原因",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "comment"
+        ]
+      },
+      "DispatchRequest": {
+        "type": "object",
+        "description": "派单",
+        "properties": {
+          "orgId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "处置单位 ID"
+          },
+          "comment": {
+            "type": "string",
+            "description": "说明",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "orgId"
+        ]
+      },
+      "ReviewRequest": {
+        "type": "null",
+        "description": "审核意见：驳回时必填（告诉申请人原因），停用时可选",
+        "properties": {
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "原因",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        }
+      },
+      "AdminView": {
+        "type": "object",
+        "description": "管理端看到的一条志愿者申请",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID"
+          },
+          "username": {
+            "type": "string",
+            "description": "用户名"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "显示名"
+          },
+          "role": {
+            "type": "string",
+            "description": "当前角色"
+          },
+          "status": {
+            "type": "string",
+            "description": "资格状态",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "SUSPENDED"
+            ]
+          },
+          "skills": {
+            "type": "array",
+            "description": "擅长的求助类型",
+            "items": {
+              "type": "string",
+              "enum": [
+                "GUIDE_CROSSING",
+                "FIND_ENTRANCE",
+                "CARRY",
+                "OTHER"
+              ]
+            }
+          },
+          "skillLabels": {
+            "type": "array",
+            "description": "求助类型名称",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "自我介绍"
+          },
+          "appliedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "申请时间"
+          },
+          "reviewedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "审核时间"
+          },
+          "reviewerName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "审核人"
+          },
+          "reviewComment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "驳回或停用的原因"
+          }
+        }
+      },
+      "ApiResponseAdminView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DecisionRequest": {
+        "type": "object",
+        "description": "复核结论",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "APPROVE 通过、REJECT 驳回、MERGE 合并",
+            "enum": [
+              "APPROVE",
+              "REJECT",
+              "MERGE"
+            ]
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "确认（或改成）的类型；不填保持原类型。驳回时忽略",
+            "example": "A01"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "确认（或改成）的严重等级 1–5；不填保持原值。驳回时忽略",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "mergeIntoEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "合并进的事件 ID，decision 为 MERGE 时必填"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "ApiResponseDecisionResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DecisionResult"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DecisionResult": {
+        "type": "object",
+        "description": "复核处理结果",
+        "properties": {
+          "taskId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "任务 ID"
+          },
+          "decision": {
+            "type": "string",
+            "description": "复核结论",
+            "enum": [
+              "APPROVE",
+              "REJECT",
+              "MERGE"
+            ]
+          },
+          "reportStatus": {
+            "type": "string",
+            "description": "上报的新状态"
+          },
+          "eventId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "相关事件 ID；驳回还没融合的上报时为 null"
+          },
+          "eventStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "事件的新状态"
+          },
+          "credibility": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "事件的新可信度"
+          },
+          "reporterReliability": {
+            "type": "number",
+            "format": "double",
+            "description": "上报者更新后的信誉"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "补充说明，例如“事件已经结束，只记录了审核结论”"
+          }
+        }
+      },
+      "DemoClockRequest": {
+        "type": "object",
+        "description": "调整演示时钟",
+        "properties": {
+          "speed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "新倍速 1–86400（如 1、60、3600）；不填不改",
+            "example": 3600,
+            "maximum": 86400,
+            "minimum": 1
+          },
+          "advanceSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "向前跳多少秒（0–2592000，即 30 天）；不填不跳",
+            "example": 3600,
+            "maximum": 2592000,
+            "minimum": 0
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "true 表示先复位到真实时间、倍速 ×1"
+          }
+        }
+      },
+      "ApiResponseDemoClockView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DemoClockView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DemoClockView": {
+        "type": "object",
+        "description": "演示时钟状态",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "是否启用了演示时钟（DEMO_CLOCK_ENABLED=true）"
+          },
+          "speed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "倍速，1 表示和真实时间一样快"
+          },
+          "now": {
+            "type": "string",
+            "format": "date-time",
+            "description": "服务端当前时刻（演示时间）"
+          },
+          "offsetSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "演示时间比真实时间快了多少秒"
+          }
+        }
+      },
+      "ApiResponseListPilotZoneView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PilotZoneView"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PilotZoneView": {
+        "type": "object",
+        "description": "试点片区：路线只在片区内规划（v1.28）",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "片区代码，如 CAMPUS、HUAZHUANG"
+          },
+          "name": {
+            "type": "string",
+            "description": "片区名称"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "中心经度（按 crs）"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "中心纬度（按 crs）"
+          },
+          "west": {
+            "type": "number",
+            "format": "double",
+            "description": "外包框西边经度"
+          },
+          "south": {
+            "type": "number",
+            "format": "double",
+            "description": "外包框南边纬度"
+          },
+          "east": {
+            "type": "number",
+            "format": "double",
+            "description": "外包框东边经度"
+          },
+          "north": {
+            "type": "number",
+            "format": "double",
+            "description": "外包框北边纬度"
+          }
+        }
+      },
+      "ApiResponseListStationView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StationView"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StationView": {
+        "type": "object",
+        "description": "地铁站及其出入口（供选择终点）",
+        "properties": {
+          "stationName": {
+            "type": "string",
+            "description": "站名"
+          },
+          "entranceCodes": {
+            "type": "array",
+            "description": "出入口编号",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "第一个出入口的经度（按 crs），用于在地图上标注"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "第一个出入口的纬度（按 crs）"
+          }
+        }
+      },
+      "ApiResponseReportTimelineView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReportTimelineView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportTimelineStep": {
+        "type": "object",
+        "description": "上报时间线的一步",
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "时刻；以前的数据没记时为 null"
+          },
+          "stage": {
+            "type": "string",
+            "description": "阶段：UPLOAD 上传、AI 初筛、SUBMIT 提交、REVIEW 人工复核、EVENT 事件状态、ORDER 整改工单"
+          },
+          "title": {
+            "type": "string",
+            "description": "标题",
+            "example": "生效"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "说明"
+          }
+        }
+      },
+      "ReportTimelineView": {
+        "type": "object",
+        "description": "上报的状态时间线",
+        "properties": {
+          "reportId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "上报 ID"
+          },
+          "status": {
+            "type": "string",
+            "description": "上报状态"
+          },
+          "eventId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "融合进的事件；还没融合时为 null"
+          },
+          "eventStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "事件现在的状态：PENDING 疑似、ACTIVE 生效、EXPIRED 失效、REJECTED 驳回、RESOLVED 办结"
+          },
+          "detourCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "这条上报帮助路线绕开障碍的次数"
+          },
+          "steps": {
+            "type": "array",
+            "description": "各步，按时间先后",
+            "items": {
+              "$ref": "#/components/schemas/ReportTimelineStep"
+            }
+          }
+        }
+      },
+      "ApiResponsePageResultReportView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResultReportView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PageResultReportView": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportView"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ApiResponseMyReportSummary": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MyReportSummary"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MyReportSummary": {
+        "type": "object",
+        "description": "我的上报汇总",
+        "properties": {
+          "reportCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "上报条数（含草稿）"
+          },
+          "detourCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "合计帮助路线绕开障碍的次数：融合进的事件在提交之后被路线绕开的次数，同一次绕行只算一次"
+          }
+        }
+      },
+      "ApiResponseListPlaceSuggestion": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaceSuggestion"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlaceSuggestion": {
+        "type": "object",
+        "description": "地点联想结果",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "名称，如“花庄地铁站”"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "地址，如“7号线;八通线”；没有时为 null"
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "所在区县，如“北京市通州区”；没有时为 null"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度（按请求的 crs）"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度（按请求的 crs）"
+          }
+        }
+      },
+      "ApiResponseListObstacleTypeView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObstacleTypeView"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ObstacleTypeView": {
+        "type": "object",
+        "description": "障碍类型及其融合、路由参数",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "类型编码",
+            "example": "A01"
+          },
+          "category": {
+            "type": "string",
+            "description": "大类：A 盲道类、B 坡道与高差类、C 通行空间类、D 设施状态类、E 其他",
+            "example": "A"
+          },
+          "name": {
+            "type": "string",
+            "description": "名称",
+            "example": "盲道被车辆占压"
+          },
+          "example": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "典型场景",
+            "example": "共享单车、电动车停在盲道上"
+          },
+          "defaultSeverity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "默认严重等级 1–5",
+            "example": 3
+          },
+          "halfLifeHours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "半衰期（小时）；null 表示永久类型，不衰减",
+            "example": 2
+          },
+          "prior": {
+            "type": "number",
+            "format": "double",
+            "description": "类型先验 π",
+            "example": 0.3
+          },
+          "affectsRouting": {
+            "type": "boolean",
+            "description": "是否影响路由（如 D02 无障碍卫生间只是设施属性）"
+          },
+          "profileEffect": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "各出行画像的影响，按 WC_M、WC_E、STR、LUG、VI、ELD 排列：数字为代价倍率，BLOCK 为不可通行，SLOPE_RULE 为按坡度规则（附录 A）"
+          }
+        }
+      },
+      "ApiResponseListNearbyHelpView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NearbyHelpView"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NearbyHelpView": {
+        "type": "object",
+        "description": "志愿者附近正在广播的求助（推送断线时轮询用）",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "求助编号"
+          },
+          "needType": {
+            "type": "string",
+            "description": "求助类型",
+            "enum": [
+              "GUIDE_CROSSING",
+              "FIND_ENTRANCE",
+              "CARRY",
+              "OTHER"
+            ]
+          },
+          "needLabel": {
+            "type": "string",
+            "description": "求助类型名称"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "补充说明"
+          },
+          "distanceM": {
+            "type": "number",
+            "format": "double",
+            "description": "离志愿者的距离（米）"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "求助者位置（按 crs）"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "求助者位置纬度（按 crs）"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "发起时间"
+          }
+        }
+      },
+      "ApiResponseEventDetailView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/EventDetailView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EventDetailView": {
+        "type": "object",
+        "description": "事件详情（公众端）",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码",
+            "example": "A01"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "category": {
+            "type": "string",
+            "description": "大类 A–E"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "严重等级 1–5"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：ACTIVE 生效、PENDING 待确认；EXPIRED、REJECTED、RESOLVED 表示已经结束",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "EXPIRED",
+              "REJECTED",
+              "RESOLVED"
+            ]
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double",
+            "description": "当前可信度 P(t)，按请求时刻现算；已结束的事件是结束时的值"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系"
+          },
+          "reporterCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "独立上报人数"
+          },
+          "confirmCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "确认“还在”的次数"
+          },
+          "denyCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "否认“没了”的次数"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "复发次数，≥ 2 即反复点位"
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "首次发现时间"
+          },
+          "lastEvidenceAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "最近一次证据的时间"
+          },
+          "expectedEndAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "预计结束时间（如施工期限）；没有为 null"
+          },
+          "myFeedback": {
+            "$ref": "#/components/schemas/MyFeedback",
+            "description": "我最近一次反馈；没反馈过为 null"
+          },
+          "nextFeedbackAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "我下一次可以反馈的时间；现在就可以为 null"
+          },
+          "feedbackRadiusM": {
+            "type": "number",
+            "format": "double",
+            "description": "要在离事件多少米以内才能反馈"
+          }
+        }
+      },
+      "MyFeedback": {
+        "type": "object",
+        "description": "我最近一次“还在吗？”反馈",
+        "properties": {
+          "stillThere": {
+            "type": "boolean",
+            "description": "true 还在、false 没了"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "反馈时间"
+          }
+        }
+      },
+      "ApiResponseListNearbyEventView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NearbyEventView"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NearbyEventView": {
+        "type": "object",
+        "description": "附近的障碍事件",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码",
+            "example": "A01"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "category": {
+            "type": "string",
+            "description": "大类 A–E"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "严重等级 1–5"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：ACTIVE 生效、PENDING 待确认"
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double",
+            "description": "当前可信度 P(t)，按请求时刻现算"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系"
+          },
+          "distanceM": {
+            "type": "number",
+            "format": "double",
+            "description": "离查询点的距离（米）"
+          },
+          "reporterCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "独立上报人数"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "复发次数，≥ 2 即反复点位"
+          },
+          "lastEvidenceAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "最近一次证据的时间"
+          }
+        }
+      },
+      "ApiResponseUserView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/UserView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ApiResponsePageResultWorkOrderSummary": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResultWorkOrderSummary"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PageResultWorkOrderSummary": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ApiResponseWorkOrderDetail": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkOrderDetail"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LocationHistory": {
+        "type": "object",
+        "description": "工单位置的历史事件",
+        "properties": {
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态"
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "首次发现时间"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "复发次数"
+          },
+          "distanceM": {
+            "type": "number",
+            "format": "double",
+            "description": "离工单位置的距离（米）"
+          }
+        }
+      },
+      "WorkOrderDetail": {
+        "type": "object",
+        "description": "工单详情",
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/WorkOrderSummary",
+            "description": "概况"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系"
+          },
+          "logs": {
+            "type": "array",
+            "description": "流转记录，按时间排序",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderLogView"
+            }
+          },
+          "history": {
+            "type": "array",
+            "description": "同一位置 30 米内、近 180 天的其他事件（反复点位醒目标出，FR-W05）",
+            "items": {
+              "$ref": "#/components/schemas/LocationHistory"
+            }
+          },
+          "allowedActions": {
+            "type": "array",
+            "description": "当前用户现在能做的操作",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CREATE",
+                "DISPATCH",
+                "RETURN",
+                "ACCEPT",
+                "START",
+                "RECTIFY",
+                "VERIFY_PASS",
+                "VERIFY_FAIL",
+                "CANCEL"
+              ]
+            }
+          }
+        }
+      },
+      "WorkOrderLogView": {
+        "type": "object",
+        "description": "工单流转记录",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "记录 ID"
+          },
+          "action": {
+            "type": "string",
+            "description": "操作",
+            "enum": [
+              "CREATE",
+              "DISPATCH",
+              "RETURN",
+              "ACCEPT",
+              "START",
+              "RECTIFY",
+              "VERIFY_PASS",
+              "VERIFY_FAIL",
+              "CANCEL"
+            ]
+          },
+          "fromStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "操作前状态；建单时为 null",
+            "enum": [
+              "TO_DISPATCH",
+              "DISPATCHED",
+              "ACCEPTED",
+              "PROCESSING",
+              "TO_VERIFY",
+              "CLOSED",
+              "CANCELLED"
+            ]
+          },
+          "toStatus": {
+            "type": "string",
+            "description": "操作后状态",
+            "enum": [
+              "TO_DISPATCH",
+              "DISPATCHED",
+              "ACCEPTED",
+              "PROCESSING",
+              "TO_VERIFY",
+              "CLOSED",
+              "CANCELLED"
+            ]
+          },
+          "operatorName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "操作人；系统自动操作为 null"
+          },
+          "orgName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "派单目标单位"
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "说明"
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "整改照片的临时链接（15 分钟有效）"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "时间"
+          }
+        }
+      },
+      "ApiResponsePageResultAdminView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResultAdminView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PageResultAdminView": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminView"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AdminUserView": {
+        "type": "object",
+        "description": "管理端看到的一个用户",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID"
+          },
+          "username": {
+            "type": "string",
+            "description": "用户名"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "显示名"
+          },
+          "role": {
+            "type": "string",
+            "description": "角色"
+          },
+          "orgId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "所属组织 ID"
+          },
+          "orgName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "所属组织名称"
+          },
+          "status": {
+            "type": "string",
+            "description": "ACTIVE 正常 / DISABLED 已停用"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间"
+          },
+          "lastLoginAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "最近登录时间"
+          }
+        }
+      },
+      "ApiResponsePageResultAdminUserView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResultAdminUserView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PageResultAdminUserView": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserView"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ApiResponseListTypeCount": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypeCount"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TypeCount": {
+        "type": "object",
+        "description": "障碍类型分布的一行",
+        "properties": {
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码",
+            "example": "A01"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "category": {
+            "type": "string",
+            "description": "大类 A–E"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件数"
+          }
+        }
+      },
+      "ApiResponseListTrendDay": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendDay"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TrendDay": {
+        "type": "object",
+        "description": "趋势图的一天",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "日期（北京时间）",
+            "example": "2026-11-28"
+          },
+          "reports": {
+            "type": "integer",
+            "format": "int64",
+            "description": "当天提交的上报数"
+          },
+          "ordersClosed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "当天办结的工单数"
+          },
+          "ordersOnTime": {
+            "type": "integer",
+            "format": "int64",
+            "description": "其中在时限内办结的；当天的整改及时率 = ordersOnTime / ordersClosed"
+          }
+        }
+      },
+      "ApiResponseListRecurrentPoint": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurrentPoint"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecurrentPoint": {
+        "type": "object",
+        "description": "反复点位榜的一行",
+        "properties": {
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "这条复发链上最新的事件"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "status": {
+            "type": "string",
+            "description": "最新事件的状态"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "复发次数"
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "最新事件的首次发现时间"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度（按 crs）"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度（按 crs）"
+          }
+        }
+      },
+      "ApiResponseKpiView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/KpiView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "KpiView": {
+        "type": "object",
+        "description": "统计看板 KPI 行",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "统计窗口（天）：初筛通过率、平均处置时长、整改及时率都按最近这么多天算"
+          },
+          "activeEvents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "生效中的障碍数（主数字）"
+          },
+          "pendingEvents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "疑似（待确认）的障碍数"
+          },
+          "reportsToday": {
+            "type": "integer",
+            "format": "int64",
+            "description": "今天（北京时间）提交的上报数"
+          },
+          "aiScreened": {
+            "type": "integer",
+            "format": "int64",
+            "description": "窗口内提交、且 AI 给出了结论的上报数（识别失败的不计）"
+          },
+          "aiPassed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "其中 AI 判断有障碍的"
+          },
+          "aiPassRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "AI 初筛通过率 = aiPassed / aiScreened"
+          },
+          "ordersClosed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "窗口内办结（验收通过）的工单数"
+          },
+          "ordersOnTime": {
+            "type": "integer",
+            "format": "int64",
+            "description": "其中在时限内办结的"
+          },
+          "onTimeRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "整改及时率 = ordersOnTime / ordersClosed"
+          },
+          "avgHandlingHours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "平均处置时长（小时）：窗口内办结的工单从建单到办结的平均时长"
+          },
+          "ordersOpen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "未办结的工单数（不含已取消）"
+          },
+          "ordersOverdue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "其中已超时的（督办对象）"
+          },
+          "orgId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "工单类指标只统计这个处置单位；null 表示全部单位"
+          }
+        }
+      },
+      "ApiResponseHexView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HexView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HexCell": {
+        "type": "object",
+        "description": "蜂窝聚合的一个格子",
+        "properties": {
+          "i": {
+            "type": "integer",
+            "format": "int64",
+            "description": "格网列号（ST_HexagonGrid 的 i）"
+          },
+          "j": {
+            "type": "integer",
+            "format": "int64",
+            "description": "格网行号（ST_HexagonGrid 的 j）"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "格子里的活事件数（生效 + 疑似）"
+          },
+          "weight": {
+            "type": "number",
+            "format": "double",
+            "description": "风险权重：Σ 严重度 × 当前可信度"
+          },
+          "ring": {
+            "type": "array",
+            "description": "六边形顶点 [lng, lat]，首尾相同，按 crs 声明的坐标系",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
+        }
+      },
+      "HexView": {
+        "type": "object",
+        "description": "蜂窝聚合图层",
+        "properties": {
+          "sizeM": {
+            "type": "number",
+            "format": "double",
+            "description": "六边形边长（米，地面距离）"
+          },
+          "maxWeight": {
+            "type": "number",
+            "format": "double",
+            "description": "格子里的最大风险权重（色阶上限）；没有格子时为 0"
+          },
+          "cells": {
+            "type": "array",
+            "description": "有活事件的格子，按权重降序",
+            "items": {
+              "$ref": "#/components/schemas/HexCell"
+            }
+          }
+        }
+      },
+      "ApiResponseListComplianceRow": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComplianceRow"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ComplianceRow": {
+        "type": "object",
+        "description": "合规统计的一行",
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "统计组：TACTILE 盲道连续性、RAMP 坡道、ELEVATOR 电梯"
+          },
+          "label": {
+            "type": "string",
+            "description": "统计组名称"
+          },
+          "typeCodes": {
+            "type": "array",
+            "description": "包含的类型编码",
+            "items": {
+              "type": "string"
+            }
+          },
+          "problems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "问题数"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "其中仍在生效或疑似的"
+          },
+          "rectified": {
+            "type": "integer",
+            "format": "int64",
+            "description": "其中经工单验收整改的"
+          },
+          "rectificationRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "整改率 = rectified / problems"
+          },
+          "observed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "整改已满 30 天的（复发率的分母）"
+          },
+          "recurred": {
+            "type": "integer",
+            "format": "int64",
+            "description": "其中整改后 30 天内同一位置复发的"
+          },
+          "recurrenceRate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "整改后 30 天复发率 = recurred / observed"
+          }
+        }
+      },
+      "ApiResponsePageResultReviewTaskSummary": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResultReviewTaskSummary"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PageResultReviewTaskSummary": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewTaskSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReviewTaskSummary": {
+        "type": "object",
+        "description": "复核队列里的一条任务",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "任务 ID"
+          },
+          "targetType": {
+            "type": "string",
+            "description": "REPORT：还没融合的上报（AI 识别失败）；EVENT：已融合的事件"
+          },
+          "reasons": {
+            "type": "array",
+            "description": "进入队列的原因",
+            "items": {
+              "type": "string",
+              "enum": [
+                "AI_FAILED",
+                "HIGH_SEVERITY",
+                "UNCERTAIN",
+                "LOW_REPUTATION",
+                "TYPE_CHANGED"
+              ]
+            }
+          },
+          "priority": {
+            "type": "number",
+            "format": "double",
+            "description": "优先级 = 严重度 × 不确定性 × 等待时长，越大越靠前"
+          },
+          "waitingMinutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "已等待的分钟数"
+          },
+          "reportId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "触发复核的上报"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码：EVENT 类为事件的类型，REPORT 类为上报者选的类型",
+            "example": "A01"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "严重等级 1–5"
+          },
+          "eventId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "事件 ID，REPORT 类为 null"
+          },
+          "eventStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "事件状态，REPORT 类为 null"
+          },
+          "credibility": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "事件当前可信度，REPORT 类为 null"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "进入队列的时间"
+          }
+        }
+      },
+      "ApiResponseReviewTaskDetail": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReviewTaskDetail"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReviewCandidate": {
+        "type": "object",
+        "description": "复核任务附近的候选事件",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态"
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double",
+            "description": "当前可信度"
+          },
+          "distanceM": {
+            "type": "number",
+            "format": "double",
+            "description": "离上报位置的距离（米）"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          }
+        }
+      },
+      "ReviewEvent": {
+        "type": "object",
+        "description": "复核任务的事件",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "category": {
+            "type": "string",
+            "description": "大类 A–E"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "严重等级"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态"
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double",
+            "description": "当前可信度"
+          },
+          "reporterCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "独立上报人数"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "复发次数"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "首次发现时间"
+          },
+          "lastEvidenceAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "最近一次证据的时间"
+          }
+        }
+      },
+      "ReviewReport": {
+        "type": "object",
+        "description": "复核任务的上报",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "上报 ID"
+          },
+          "status": {
+            "type": "string",
+            "description": "上报状态"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系"
+          },
+          "accuracyM": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "定位精度（米）；上报者在地图上校正过的固定记为 5，不是手机给的精度"
+          },
+          "locSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "位置来源：GNSS 手机定位，MANUAL 上报者在地图上校正（FR-U03）",
+            "example": "GNSS"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "上报时间"
+          },
+          "userTypeCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "上报者选的类型"
+          },
+          "userTypeName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "上报者选的类型名称"
+          },
+          "userSeverity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "上报者选的严重等级"
+          },
+          "reportedEndAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "预计结束日期"
+          },
+          "ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI 识别结果"
+          },
+          "redactedPhotoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "打码图的临时链接；AI 服务没处理到时为 null，只能申请看原图（会记审计）"
+          }
+        }
+      },
+      "ReviewReporter": {
+        "type": "object",
+        "description": "复核任务的上报者",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "显示名"
+          },
+          "reliability": {
+            "type": "number",
+            "format": "double",
+            "description": "信誉 r = α / (α + β)"
+          },
+          "reportCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "累计上报条数"
+          },
+          "approvedCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "被复核证实的次数"
+          },
+          "rejectedCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "被复核驳回的次数"
+          }
+        }
+      },
+      "ReviewSimilarPhoto": {
+        "type": "object",
+        "description": "复核任务的相似图片",
+        "properties": {
+          "reportId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "上报 ID"
+          },
+          "sameUser": {
+            "type": "boolean",
+            "description": "是否同一个用户"
+          },
+          "hammingDistance": {
+            "type": "integer",
+            "format": "int32",
+            "description": "pHash 汉明距离（0–64，越小越像）"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "上报时间"
+          }
+        }
+      },
+      "ReviewTaskDetail": {
+        "type": "object",
+        "description": "复核任务详情",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "任务 ID"
+          },
+          "targetType": {
+            "type": "string",
+            "description": "REPORT：还没融合的上报（AI 识别失败）；EVENT：已融合的事件"
+          },
+          "reasons": {
+            "type": "array",
+            "description": "进入队列的原因",
+            "items": {
+              "type": "string",
+              "enum": [
+                "AI_FAILED",
+                "HIGH_SEVERITY",
+                "UNCERTAIN",
+                "LOW_REPUTATION",
+                "TYPE_CHANGED"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "description": "OPEN 待复核、DONE 已处理"
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "复核结论，待复核时为 null",
+            "enum": [
+              "APPROVE",
+              "REJECT",
+              "MERGE"
+            ]
+          },
+          "priority": {
+            "type": "number",
+            "format": "double",
+            "description": "优先级"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "进入队列的时间"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ReviewReport",
+            "description": "触发复核的上报"
+          },
+          "reporter": {
+            "$ref": "#/components/schemas/ReviewReporter",
+            "description": "上报者"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "复核的事件；REPORT 类为 null"
+          },
+          "candidates": {
+            "type": "array",
+            "description": "附近 50 米内的其他活事件，可作为合并目标",
+            "items": {
+              "$ref": "#/components/schemas/ReviewCandidate"
+            }
+          },
+          "similarPhotos": {
+            "type": "array",
+            "description": "pHash 汉明距离 ≤ 8 的相似图片；不同用户的高度相似图片可能是盗图",
+            "items": {
+              "$ref": "#/components/schemas/ReviewSimilarPhoto"
+            }
+          }
+        }
+      },
+      "ApiResponseOriginalPhotoView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/OriginalPhotoView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OriginalPhotoView": {
+        "type": "object",
+        "description": "原图的临时链接",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "原图链接"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "链接有效期（秒）"
+          }
+        }
+      },
+      "ApiResponseListOrgView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgView"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OrgView": {
+        "type": "object",
+        "description": "组织",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "组织 ID"
+          },
+          "name": {
+            "type": "string",
+            "description": "名称"
+          },
+          "orgType": {
+            "type": "string",
+            "description": "类型：MUNICIPAL 市政、PROPERTY 物业、METRO 地铁运营、BIKE_SHARING 共享单车企业、NGO 公益组织、PLATFORM 平台"
+          }
+        }
+      },
+      "ApiResponseNetworkView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/NetworkView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EdgeView": {
+        "type": "object",
+        "description": "路网边",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "边编号"
+          },
+          "zone": {
+            "type": "string",
+            "description": "所在片区"
+          },
+          "type": {
+            "type": "string",
+            "description": "类型：SIDEWALK、CROSSING、CURB_RAMP、RAMP、STAIRS、ELEVATOR、ESCALATOR、FOOTWAY"
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "来源：OSM 地图数据、GAP 补缺口的连接线、STATION 车站建模、MANUAL 人工核实后补的连接"
+          },
+          "lengthM": {
+            "type": "number",
+            "format": "double",
+            "description": "长度（米）"
+          },
+          "slopePct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "坡度（%），沿几何方向上坡为正"
+          },
+          "widthM": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "净宽（米）"
+          },
+          "surface": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "路面"
+          },
+          "tactile": {
+            "type": "boolean",
+            "description": "有没有盲道"
+          },
+          "kerbHeightCm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "路缘高差（厘米）"
+          },
+          "signal": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "过街有没有信号灯；不清楚为 null"
+          },
+          "audibleSignal": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "过街有没有提示音；不清楚为 null"
+          },
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "人工封闭的原因（如“直梯暂停使用”）；没封闭为 null"
+          },
+          "path": {
+            "type": "array",
+            "description": "几何，每项 [经度, 纬度]",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
+        }
+      },
+      "NetworkView": {
+        "type": "object",
+        "description": "试点路网：片区边界、边和特殊节点（地铁出入口、站厅）",
+        "properties": {
+          "crs": {
+            "type": "string",
+            "description": "坐标系"
+          },
+          "zones": {
+            "type": "array",
+            "description": "片区",
+            "items": {
+              "$ref": "#/components/schemas/ZoneView"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "description": "边，按编号排序",
+            "items": {
+              "$ref": "#/components/schemas/EdgeView"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "description": "地铁出入口和站厅节点；普通路口不返回",
+            "items": {
+              "$ref": "#/components/schemas/NodeView"
+            }
+          }
+        }
+      },
+      "NodeView": {
+        "type": "object",
+        "description": "特殊节点",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "节点编号"
+          },
+          "zone": {
+            "type": "string",
+            "description": "所在片区"
+          },
+          "type": {
+            "type": "string",
+            "description": "类型：METRO_ENTRANCE 地铁出入口、STATION_HALL 站厅"
+          },
+          "stationName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "地铁站名（出入口才有）"
+          },
+          "entranceCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "出入口编号（出入口才有）"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          }
+        }
+      },
+      "ZoneView": {
+        "type": "object",
+        "description": "试点片区",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "片区代码，如 CAMPUS、HUAZHUANG"
+          },
+          "name": {
+            "type": "string",
+            "description": "片区名称"
+          },
+          "ring": {
+            "type": "array",
+            "description": "边界（首尾相同的闭合环），每项 [经度, 纬度]",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
+        }
+      },
+      "ApiResponseListMapEventView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapEventView"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MapEventView": {
+        "type": "object",
+        "description": "地图上的障碍事件",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码",
+            "example": "A01"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "category": {
+            "type": "string",
+            "description": "大类 A–E"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "严重等级 1–5"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：ACTIVE 生效、PENDING 待确认"
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double",
+            "description": "当前可信度 P(t)"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "reporterCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "独立上报人数"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "复发次数，≥ 2 即反复点位"
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "首次发现时间"
+          },
+          "lastEvidenceAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "最近一次证据的时间"
+          }
+        }
+      },
+      "ApiResponseEventTimelineView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/EventTimelineView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CurvePoint": {
+        "type": "object",
+        "description": "可信度曲线上的点",
+        "properties": {
+          "t": {
+            "type": "string",
+            "format": "date-time",
+            "description": "时刻"
+          },
+          "p": {
+            "type": "number",
+            "format": "double",
+            "description": "可信度 P(t)"
+          }
+        }
+      },
+      "EventTimelineView": {
+        "type": "object",
+        "description": "事件可信度时间线",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/TimelineEvent",
+            "description": "事件"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/TimelineThresholds",
+            "description": "迟滞阈值"
+          },
+          "curve": {
+            "type": "array",
+            "description": "P(t) 采样点，按时间排序；证据处有一对同一时刻的点（加证据前、后），画成竖直跳变",
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "description": "证据，按时间排序",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvidence"
+            }
+          },
+          "now": {
+            "type": "string",
+            "format": "date-time",
+            "description": "服务端当前时刻（演示时钟加速时随之变化）"
+          }
+        }
+      },
+      "TimelineEvent": {
+        "type": "object",
+        "description": "时间线里的事件",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件 ID"
+          },
+          "typeCode": {
+            "type": "string",
+            "description": "类型编码"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "类型名称"
+          },
+          "category": {
+            "type": "string",
+            "description": "大类 A–E"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "严重等级"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态"
+          },
+          "credibility": {
+            "type": "number",
+            "format": "double",
+            "description": "当前可信度"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "description": "经度"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "纬度"
+          },
+          "crs": {
+            "type": "string",
+            "description": "坐标系"
+          },
+          "evidenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "证据条数"
+          },
+          "reporterCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "独立上报人数"
+          },
+          "recurrenceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "复发次数"
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "首次发现时间"
+          },
+          "lastEvidenceAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "最近一次证据的时间"
+          },
+          "expectedEndAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "预计结束时间（如施工期限），到期前不衰减"
+          },
+          "nextTransitionAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "解析求出的下一次状态检查时刻（活事件才有）"
+          },
+          "halfLifeHours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "类型半衰期（小时）；null 表示永久类型，不衰减"
+          },
+          "prior": {
+            "type": "number",
+            "format": "double",
+            "description": "类型先验 π，衰减的终点"
+          }
+        }
+      },
+      "TimelineEvidence": {
+        "type": "object",
+        "description": "时间线里的证据",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "证据 ID"
+          },
+          "kind": {
+            "type": "string",
+            "description": "REPORT 上报、CONFIRM 确认、DENY 否认、REVIEW_APPROVE 复核通过、REVIEW_REJECT 复核驳回、ORDER_RESOLVED 工单验收"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "时刻"
+          },
+          "deltaLogOdds": {
+            "type": "number",
+            "format": "double",
+            "description": "本条证据带来的对数几率变化 Δℓ（已截断）"
+          },
+          "credibilityBefore": {
+            "type": "number",
+            "format": "double",
+            "description": "加这条证据前的可信度（已衰减到这一刻）"
+          },
+          "credibilityAfter": {
+            "type": "number",
+            "format": "double",
+            "description": "加这条证据后的可信度"
+          },
+          "statusAfter": {
+            "type": "string",
+            "description": "处理后的事件状态"
+          },
+          "reliability": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "提供证据的用户的信誉；复核、验收类为 null"
+          },
+          "aiProb": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "校准后的 AI 概率，只有上报有"
+          },
+          "weight": {
+            "type": "number",
+            "format": "double",
+            "description": "多样性折扣后的权重"
+          },
+          "reportId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "对应的上报 ID"
+          },
+          "userName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "提供证据的用户显示名；复核、验收类为 null"
+          }
+        }
+      },
+      "TimelineThresholds": {
+        "type": "object",
+        "description": "迟滞阈值",
+        "properties": {
+          "on": {
+            "type": "number",
+            "format": "double",
+            "description": "待确认升为生效",
+            "example": 0.75
+          },
+          "keep": {
+            "type": "number",
+            "format": "double",
+            "description": "生效跌破后降为待确认",
+            "example": 0.6
+          },
+          "off": {
+            "type": "number",
+            "format": "double",
+            "description": "跌破后失效",
+            "example": 0.4
+          }
+        }
+      },
+      "ApiResponseEventExtentView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/EventExtentView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EventExtentView": {
+        "type": "object",
+        "description": "活事件的外包框",
+        "properties": {
+          "minLng": {
+            "type": "number",
+            "format": "double",
+            "description": "西边界经度"
+          },
+          "minLat": {
+            "type": "number",
+            "format": "double",
+            "description": "南边界纬度"
+          },
+          "maxLng": {
+            "type": "number",
+            "format": "double",
+            "description": "东边界经度"
+          },
+          "maxLat": {
+            "type": "number",
+            "format": "double",
+            "description": "北边界纬度"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "活事件数"
+          }
+        }
+      }
+    }
+  }
+}
