@@ -55,6 +55,9 @@ cd backend && ./mvnw verify
 # 数据库测试（@RequiresDatabase）要先启动上面的 docker compose（PostgreSQL 和 Redis），连不上时自动跳过；测试库 inchway_test 和 Redis 1 号库每次重建
 # 启动服务端（首次启动会在开发库 inchway 上执行 Flyway 迁移）；接口文档 http://localhost:18080/swagger-ui.html
 cd backend && ./mvnw -DskipTests package && java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
+# 接口系统测试（黑盒，40 条检查，编号同 docs/09-软件测试说明.md）：后端要用测试库、模拟 AI、演示时钟启动（预览配置 backend-testdb）；
+# 脚本会写入测试数据，不要对有真实数据的库运行；演示账号的密码在测试夹具 AbstractDbTest 里，脚本不打印密码和令牌
+INCHWAY_TEST_PASSWORD=<演示账号的密码> node deploy/api-system-test.mjs --base http://localhost:18080 --json api-result.json
 ```
 
 ```bash
