@@ -63,12 +63,17 @@ class AuthApiDbTest extends AbstractDbTest {
     }
 
     @Test
-    @DisplayName("参数校验失败返回 A0400 和字段提示")
+    @DisplayName("参数校验失败返回 A0400 和字段提示：自定义提示原样返回，默认提示是中文并带字段名")
     void validatesLoginBody() throws Exception {
         login("", "x")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("A0400"))
                 .andExpect(jsonPath("$.message").value("用户名不能为空"));
+        // 不带 Accept-Language 也是中文（spring.web.locale 固定为 zh_CN，系统测试缺陷 D-03）
+        login("u".repeat(33), "x")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("A0400"))
+                .andExpect(jsonPath("$.message").value("username 个数必须在0和32之间"));
     }
 
     @Test

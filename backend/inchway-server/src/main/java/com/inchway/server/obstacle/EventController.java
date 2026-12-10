@@ -55,7 +55,7 @@ public class EventController {
             @Parameter(description = "半径（米），默认 500，最大 2000") @RequestParam(defaultValue = "500") double radius,
             @Parameter(description = "坐标系：GCJ02（默认）或 WGS84") @RequestParam(required = false) String crs) {
         if (!(radius > 0 && radius <= MAX_RADIUS_M)) {
-            throw new BizException(ErrorCode.PARAM_INVALID, "radius 取 0–2000 米");
+            throw new BizException(ErrorCode.PARAM_INVALID, "radius 要大于 0 米、不超过 2000 米");
         }
         Crs c = Crs.parse(crs);
         LngLat q = CoordTransformer.toWgs84(new LngLat(lng, lat), c);

@@ -116,7 +116,7 @@ export interface paths {
         put?: never;
         /**
          * 确认或修正后提交，进入融合
-         * @description AI 识别完成（成功或失败）后才能提交；只能提交一次
+         * @description AI 识别完成（成功或失败）后才能提交，识别中提交返回 409；只能提交一次，重复提交返回 409
          */
         post: operations["submit"];
         delete?: never;
@@ -1521,7 +1521,7 @@ export interface components {
             severity?: number;
             /**
              * Format: date
-             * @description 预计结束日期（施工围挡等有期限的障碍可填，北京时间当天结束）
+             * @description 预计结束日期（施工围挡等有期限的障碍可填）：只能选今天到 90 天以内，北京时间当天结束
              */
             expectedEndDate?: string;
             /**

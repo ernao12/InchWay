@@ -13,7 +13,7 @@ import java.time.LocalDate;
 public record SubmitRequest(
         @Schema(description = "障碍类型编码", example = "A01") @NotBlank(message = "请选择障碍类型") String typeCode,
         @Schema(description = "严重等级 1–5，不填用类型的默认等级") @Min(1) @Max(5) Integer severity,
-        @Schema(description = "预计结束日期（施工围挡等有期限的障碍可填，北京时间当天结束）") LocalDate expectedEndDate,
+        @Schema(description = "预计结束日期（施工围挡等有期限的障碍可填）：只能选今天到 90 天以内，北京时间当天结束") LocalDate expectedEndDate,
         @Schema(description = "在地图上校正后的经度；不校正时不填，用建草稿时的定位点。要和 lat 同时给，离定位点不超过 200 米",
                 nullable = true)
         @DecimalMin("-180") @DecimalMax("180") Double lng,

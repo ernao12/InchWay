@@ -68,7 +68,7 @@ public class ReportController {
     }
 
     @PostMapping("/{id}/submit")
-    @Operation(summary = "确认或修正后提交，进入融合", description = "AI 识别完成（成功或失败）后才能提交；只能提交一次")
+    @Operation(summary = "确认或修正后提交，进入融合", description = "AI 识别完成（成功或失败）后才能提交，识别中提交返回 409；只能提交一次，重复提交返回 409")
     public ApiResponse<SubmitResult> submit(@PathVariable long id, @Valid @RequestBody SubmitRequest request) {
         return ApiResponse.ok(reports.submit(id, StpUtil.getLoginIdAsLong(), request), TraceIdFilter.current());
     }

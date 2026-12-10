@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: inchway-server
+  web:
+    # 固定中文区域：参数校验的默认提示用中文，不随请求头 Accept-Language 变成英文（小程序的请求不一定带这个头）
+    locale: zh_CN
+    locale-resolver: fixed
   config:
     # 本地开发时直接读 deploy/.env（不入库，铁律 5）；从仓库根目录、backend/ 或模块目录启动都能找到。
     # 部署时用环境变量，同名变量优先于文件。

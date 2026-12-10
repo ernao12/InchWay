@@ -45,6 +45,9 @@ public class ReportService {
     /** 预计结束日期按北京时间当天结束计算。 */
     static final ZoneId CHINA = ZoneId.of("Asia/Shanghai");
 
+    /** 预计结束日期最远能选几天以后（FR-U02；和小程序日期选择器的上限一致）。 */
+    static final int MAX_EXPECTED_END_DAYS = 90;
+
     private static final Set<String> REVIEWER_ROLES = Set.of("SUPER_ADMIN", "OPERATOR", "REVIEWER");
 
     /** 地图校正最多挪多远（米），再远多半是点错了地方（FR-U03）。 */
@@ -82,6 +85,21 @@ public class ReportService {
         this.aiViews = aiViews;
         this.tx = tx;
         this.clock = clock;
+    }
+
+    /**
+     * 预计结束日期只能选今天到 {@value #MAX_EXPECTED_END_DAYS} 天以内（北京时间，SRS FR-U02）。
+     * 客户端的日期选择器已经限制了范围，这里防止绕过客户端直接调接口。
+     */
+    static void checkExpectedEnd(LocalDate endDate, Instant now) {
+        if (endDate == null) {
+            return;
+        }
+        LocalDate today = LocalDate.ofInstant(now, CHINA);
+        if (endDate.isBefore(today) || endDate.isAfter(today.plusDays(MAX_EXPECTED_END_DAYS))) {
+            throw new BizException(ErrorCode.PARAM_INVALID,
+                    "预计结束日期只能选今天到 " + MAX_EXPECTED_END_DAYS + " 天以内");
+        }
     }
 
     /** 预计结束日期 → 北京时间那天结束的时刻；没填时为 null。 */
@@ -133,15 +151,16 @@ public class ReportService {
                 .filter(row -> row.userId() == userId)
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "上报不存在"));
         switch (r.status()) {
-            case "AI_PENDING" -> throw new BizException(ErrorCode.PARAM_INVALID, "AI 还在识别，请稍后再提交");
+            case "AI_PENDING" -> throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "AI 还在识别，请稍后再提交");
             case "AI_DONE", "AI_FAILED" -> { }
-            default -> throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
+            default -> throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "这条上报已经提交过了");
         }
         String typeCode = req.typeCode().trim();
         EventRepository.TypeInfo type = events.findType(typeCode)
                 .orElseThrow(() -> new BizException(ErrorCode.PARAM_INVALID, "未知的障碍类型：" + typeCode));
         int severity = req.severity() == null ? type.defaultSeverity() : req.severity();
         Instant now = clock.instant();
+        checkExpectedEnd(req.expectedEndDate(), now);
         double reliability = reputations.find(userId, now).reliability();
         OffsetDateTime submittedAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
         // 地图校正（FR-U03）：用户点的位置代替定位点，关联和融合都按校正后的位置算
@@ -155,7 +174,7 @@ public class ReportService {
             tx.executeWithoutResult(status -> {
                 applyCorrection(r.id(), corrected);
                 if (!reports.markInReview(r.id(), typeCode, severity, req.expectedEndDate(), submittedAt)) {
-                    throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
+                    throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "这条上报已经提交过了");
                 }
                 reviews.insertReportTask(r.id(), reasons, now);
             });
@@ -171,7 +190,7 @@ public class ReportService {
                     typeCode, severity, aiProb, reliability, expectedEndInstant(req.expectedEndDate()));
             if (!reports.markSubmitted(r.id(), outcome.merged(), typeCode, severity, req.expectedEndDate(),
                     outcome.eventId(), submittedAt)) {
-                throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
+                throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "这条上报已经提交过了");
             }
             List<ReviewReason> reasons = outcome.eventStatus().isLive()
                     ? ReviewPolicy.afterFusion(severity, outcome.credibility(), reliability, aiTypeCode, typeCode)
@@ -207,7 +226,7 @@ public class ReportService {
     /** 写入校正后的位置（没校正时什么也不做）；上报已经提交过（并发重复提交）时抛错，整个事务回滚。 */
     private void applyCorrection(long reportId, LngLat corrected) {
         if (corrected != null && !reports.correctLocation(reportId, corrected, MANUAL_ACCURACY_M)) {
-            throw new BizException(ErrorCode.PARAM_INVALID, "这条上报已经提交过了");
+            throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "这条上报已经提交过了");
         }
     }
 

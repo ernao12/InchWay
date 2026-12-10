@@ -163,7 +163,8 @@ class ReportFlowDbTest extends AbstractDbTest {
         submit(alice, id, Map.of("typeCode", "A02"));
         mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", alice)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"typeCode\":\"A02\"}"))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("A0506"))
                 .andExpect(jsonPath("$.message").value("这条上报已经提交过了"));
 
         JsonNode mine = data(mvc.perform(get("/api/v1/reports/mine").header("Authorization", alice)));
@@ -183,7 +184,8 @@ class ReportFlowDbTest extends AbstractDbTest {
                 .param("id", id).update();
         mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", alice)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"typeCode\":\"A01\"}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("AI 还在识别，请稍后再提交"));
 
         assertTrue(aiProcessor.resumePending() >= 1);
         JsonNode d = data(mvc.perform(get("/api/v1/reports/" + id).header("Authorization", alice))
@@ -206,6 +208,29 @@ class ReportFlowDbTest extends AbstractDbTest {
         OffsetDateTime expected = end.plusDays(1).atStartOfDay(ZoneId.of("Asia/Shanghai")).toOffsetDateTime();
         assertEquals(expected.toInstant(), ((OffsetDateTime) toOdt(row.get("expected_end_at"))).toInstant());
         assertEquals(expected.toInstant(), ((OffsetDateTime) toOdt(row.get("next_transition_at"))).toInstant());
+    }
+
+    @Test
+    @DisplayName("预计结束日期只能选今天到 90 天以内：昨天、第 91 天被拒，今天和第 90 天可以（系统测试缺陷 D-01）")
+    void expectedEndDateRange() throws Exception {
+        String alice = token("public1");
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        double lng = BASE_LNG + 0.05;
+        for (int days : new int[] {-1, 91}) {
+            long id = data(draft(alice, lng, BASE_LAT, "k-" + UUID.randomUUID())).get("id").asLong();
+            mvc.perform(post("/api/v1/reports/" + id + "/submit").header("Authorization", alice)
+                            .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(
+                                    Map.of("typeCode", "C02", "expectedEndDate", today.plusDays(days).toString()))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("A0400"))
+                    .andExpect(jsonPath("$.message").value("预计结束日期只能选今天到 90 天以内"));
+            JsonNode stillDraft = data(mvc.perform(get("/api/v1/reports/" + id).header("Authorization", alice)));
+            assertEquals("AI_DONE", stillDraft.get("status").asText(), "被拒后草稿还能改了再提交");
+        }
+        for (int days : new int[] {0, 90}) {
+            long id = data(draft(alice, lng, BASE_LAT, "k-" + UUID.randomUUID())).get("id").asLong();
+            submit(alice, id, Map.of("typeCode", "C02", "expectedEndDate", today.plusDays(days).toString()));
+        }
     }
 
     @Test
@@ -242,6 +267,24 @@ class ReportFlowDbTest extends AbstractDbTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/events").param("bbox", "100,20,110,30").header("Authorization", token("reviewer")))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("附近查询的半径要大于 0、不超过 2000 米，提示写清 0 不行（系统测试缺陷 D-05）")
+    void nearbyRadiusRange() throws Exception {
+        String alice = token("public1");
+        for (String radius : new String[] {"0", "-1", "2000.5", "NaN"}) {
+            mvc.perform(get("/api/v1/events/nearby").header("Authorization", alice)
+                            .param("lng", String.valueOf(BASE_LNG)).param("lat", String.valueOf(BASE_LAT))
+                            .param("radius", radius))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("A0400"))
+                    .andExpect(jsonPath("$.message").value("radius 要大于 0 米、不超过 2000 米"));
+        }
+        mvc.perform(get("/api/v1/events/nearby").header("Authorization", alice)
+                        .param("lng", String.valueOf(BASE_LNG)).param("lat", String.valueOf(BASE_LAT))
+                        .param("radius", "2000"))
+                .andExpect(status().isOk());
     }
 
     // ------------------------------------------------------------------ 工具
