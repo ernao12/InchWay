@@ -68,3 +68,48 @@ $RUN replay --dir $R/n01-drift --csv build/tactile/replay-n01-drift.csv    # Pyt
 1. 阈值是在 N01 上扫描选出来的，N01 的数字偏乐观；S01 没有参与标定，可以看作独立检验。
 2. 每分钟 1 次以上的误报离实用还远，丢失占比也高，所以传统视觉只作兜底和对照，主方案是分割模型（规划 §6.4.2 的止损闸门：mask mAP50 ≥ 0.6、模拟器单帧 ≤ 150 毫秒、ArkTS 集成跑通）。
 3. 只认黄色盲道。米色、灰色、石材盲道和暗光下效果差，界面和语音里都写明了。
+
+## 分割模型（主方案，规划 §6.4.2 D1–D4）
+
+YOLO11n-seg 从 COCO 预训练权重起步，在 TP-Dataset（GRFB-UNet 作者发布的国内场景盲道分割数据集）上训练，导出 ONNX，再用 MindSpore Lite 转换工具转成 `.ms` 放进鸿蒙工程。实拍视频仍然只做测试，不参与训练。
+
+| 文件 | 内容 |
+|---|---|
+| `../train.Dockerfile` | 训练镜像：PyTorch 2.15 + CUDA 13.2、Ultralytics 8.4.233、onnx、onnxslim、onnxruntime；运行时离线（不自动装包、不上报统计） |
+| `prepare_tp.py` | TP-Dataset 的二值掩膜 → YOLO 分割标注（外轮廓多边形）；划分沿用数据集自带的 train / val / predict（作测试集） |
+| `train_seg.py` | 训练（输入 320，和端侧推理同一尺度）、验证集和测试集评估、导出 ONNX（竖屏 320×192）、写报告和训练曲线 |
+| `seg_model.py` | 推理后处理的 Python 版，逐步对应鸿蒙端 `ModelIO.ets`、`TactileModel.ets`；掩膜交给 `tactile_cv.detect_from_mask`，和颜色阈值共用判定 |
+| `../export/onnx_export.py` | 导出 ONNX（opset 12、不含 NMS），记录形状、大小、校验和、本机 CPU 耗时 |
+| `../export/convert_ms.sh`、`calib.py` | ONNX → `.ms`；用 benchmark 工具拿 onnxruntime 的输出当标杆，核对转换前后一致 |
+| `../tests/test_mirror.py` | Python 版后处理和鸿蒙端单测用同样的假数据核对 |
+
+步骤（仓库根目录，Git Bash 先 `export MSYS_NO_PATHCONV=1`）：
+
+```bash
+docker build -f ml/train.Dockerfile -t inchway-train ml
+T="docker run --rm -v D:/d/InchWay:/repo -w /repo inchway-train"
+G="docker run --rm --gpus all --shm-size=8g -v D:/d/InchWay:/repo -w /repo inchway-train"
+# 权重 yolo11n-seg.pt、yolo11n.pt 放 build/weights/；TP-Dataset 解压到 build/datasets/TP-Dataset/
+$T python ml/tactile/prepare_tp.py --src build/datasets/TP-Dataset --dst build/datasets/tp-yolo \
+   --stats ml/reports/tactile/tp-dataset.json
+$G python ml/tactile/train_seg.py --data build/datasets/tp-yolo/data.yaml       # 报告 ml/reports/tactile/seg-train-320.json
+# MindSpore Lite 2.7.0 转换工具解压在 build/tools/mindspore-lite-2.7.0-linux-x64/
+$T bash ml/export/convert_ms.sh build/models/tactile_seg.onnx \
+   harmony/entry/src/main/resources/rawfile/tactile/n01-drift/f0000.jpg
+mkdir -p harmony/entry/src/main/resources/rawfile/models && cp build/models/tactile_seg.ms "$_/"
+```
+
+和颜色阈值对比（同一套判定和时间平滑，只差在掩膜上）。模型输入宽 192，要另建宽 240 的缓存：
+
+```bash
+RUN="docker run --rm -v D:/d/InchWay:/repo -w /repo --entrypoint python inchway-ai-service:test ml/tactile/eval_field.py"
+$RUN cache --video N01 --width 240 --out build/tactile-w240
+$T python ml/tactile/eval_field.py score --video N01 --out build/tactile-w240 \
+   --onnx build/models/tactile_seg.onnx --json ml/reports/tactile/seg-N01.json
+$T python ml/tactile/eval_field.py replay --dir harmony/entry/src/main/resources/rawfile/tactile/n01-drift \
+   --onnx build/models/tactile_seg.onnx --csv build/tactile/replay-n01-drift-seg.csv   # 和模拟器日志逐帧对照
+```
+
+止损闸门：测试集 mask mAP50 ≥ 0.6，且模拟器单帧 ≤ 150 毫秒，且鸿蒙端集成跑通；任一不满足，“盲道引导”页继续默认用颜色阈值（模型文件不存在或加载失败时本来就会自动回退）。
+
+许可：TP-Dataset 所在仓库是 GPL-3.0，数据集本身没写许可条款，只用于本课程的训练和评测，不再分发；Ultralytics 是 AGPL-3.0（规划 §6.4.4）。

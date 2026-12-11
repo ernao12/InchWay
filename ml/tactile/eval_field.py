@@ -9,7 +9,7 @@
 子命令：
     cache   按 5 帧/秒抽帧并缩到宽 120 像素，存成 frames.npy、times.npy（后面的步骤都读缓存，不再解码视频）
     sweep   在缓存上扫描阈值组合，打印事件级指标
-    score   用一组参数跑全片，输出逐帧结果 CSV 和指标 JSON
+    score   用一组参数跑全片，输出逐帧结果 CSV 和指标 JSON；加 --onnx 改用分割模型（同一套判定和平滑）
     sheet   把指定时刻的原图、掩膜和拟合直线拼成一张图，用来人工核对
     export  把一段时间的帧导出成 JPEG 序列，放进鸿蒙工程的 rawfile 给模拟器回放
 """
@@ -96,8 +96,21 @@ def load_cache(out: str, video: str) -> tuple[np.ndarray, np.ndarray]:
 # ---------------------------------------------------------------- 打分
 
 
-def run_detections(frames: np.ndarray, p: Params) -> list:
-    return [detect_small(f, p) for f in frames]
+def load_model(args: argparse.Namespace):
+    """--onnx 指定分割模型时返回 SegModel（onnxruntime 只在训练镜像里有，用到时才导入），否则返回 None 用颜色阈值。"""
+    if not getattr(args, "onnx", None):
+        return None
+    from seg_model import SegModel
+
+    return SegModel(args.onnx)
+
+
+def run_detections(frames: np.ndarray, p: Params, model=None) -> list:
+    if model is None:
+        return [detect_small(f, p) for f in frames]
+    if frames.shape[2] < model.in_w:
+        print(f"注意：缓存帧宽 {frames.shape[2]} 小于模型输入宽 {model.in_w}，建议用 cache --width 240 另建缓存")
+    return [model.detect(f, p) for f in frames]
 
 
 def evaluate(times: np.ndarray, detections: list, events: list[dict]) -> dict:
@@ -197,8 +210,10 @@ def cmd_sweep(args: argparse.Namespace) -> None:
 def cmd_score(args: argparse.Namespace) -> None:
     frames, times = load_cache(args.out, args.video)
     p = params_from(args)
-    detections = run_detections(frames, p)
+    model = load_model(args)
+    detections = run_detections(frames, p, model)
     result = evaluate(times, detections, load_events(args.video))
+    result["method"] = "color" if model is None else f"seg:{os.path.basename(args.onnx)}"
     result["params"] = asdict(p)
     result["video"] = args.video
     result["samples"] = len(times)
@@ -307,10 +322,12 @@ def cmd_replay(args: argparse.Namespace) -> None:
     with open(os.path.join(args.dir, "meta.json"), encoding="utf-8") as f:
         meta = json.load(f)
     names = sorted(n for n in os.listdir(args.dir) if n.endswith(".jpg"))
+    model = load_model(args)
     smoother = DriftSmoother()
     rows = []
     for i, name in enumerate(names):
-        d = detect(cv2.imread(os.path.join(args.dir, name)), p)
+        img = cv2.imread(os.path.join(args.dir, name))
+        d = detect(img, p) if model is None else model.detect(img, p)
         t = i / meta["fps"]
         pr = smoother.update(t, d.state)
         rows.append((i, t, d, pr))
@@ -352,6 +369,7 @@ def main() -> None:
     sp.add_argument("--json", required=True)
     sp.add_argument("--csv")
     sp.add_argument("--segments", help="分段统计状态占比，如 beige=0-440;yellow=490-622")
+    sp.add_argument("--onnx", help="用分割模型代替颜色阈值（在训练镜像里运行，缓存帧宽至少 192）")
     sp.set_defaults(func=cmd_score)
 
     sp = sub.add_parser("sheet")
@@ -375,6 +393,7 @@ def main() -> None:
     sp.add_argument("--dir", required=True, help="export 导出的目录")
     sp.add_argument("--set", help="覆盖算法参数")
     sp.add_argument("--csv")
+    sp.add_argument("--onnx", help="用分割模型代替颜色阈值（和模拟器上选“分割模型”时逐帧对照）")
     sp.set_defaults(func=cmd_replay)
 
     args = ap.parse_args()

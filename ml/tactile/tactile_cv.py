@@ -123,8 +123,13 @@ def detect(frame_bgr: np.ndarray, p: Params = Params()) -> Detection:
 
 
 def detect_small(small_bgr: np.ndarray, p: Params = Params()) -> Detection:
-    height, width = small_bgr.shape[:2]
-    mask = open_close(yellow_mask(small_bgr, p))
+    return detect_from_mask(open_close(yellow_mask(small_bgr, p)), p)
+
+
+def detect_from_mask(mask: np.ndarray, p: Params = Params()) -> Detection:
+    """从盲道掩膜（1 是盲道，竖屏、上远下近）判定偏离。颜色阈值和分割模型共用这一步（鸿蒙端 detectFromMask 同此），
+    两条路线的形状约束、偏移阈值和时间平滑完全一样，对比时只差在掩膜质量上。"""
+    height, width = mask.shape[:2]
     top = int(height * p.roi_top)
     roi = mask[top:, :]
     comp = largest_component(roi, p)
