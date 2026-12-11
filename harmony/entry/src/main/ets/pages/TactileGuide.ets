@@ -261,7 +261,7 @@ struct TactileGuide {
           .height(96)
           .fontSize(30)
           .fontWeight(FontWeight.Bold)
-          .backgroundColor(this.running ? Palette.DANGER : Palette.PRIMARY)
+          .backgroundColor(this.running ? Palette.DANGER : Palette.TACTILE)
           .accessibilityText(this.running ? '结束盲道引导' : '开始盲道引导')
           .accessibilityDescription(this.running ? '' : '用相机识别前方的黄色盲道，走偏时用语音和振动提醒')
           .onClick(() => {

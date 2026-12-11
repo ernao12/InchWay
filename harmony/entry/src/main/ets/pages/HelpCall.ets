@@ -8,6 +8,7 @@ import { PATTERN_ACCEPTED, PATTERN_CONFIRM, PATTERN_NEAR } from '../alert/Phrase
 import { appContext } from '../common/AppContext';
 import { AppSettings } from '../common/AppSettings';
 import { spellDigits } from '../common/UserPrefs';
+import { ChoiceButton } from '../components/ChoiceButton';
 import { Palette } from '../components/Palette';
 import { DialResult, dialOrCopy } from '../feedback/Dialer';
 import { Haptics } from '../feedback/Haptics';
@@ -420,112 +421,137 @@ struct HelpCall {
     }
   }
 
+  /** 主按钮颜色随阶段变化（同时有文字说明）：呼叫红、倒计时橙、等待中可取消深灰、到达后绿。 */
+  private mainColor(): string {
+    switch (this.phase) {
+      case 'IDLE':
+        return Palette.HELP;
+      case 'COUNTDOWN':
+        return Palette.ATTENTION;
+      case 'IN_SERVICE':
+        return Palette.SUCCESS;
+      default:
+        return Palette.NEUTRAL_DARK;
+    }
+  }
+
   build() {
-    Column({ space: 20 }) {
-      Row() {
-        Button('返回')
-          .height(48)
-          .fontSize(18)
-          .backgroundColor('#F2F3F5')
-          .fontColor('#0B0B0B')
-          .accessibilityText('返回首页')
-          .onClick(() => {
-            this.getUIContext().getRouter().back();
-          })
-        Text('呼叫志愿者')
-          .fontSize(22)
-          .fontWeight(FontWeight.Bold)
-          .margin({ left: 12 })
-      }
-      .width('90%')
-
-      if (this.phase === 'IDLE') {
-        // 单列排列（无障碍规范第 3 条）：三个并排时文字会被截断，读屏也更好按顺序找
-        Column({ space: 8 }) {
-          ForEach(NEEDS, (n: NeedOption) => {
-            Button(this.needType === n.code ? `✓ ${n.label}` : n.label)
-              .width('100%')
-              .height(64)
-              .fontSize(22)
-              .backgroundColor(this.needType === n.code ? '#1C5CAB' : '#F2F3F5')
-              .fontColor(this.needType === n.code ? '#FFFFFF' : '#0B0B0B')
-              .accessibilityText(this.needType === n.code ? `${n.label}，已选中` : n.label)
-              .onClick(() => {
-                this.needType = n.code;
-              })
-          }, (n: NeedOption) => n.code)
-        }
-        .width('90%')
-      }
-
-      Button(this.mainLabel())
-        .width('90%')
-        .height(160)
-        .fontSize(36)
-        .fontWeight(FontWeight.Bold)
-        .enabled(this.phase !== 'SENDING')
-        .backgroundColor(this.phase === 'IDLE' ? '#1C5CAB' : this.phase === 'IN_SERVICE' ? '#006300' : '#D03B3B')
-        .accessibilityText(this.phase === 'COUNTDOWN' ? `取消求助，还剩 ${this.remaining} 秒` : this.mainLabel())
-        .accessibilityDescription(this.phase === 'IDLE' ? '双击后 3 秒内向附近志愿者发出求助，再次双击可以取消' : '')
-        .onClick(() => {
-          this.onMain();
-        })
-
-      if (this.phase === 'MATCHED') {
-        Button('志愿者已在身边，结束求助')
-          .width('90%')
-          .height(72)
-          .fontSize(22)
-          .backgroundColor('#006300')
-          .accessibilityText('志愿者已在身边，结束求助')
-          .onClick(() => {
-            this.finish();
-          })
-      }
-
-      if (this.showEmergency()) {
-        Button(this.hasContact ? `拨打紧急联系人：${this.contactName}` : '设置紧急联系人')
-          .width('90%')
-          .height(72)
-          .fontSize(22)
-          .backgroundColor(this.hasContact ? Palette.TEXT : Palette.BUTTON_SECONDARY)
-          .fontColor(this.hasContact ? Palette.ON_PRIMARY : Palette.TEXT)
-          .accessibilityText(this.hasContact ? `拨打紧急联系人${this.contactName}` : '还没有设置紧急联系人，打开设置页添加')
-          .accessibilityDescription(this.hasContact ? '打开拨号界面，由你确认后拨出' : '')
-          .onClick(() => {
-            this.callEmergency();
-          })
-        if (this.callNote.length > 0) {
-          Text(this.callNote)
+    Scroll() {
+      Column({ space: 16 }) {
+        Row() {
+          Button('返回')
+            .height(48)
             .fontSize(18)
+            .backgroundColor(Palette.SURFACE)
             .fontColor(Palette.TEXT)
-            .width('90%')
+            .accessibilityText('返回首页')
+            .onClick(() => {
+              this.getUIContext().getRouter().back();
+            })
+          Text('呼叫志愿者')
+            .fontSize(24)
+            .fontWeight(FontWeight.Bold)
+            .margin({ left: 12 })
         }
-      }
+        .width('100%')
 
-      Column({ space: 8 }) {
-        Text(this.stateText)
-          .fontSize(24)
+        // 状态放在最前面：读屏进入本页先听到现在进行到哪一步
+        Column({ space: 8 }) {
+          Text(this.stateText)
+            .fontSize(24)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+            .width('100%')
+          if (this.volunteerName.length > 0 && this.distanceM >= 0) {
+            Text(`${this.volunteerName} · 距离约 ${Math.round(this.distanceM)} 米`)
+              .fontSize(20)
+              .fontColor(Palette.PRIMARY)
+              .width('100%')
+          }
+        }
+        .width('100%')
+        .padding(16)
+        .backgroundColor(Palette.SURFACE)
+        .border({ width: { left: 6 }, color: this.mainColor(), radius: 16 })
+        .accessibilityGroup(true)
+
+        if (this.phase === 'IDLE') {
+          // 单列排列（无障碍规范第 3 条）：三个并排时文字会被截断，读屏也更好按顺序找
+          Column({ space: 8 }) {
+            Text('需要什么帮助')
+              .fontSize(16)
+              .fontColor(Palette.TEXT_SECONDARY)
+              .width('100%')
+            ForEach(NEEDS, (n: NeedOption) => {
+              ChoiceButton({
+                text: n.label, selected: this.needType === n.code, onTap: () => {
+                  this.needType = n.code;
+                }
+              })
+            }, (n: NeedOption) => n.code)
+          }
           .width('100%')
-        if (this.volunteerName.length > 0 && this.distanceM >= 0) {
-          Text(`${this.volunteerName} · 距离约 ${Math.round(this.distanceM)} 米`)
-            .fontSize(20)
-            .fontColor('#1C5CAB')
+        }
+
+        Button(this.mainLabel())
+          .width('100%')
+          .height(144)
+          .fontSize(36)
+          .fontWeight(FontWeight.Bold)
+          .borderRadius(24)
+          .enabled(this.phase !== 'SENDING')
+          .backgroundColor(this.mainColor())
+          .accessibilityText(this.phase === 'COUNTDOWN' ? `取消求助，还剩 ${this.remaining} 秒` : this.mainLabel())
+          .accessibilityDescription(this.phase === 'IDLE' ? '双击后 3 秒内向附近志愿者发出求助，再次双击可以取消' : '')
+          .onClick(() => {
+            this.onMain();
+          })
+
+        if (this.phase === 'MATCHED') {
+          Button('志愿者已在身边，结束求助')
+            .width('100%')
+            .height(72)
+            .fontSize(22)
+            .backgroundColor(Palette.SUCCESS)
+            .accessibilityText('志愿者已在身边，结束求助')
+            .onClick(() => {
+              this.finish();
+            })
+        }
+
+        if (this.showEmergency()) {
+          Button(this.hasContact ? `拨打紧急联系人：${this.contactName}` : '设置紧急联系人')
+            .width('100%')
+            .height(72)
+            .fontSize(22)
+            .backgroundColor(this.hasContact ? Palette.TEXT : Palette.BUTTON_SECONDARY)
+            .fontColor(this.hasContact ? Palette.ON_PRIMARY : Palette.TEXT)
+            .accessibilityText(this.hasContact ? `拨打紧急联系人${this.contactName}` : '还没有设置紧急联系人，打开设置页添加')
+            .accessibilityDescription(this.hasContact ? '打开拨号界面，由你确认后拨出' : '')
+            .onClick(() => {
+              this.callEmergency();
+            })
+          if (this.callNote.length > 0) {
+            Text(this.callNote)
+              .fontSize(18)
+              .fontColor(Palette.TEXT)
+              .width('100%')
+          }
+        }
+
+        if (this.errorText.length > 0) {
+          Text(this.errorText)
+            .fontSize(16)
+            .fontColor(Palette.ERROR)
             .width('100%')
         }
       }
-      .width('90%')
-      .accessibilityGroup(true)
-
-      if (this.errorText.length > 0) {
-        Text(this.errorText)
-          .fontSize(16)
-          .fontColor('#B42318')
-          .width('90%')
-      }
+      .width('92%')
+      .padding({ top: 16, bottom: 32 })
     }
     .width('100%')
     .height('100%')
-    .padding({ top: 16 })
+    .align(Alignment.Top)
+    .backgroundColor(Palette.PAGE)
   }
 }

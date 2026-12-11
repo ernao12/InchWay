@@ -17,4 +17,12 @@ export class Palette {
   static readonly BUTTON_SECONDARY: string = '#E1E4EA';
   static readonly PAGE: string = '#FFFFFF';
   static readonly ON_PRIMARY: string = '#FFFFFF';
+  /** 呼叫志愿者（白字 6.6:1）。 */
+  static readonly HELP: string = '#B3261E';
+  /** 盲道引导（白字 6.3:1）。 */
+  static readonly TACTILE: string = '#0B6E4F';
+  /** 倒计时等需要注意的状态（白字 5.9:1）。 */
+  static readonly ATTENTION: string = '#A44A00';
+  /** 深灰：重复播报、可以取消的等待状态（白字 10.7:1）。 */
+  static readonly NEUTRAL_DARK: string = '#3F3E3B';
 }

@@ -11,6 +11,8 @@ import { HeadingTracker } from '../alert/HeadingTracker';
 import { PATTERN_START } from '../alert/Phrases';
 import { AppSettings } from '../common/AppSettings';
 import { Alert, Fix, Hazard, profileKey } from '../common/Models';
+import { GroupCard } from '../components/GroupCard';
+import { Palette } from '../components/Palette';
 import { Waveform } from '../components/Waveform';
 import { Haptics } from '../feedback/Haptics';
 import { Speaker } from '../feedback/Speaker';
@@ -44,6 +46,8 @@ struct Travel {
   @State hapticNote: string = '';
   @State errorText: string = '';
   @State lockScreenText: string = '';
+  /** 当前画像的提醒规则：第一次提醒距离、按画像过滤（FR-H06、OI-15）。 */
+  @State modeText: string = '';
 
   private settings: AppSettings = new AppSettings();
   private engine: AlertEngine = new AlertEngine('VI');
@@ -85,6 +89,8 @@ struct Travel {
       effects: EFFECTS_CACHE.get(key) ?? new Map<string, string>()
     });
     this.loadEffects(key, this.engine);
+    const who: string = this.settings.profile === 'VI' ? '视障' : '轮椅';
+    this.modeText = `${who}画像：前方 ${this.engine.farRange()} 米提醒一次，10 米内再提醒一次；只提醒对${who}出行有影响的障碍`;
     this.tracker.reset();
     this.hazards = [];
     this.lastFetchFix = undefined;
@@ -230,91 +236,103 @@ struct Travel {
   }
 
   build() {
-    Column({ space: 16 }) {
-      Row() {
-        Button('返回')
-          .height(48)
-          .fontSize(18)
-          .backgroundColor('#F2F3F5')
-          .fontColor('#0B0B0B')
-          .accessibilityText('返回首页')
-          .onClick(() => {
-            this.getUIContext().getRouter().back();
-          })
-        Text(this.running ? `出行中 · ${this.sourceLabel}` : '出行模式')
-          .fontSize(22)
+    Scroll() {
+      Column({ space: 16 }) {
+        Row() {
+          Button('返回')
+            .height(48)
+            .fontSize(18)
+            .backgroundColor(Palette.SURFACE)
+            .fontColor(Palette.TEXT)
+            .accessibilityText('返回首页')
+            .onClick(() => {
+              this.getUIContext().getRouter().back();
+            })
+          Text(this.running ? `出行中 · ${this.sourceLabel}` : '出行模式')
+            .fontSize(22)
+            .fontWeight(FontWeight.Bold)
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .margin({ left: 12 })
+        }
+        .width('100%')
+
+        Button(this.running ? '结束出行' : '开始出行')
+          .width('100%')
+          .height(112)
+          .fontSize(32)
           .fontWeight(FontWeight.Bold)
-          .margin({ left: 12 })
-      }
-      .width('90%')
+          .borderRadius(20)
+          .backgroundColor(this.running ? Palette.DANGER : Palette.PRIMARY)
+          .accessibilityText(this.running ? '结束出行' : '开始出行')
+          .onClick(() => {
+            if (this.running) {
+              this.stopTravel(true);
+            } else {
+              this.startTravel();
+            }
+          })
 
-      Button(this.running ? '结束出行' : '开始出行')
-        .width('90%')
-        .height(120)
-        .fontSize(32)
-        .fontWeight(FontWeight.Bold)
-        .backgroundColor(this.running ? '#D03B3B' : '#1C5CAB')
-        .accessibilityText(this.running ? '结束出行' : '开始出行')
-        .onClick(() => {
-          if (this.running) {
-            this.stopTravel(true);
-          } else {
-            this.startTravel();
+        Column({ space: 8 }) {
+          Text('最近一次提醒')
+            .fontSize(16)
+            .fontColor(Palette.TEXT_SECONDARY)
+            .width('100%')
+          Text(this.alertText.length > 0 ? this.alertText : '暂无')
+            .fontSize(28)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+            .width('100%')
+          Waveform({ pattern: this.alertPattern })
+          if (this.hapticNote.length > 0) {
+            Text(this.hapticNote)
+              .fontSize(14)
+              .fontColor(Palette.TEXT_SECONDARY)
+              .width('100%')
           }
+        }
+        .width('100%')
+        .padding(16)
+        .backgroundColor(Palette.SURFACE)
+        .border({
+          width: { left: 6 },
+          color: this.alertText.length > 0 ? Palette.DANGER : Palette.BUTTON_SECONDARY,
+          radius: 16
         })
+        .accessibilityGroup(true)
+        .accessibilityText(`最近一次提醒：${this.alertText.length > 0 ? this.alertText : '暂无'}`)
 
-      Column({ space: 8 }) {
-        Text('最近一次提醒')
-          .fontSize(16)
-          .fontColor('#52514E')
-          .width('100%')
-        Text(this.alertText.length > 0 ? this.alertText : '暂无')
-          .fontSize(28)
-          .fontWeight(FontWeight.Medium)
-          .width('100%')
-        Waveform({ pattern: this.alertPattern })
-        if (this.hapticNote.length > 0) {
-          Text(this.hapticNote)
-            .fontSize(14)
-            .fontColor('#52514E')
+        GroupCard({ title: '附近和定位', note: this.modeText }) {
+          Text(this.hazardText)
+            .fontSize(18)
+            .fontColor(Palette.TEXT)
+            .width('100%')
+          Text(this.positionText)
+            .fontSize(15)
+            .fontColor(Palette.TEXT_SECONDARY)
+            .width('100%')
+          if (this.lockScreenText.length > 0) {
+            Text(this.lockScreenText)
+              .fontSize(15)
+              .fontColor(Palette.TEXT_SECONDARY)
+              .width('100%')
+          }
+        }
+
+        if (this.errorText.length > 0) {
+          Text(this.errorText)
+            .fontSize(16)
+            .fontColor(Palette.ERROR)
             .width('100%')
         }
       }
-      .width('90%')
-      .padding(16)
-      .borderRadius(12)
-      .backgroundColor('#F2F3F5')
-      .accessibilityGroup(true)
-      .accessibilityText(`最近一次提醒：${this.alertText.length > 0 ? this.alertText : '暂无'}`)
-
-      if (this.lockScreenText.length > 0) {
-        Text(this.lockScreenText)
-          .fontSize(15)
-          .fontColor('#52514E')
-          .width('90%')
-      }
-
-      Column({ space: 6 }) {
-        Text(this.hazardText)
-          .fontSize(18)
-          .width('100%')
-        Text(this.positionText)
-          .fontSize(15)
-          .fontColor('#52514E')
-          .width('100%')
-      }
-      .width('90%')
-      .accessibilityGroup(true)
-
-      if (this.errorText.length > 0) {
-        Text(this.errorText)
-          .fontSize(16)
-          .fontColor('#B42318')
-          .width('90%')
-      }
+      .width('92%')
+      .padding({ top: 16, bottom: 32 })
     }
     .width('100%')
     .height('100%')
-    .padding({ top: 16 })
+    .align(Alignment.Top)
+    .backgroundColor(Palette.PAGE)
   }
 }
