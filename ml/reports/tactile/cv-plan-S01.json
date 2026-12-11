@@ -1,0 +1,97 @@
+{
+  "events": 0,
+  "detected": 0,
+  "hits": [],
+  "false_drift_prompts": 5,
+  "false_per_min": 0.48,
+  "wrong_direction_prompts": 0,
+  "lost_prompts": 7,
+  "state_share": {
+    "CENTER": 0.13,
+    "LEFT": 0.015,
+    "RIGHT": 0.023,
+    "LOST": 0.832
+  },
+  "prompts": [
+    {
+      "t": 2.8,
+      "state": "LOST"
+    },
+    {
+      "t": 71.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 75.4,
+      "state": "LOST"
+    },
+    {
+      "t": 79.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 159.6,
+      "state": "RIGHT"
+    },
+    {
+      "t": 163.6,
+      "state": "LOST"
+    },
+    {
+      "t": 173.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 182.8,
+      "state": "LOST"
+    },
+    {
+      "t": 255.0,
+      "state": "LOST"
+    },
+    {
+      "t": 494.4,
+      "state": "LOST"
+    },
+    {
+      "t": 564.6,
+      "state": "RIGHT"
+    },
+    {
+      "t": 609.0,
+      "state": "LOST"
+    }
+  ],
+  "params": {
+    "mode": "fixed",
+    "width": 120,
+    "h_min": 15,
+    "h_max": 35,
+    "s_min": 80,
+    "v_min": 80,
+    "yb_min": 0.3,
+    "yb_delta": 0.25,
+    "min_height_ratio": 0.0,
+    "max_width_ratio": 1.0,
+    "roi_top": 0.3333333333333333,
+    "min_area_ratio": 0.03,
+    "offset_threshold": 0.3
+  },
+  "video": "S01",
+  "samples": 3110,
+  "fps": 5.0,
+  "segments": {
+    "beige": {
+      "CENTER": 0.015,
+      "LEFT": 0.016,
+      "RIGHT": 0.017,
+      "LOST": 0.952
+    },
+    "yellow": {
+      "CENTER": 0.477,
+      "LEFT": 0.018,
+      "RIGHT": 0.053,
+      "LOST": 0.452
+    }
+  }
+}

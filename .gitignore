@@ -65,6 +65,9 @@ data/pilot/osm/
 *.safetensors
 *.mp4
 *.mov
+# 实拍视频抽出的帧、缓存和中间结果（ml/tactile/eval_field.py 生成，只在本机）
+/build/
+harmony/entry/src/main/resources/rawfile/tactile/
 
 # ===== 日志 =====
 *.log

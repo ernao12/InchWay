@@ -45,6 +45,24 @@ export function dangerText(typeName: string, distanceM: number, pending: boolean
   return `危险：${where}${subject(typeName, pending)}，${Math.max(1, Math.round(distanceM))} 米，请停下`;
 }
 
+/** 盲道偏离（FR-H07）：两短振表示偏了，一长振表示没看到盲道；回到盲道上用确认轻振。 */
+export const PATTERN_DRIFT: number[] = [120, 100, 120];
+export const PATTERN_LOST: number[] = [500];
+
+/** 盲道偏离提示：先说偏向，再说怎么走。参数是 DriftState（LEFT、RIGHT、LOST）。 */
+export function driftText(state: string): string {
+  if (state === 'LEFT') {
+    return '偏左了，向右一点';
+  }
+  if (state === 'RIGHT') {
+    return '偏右了，向左一点';
+  }
+  return '没看到盲道';
+}
+
+/** 第一次开始盲道引导时念的提醒。 */
+export const TACTILE_DISCLAIMER: string = '盲道引导开始。提示只是辅助，请继续使用盲杖，注意行人和车辆';
+
 /** 设置页调整语速、振动强度、提醒距离后试播的一句（FR-H06）。 */
 export function sampleText(farRangeM: number): string {
   return `盲道被车辆占压，前方约 ${roundFar(farRangeM)} 米，建议靠左`;

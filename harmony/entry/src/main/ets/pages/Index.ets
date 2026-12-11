@@ -75,6 +75,18 @@ struct Index {
           this.getUIContext().getRouter().pushUrl({ url: 'pages/Travel' });
         })
 
+      Button('盲道引导')
+        .width('90%')
+        .height(96)
+        .fontSize(30)
+        .fontWeight(FontWeight.Bold)
+        .backgroundColor('#0B6E4F')
+        .accessibilityText('盲道引导')
+        .accessibilityDescription('用相机识别前方的黄色盲道，走偏时用语音和振动提醒')
+        .onClick(() => {
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/TactileGuide' });
+        })
+
       Button('呼叫志愿者')
         .width('90%')
         .height(120)

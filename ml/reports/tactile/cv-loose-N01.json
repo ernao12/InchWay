@@ -1,0 +1,278 @@
+{
+  "events": 3,
+  "detected": 3,
+  "hits": [
+    {
+      "start": 124.0,
+      "end": 131.0,
+      "detected": true,
+      "latency_s": 1.2
+    },
+    {
+      "start": 379.0,
+      "end": 388.0,
+      "detected": true,
+      "latency_s": 4.6
+    },
+    {
+      "start": 585.0,
+      "end": 593.0,
+      "detected": true,
+      "latency_s": 2.2
+    }
+  ],
+  "false_drift_prompts": 46,
+  "false_per_min": 3.34,
+  "wrong_direction_prompts": 1,
+  "lost_prompts": 5,
+  "state_share": {
+    "CENTER": 0.688,
+    "LEFT": 0.117,
+    "RIGHT": 0.128,
+    "LOST": 0.068
+  },
+  "prompts": [
+    {
+      "t": 4.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 10.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 13.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 19.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 25.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 31.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 34.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 42.8,
+      "state": "LEFT"
+    },
+    {
+      "t": 45.8,
+      "state": "LOST"
+    },
+    {
+      "t": 51.0,
+      "state": "LEFT"
+    },
+    {
+      "t": 57.0,
+      "state": "LEFT"
+    },
+    {
+      "t": 66.0,
+      "state": "LOST"
+    },
+    {
+      "t": 69.0,
+      "state": "RIGHT"
+    },
+    {
+      "t": 125.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 171.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 192.0,
+      "state": "LEFT"
+    },
+    {
+      "t": 258.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 264.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 305.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 315.6,
+      "state": "RIGHT"
+    },
+    {
+      "t": 322.6,
+      "state": "RIGHT"
+    },
+    {
+      "t": 329.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 337.6,
+      "state": "RIGHT"
+    },
+    {
+      "t": 357.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 365.0,
+      "state": "RIGHT"
+    },
+    {
+      "t": 373.8,
+      "state": "LEFT"
+    },
+    {
+      "t": 378.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 383.6,
+      "state": "RIGHT"
+    },
+    {
+      "t": 417.6,
+      "state": "RIGHT"
+    },
+    {
+      "t": 475.2,
+      "state": "LEFT"
+    },
+    {
+      "t": 494.4,
+      "state": "LOST"
+    },
+    {
+      "t": 497.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 503.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 506.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 509.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 515.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 521.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 537.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 587.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 593.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 614.0,
+      "state": "LEFT"
+    },
+    {
+      "t": 620.0,
+      "state": "LEFT"
+    },
+    {
+      "t": 641.8,
+      "state": "LEFT"
+    },
+    {
+      "t": 671.0,
+      "state": "LOST"
+    },
+    {
+      "t": 675.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 701.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 753.8,
+      "state": "LEFT"
+    },
+    {
+      "t": 761.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 767.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 782.2,
+      "state": "LEFT"
+    },
+    {
+      "t": 785.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 796.0,
+      "state": "LEFT"
+    },
+    {
+      "t": 806.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 811.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 815.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 820.0,
+      "state": "LOST"
+    }
+  ],
+  "params": {
+    "mode": "fixed",
+    "width": 120,
+    "h_min": 15,
+    "h_max": 35,
+    "s_min": 40,
+    "v_min": 40,
+    "yb_min": 0.3,
+    "yb_delta": 0.25,
+    "min_height_ratio": 0.0,
+    "max_width_ratio": 1.0,
+    "roi_top": 0.3333333333333333,
+    "min_area_ratio": 0.03,
+    "offset_threshold": 0.4
+  },
+  "video": "N01",
+  "samples": 4128,
+  "fps": 5.0
+}

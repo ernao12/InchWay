@@ -1,0 +1,153 @@
+{
+  "events": 0,
+  "detected": 0,
+  "hits": [],
+  "false_drift_prompts": 11,
+  "false_per_min": 1.06,
+  "wrong_direction_prompts": 0,
+  "lost_prompts": 15,
+  "state_share": {
+    "CENTER": 0.531,
+    "LEFT": 0.049,
+    "RIGHT": 0.014,
+    "LOST": 0.406
+  },
+  "prompts": [
+    {
+      "t": 21.8,
+      "state": "LOST"
+    },
+    {
+      "t": 61.8,
+      "state": "LOST"
+    },
+    {
+      "t": 111.2,
+      "state": "LOST"
+    },
+    {
+      "t": 131.2,
+      "state": "LEFT"
+    },
+    {
+      "t": 137.2,
+      "state": "LEFT"
+    },
+    {
+      "t": 140.2,
+      "state": "LOST"
+    },
+    {
+      "t": 160.0,
+      "state": "LOST"
+    },
+    {
+      "t": 181.0,
+      "state": "LOST"
+    },
+    {
+      "t": 255.6,
+      "state": "LOST"
+    },
+    {
+      "t": 292.6,
+      "state": "LOST"
+    },
+    {
+      "t": 302.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 308.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 342.8,
+      "state": "LEFT"
+    },
+    {
+      "t": 366.4,
+      "state": "LOST"
+    },
+    {
+      "t": 379.0,
+      "state": "LOST"
+    },
+    {
+      "t": 395.2,
+      "state": "LOST"
+    },
+    {
+      "t": 421.0,
+      "state": "LOST"
+    },
+    {
+      "t": 425.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 431.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 452.4,
+      "state": "LOST"
+    },
+    {
+      "t": 455.4,
+      "state": "LEFT"
+    },
+    {
+      "t": 503.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 563.0,
+      "state": "LOST"
+    },
+    {
+      "t": 566.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 608.6,
+      "state": "LOST"
+    },
+    {
+      "t": 617.6,
+      "state": "LEFT"
+    }
+  ],
+  "params": {
+    "mode": "fixed",
+    "width": 120,
+    "h_min": 15,
+    "h_max": 35,
+    "s_min": 40,
+    "v_min": 60,
+    "yb_min": 0.3,
+    "yb_delta": 0.25,
+    "min_height_ratio": 0.4,
+    "max_width_ratio": 0.6,
+    "roi_top": 0.3333333333333333,
+    "min_area_ratio": 0.03,
+    "offset_threshold": 0.4
+  },
+  "video": "S01",
+  "samples": 3110,
+  "fps": 5.0,
+  "segments": {
+    "beige": {
+      "CENTER": 0.493,
+      "LEFT": 0.05,
+      "RIGHT": 0.006,
+      "LOST": 0.45
+    },
+    "yellow": {
+      "CENTER": 0.755,
+      "LEFT": 0.044,
+      "RIGHT": 0.039,
+      "LOST": 0.162
+    }
+  }
+}

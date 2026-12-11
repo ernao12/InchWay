@@ -4,6 +4,7 @@
     "pages/Travel",
     "pages/HelpCall",
     "pages/Settings",
+    "pages/TactileGuide",
     "pages/ProbePage"
   ]
 }
