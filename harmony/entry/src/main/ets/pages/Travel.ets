@@ -1,16 +1,20 @@
 // 出行模式（规划 §7.5 Travel）：定位（真机或轨迹回放）→ 拉附近事件 → 预警引擎 → 语音 + 振动 + 界面。
 // 每移动 100 米或每 60 秒重新拉一次 500 米内的事件；断网时继续用上一次的结果。
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { appContext } from '../common/AppContext';
 import { AlertEngine } from '../alert/AlertEngine';
 import { distanceM } from '../alert/Geo';
+import { HeadingTracker } from '../alert/HeadingTracker';
 import { PATTERN_START } from '../alert/Phrases';
 import { AppSettings } from '../common/AppSettings';
-import { Alert, Fix, Hazard } from '../common/Models';
+import { Alert, Fix, Hazard, profileKey } from '../common/Models';
 import { Waveform } from '../components/Waveform';
 import { Haptics } from '../feedback/Haptics';
 import { Speaker } from '../feedback/Speaker';
-import { ApiError, nearbyHazards } from '../net/ApiClient';
+import { ApiError, nearbyHazards, obstacleEffects } from '../net/ApiClient';
 import { GnssLocationSource, loadTrack, LocationSource, ReplayLocationSource, TrackPoint } from '../sensors/LocationSource';
 import { AlertPresenter, choosePresenter, InAppPresenter } from '../presenter/AlertPresenter';
 import { startLocationTask, stopLocationTask } from '../sensors/BackgroundTask';
@@ -23,6 +27,10 @@ const LOCATION_PERMISSIONS: Permissions[] = ['ohos.permission.APPROXIMATELY_LOCA
 /** 锁屏提示最多每 5 秒更新一次（规划 §7.5 预警引擎第 6 条）。 */
 const PRESENTER_MIN_INTERVAL_MS: number = 5000;
 const PRESENTER_TITLE: string = '寸步无碍 · 出行中';
+/** 后台定位申请失败时的语音提示（FR-H03）：这时只能在亮屏、本页在前台时提醒。 */
+const NO_BACKGROUND_TIP: string = '后台定位没有开启，已为你保持屏幕常亮。请停留在本页，不要锁屏，否则收不到提醒';
+/** 分类字典按画像缓存：取不到时用上一次的结果，从没取到过就不过滤（OI-15）。 */
+const EFFECTS_CACHE: Map<string, Map<string, string>> = new Map<string, Map<string, string>>();
 
 @Entry
 @Component
@@ -48,6 +56,8 @@ struct Travel {
   private fetching: boolean = false;
   private presenter: AlertPresenter = new InAppPresenter();
   private lastPresenterMs: number = 0;
+  private tracker: HeadingTracker = new HeadingTracker();
+  private screenKeptOn: boolean = false;
 
   aboutToAppear(): void {
     this.speaker.init();
@@ -69,7 +79,13 @@ struct Travel {
       this.errorText = '还没登录：请先回首页进入设置登录，才能拉取附近的障碍';
       return;
     }
-    this.engine = new AlertEngine(this.settings.profile);
+    const key: string = profileKey(this.settings.profile);
+    this.engine = new AlertEngine(this.settings.profile, {
+      farRangeM: this.settings.firstAlertM(),
+      effects: EFFECTS_CACHE.get(key) ?? new Map<string, string>()
+    });
+    this.loadEffects(key, this.engine);
+    this.tracker.reset();
     this.hazards = [];
     this.lastFetchFix = undefined;
     if (this.settings.useReplay) {
@@ -94,8 +110,17 @@ struct Travel {
     await this.presenter.show(PRESENTER_TITLE, '前方暂无障碍提醒');
     this.lastPresenterMs = Date.now();
     const background: boolean = await startLocationTask(this.context());
-    this.lockScreenText = `锁屏提示：${this.presenter.label()}；后台定位：${background ? '已开启' : '不可用，请保持本页在前台'}`;
-    this.speaker.speak('开始出行');
+    if (background) {
+      this.lockScreenText = `锁屏提示：${this.presenter.label()}；后台定位：已开启`;
+      this.speaker.speak('开始出行');
+    } else {
+      // FR-H03：后台定位申请失败，锁屏后收不到提醒：保持屏幕常亮，并用语音告诉用户
+      this.screenKeptOn = await this.keepScreenOn(true);
+      this.lockScreenText = `锁屏提示：${this.presenter.label()}；后台定位：不可用，`
+        + `${this.screenKeptOn ? '已保持屏幕常亮，' : ''}请停留在本页、不要锁屏`;
+      this.speaker.speak(this.screenKeptOn ? `开始出行。${NO_BACKGROUND_TIP}`
+        : '开始出行。后台定位没有开启，请保持屏幕亮着、停留在本页，否则收不到提醒');
+    }
     this.showPattern(PATTERN_START);
     this.source.start((fix: Fix) => this.onFix(fix), () => this.stopTravel(true));
   }
@@ -105,6 +130,10 @@ struct Travel {
     this.source = undefined;
     this.presenter.clear();
     stopLocationTask(this.context());
+    if (this.screenKeptOn) {
+      this.keepScreenOn(false);
+      this.screenKeptOn = false;
+    }
     this.lockScreenText = '';
     if (this.running && announce) {
       this.speaker.speak('结束出行');
@@ -122,8 +151,36 @@ struct Travel {
     }
   }
 
-  private onFix(fix: Fix): void {
-    this.positionText = `位置 ${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}；朝向 ${Math.round(fix.headingDeg)} 度；`
+  /** 保持屏幕常亮或取消（FR-H03）；失败返回 false。 */
+  private async keepScreenOn(on: boolean): Promise<boolean> {
+    try {
+      const win: window.Window = await window.getLastWindow(this.context());
+      await win.setWindowKeepScreenOn(on);
+      return true;
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.warn(0x0001, 'INCHWAY', 'keep screen on failed: %{public}d %{public}s', err.code, err.message);
+      return false;
+    }
+  }
+
+  /** 取分类字典里本画像的影响，取到后换进预警引擎（OI-15）；取不到就沿用缓存或不过滤。 */
+  private loadEffects(key: string, engine: AlertEngine): void {
+    obstacleEffects(this.settings.baseUrl, key)
+      .then((effects: Map<string, string>) => {
+        EFFECTS_CACHE.set(key, effects);
+        engine.setEffects(effects);
+      })
+      .catch((e: Error) => {
+        hilog.warn(0x0001, 'INCHWAY', 'load obstacle effects failed: %{public}s', `${e}`);
+      });
+  }
+
+  private onFix(raw: Fix): void {
+    const fix: Fix = this.tracker.track(raw);
+    const heading: string = fix.headingKnown === false ? '朝向未知（只提醒 10 米内的障碍）'
+      : `朝向 ${Math.round(fix.headingDeg)} 度`;
+    this.positionText = `位置 ${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}；${heading}；`
       + `速度 ${fix.speedMps.toFixed(1)} 米每秒`;
     this.maybeRefresh(fix);
     const alert: Alert | null = this.engine.onFix(fix, this.hazards);
@@ -139,7 +196,7 @@ struct Travel {
   }
 
   private showPattern(pattern: number[]): void {
-    this.alertPattern = pattern;
+    this.alertPattern = Haptics.scaled(pattern);
     this.haptics.play(pattern).then(() => {
       this.hapticNote = this.haptics.available ? '' : '这台设备不支持振动，用上面的波形条表示振动';
     });

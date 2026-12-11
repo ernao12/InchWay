@@ -110,6 +110,31 @@ export async function nearbyHazards(baseUrl: string, token: string, lng: number,
   });
 }
 
+interface ObstacleTypeItem {
+  code: string;
+  profileEffect: Record<string, Object> | null;
+}
+
+/**
+ * 分类字典里各障碍类型对某一画像的影响（公开接口 /obstacle-types，不用登录）：编码 → "BLOCK"、"SLOPE_RULE"
+ * 或代价倍率（如 "1.5"）。预警引擎用它过滤和本画像无关的障碍（OI-15）。
+ */
+export async function obstacleEffects(baseUrl: string, profileKey: string): Promise<Map<string, string>> {
+  const data: Object | null = await call(baseUrl, '/obstacle-types', http.RequestMethod.GET, '', undefined);
+  const items: ObstacleTypeItem[] = (data ?? []) as ObstacleTypeItem[];
+  const effects: Map<string, string> = new Map<string, string>();
+  items.forEach((it: ObstacleTypeItem) => {
+    if (it.profileEffect === null || it.profileEffect === undefined) {
+      return;
+    }
+    const v: Object | undefined = it.profileEffect[profileKey];
+    if (v !== undefined && v !== null) {
+      effects.set(it.code, `${v}`);
+    }
+  });
+  return effects;
+}
+
 // ---------------------------------------------------------------- 求助（FR-H04、FR-H05）
 
 /** 求助的状态和对方信息（后端 HelpView 的子集）。 */

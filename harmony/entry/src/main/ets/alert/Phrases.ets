@@ -38,7 +38,14 @@ export function nearText(typeName: string, distanceM: number, relativeDeg: numbe
   return `注意，${subject(typeName, pending)}，${Math.max(1, Math.round(distanceM))} 米${sideAdvice(relativeDeg)}`;
 }
 
-/** 严重度 5：疑似的也让用户先停下，宁可多停一次。 */
-export function dangerText(typeName: string, distanceM: number, pending: boolean = false): string {
-  return `危险：前方${subject(typeName, pending)}，${Math.max(1, Math.round(distanceM))} 米，请停下`;
+/** 严重度 5：疑似的也让用户先停下，宁可多停一次。航向未知时说“附近”，不说“前方”（OI-15）。 */
+export function dangerText(typeName: string, distanceM: number, pending: boolean = false,
+  ahead: boolean = true): string {
+  const where: string = ahead ? '前方' : '附近';
+  return `危险：${where}${subject(typeName, pending)}，${Math.max(1, Math.round(distanceM))} 米，请停下`;
+}
+
+/** 设置页调整语速、振动强度、提醒距离后试播的一句（FR-H06）。 */
+export function sampleText(farRangeM: number): string {
+  return `盲道被车辆占压，前方约 ${roundFar(farRangeM)} 米，建议靠左`;
 }

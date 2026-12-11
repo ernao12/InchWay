@@ -3,6 +3,7 @@ import { accessibility } from '@kit.AccessibilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { textToSpeech } from '@kit.CoreSpeechKit';
+import { clampSpeechRate, SPEECH_RATE_DEFAULT, SPEECH_RATE_KEY } from '../common/UserPrefs';
 
 const DOMAIN: number = 0x0001;
 const BUNDLE: string = 'com.inchway.assist';
@@ -49,8 +50,10 @@ export class Speaker {
       return;
     }
     try {
+      // 语速取设置页的值（FR-H06）；读屏开着时走上面的无障碍播报，语速跟随读屏自己的设置
+      const rate: number = clampSpeechRate(AppStorage.get<number>(SPEECH_RATE_KEY) ?? SPEECH_RATE_DEFAULT);
       const extra: Record<string, Object> = {
-        'queueMode': 0, 'speed': 1, 'volume': 2, 'pitch': 1, 'languageContext': 'zh-CN',
+        'queueMode': 0, 'speed': rate, 'volume': 2, 'pitch': 1, 'languageContext': 'zh-CN',
         'audioType': 'pcm', 'soundChannel': 3, 'playType': 1
       };
       this.seq++;

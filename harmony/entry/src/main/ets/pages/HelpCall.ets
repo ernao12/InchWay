@@ -1,11 +1,15 @@
 // 呼叫志愿者（FR-H04、FR-H05，规划 §7.5）：防误触倒计时“3 秒后发出求助，再按一次取消”，然后发起求助；
 // 志愿者接单、靠近、到达、结束都用语音播报（读屏开着走无障碍播报）并配振动；接单后每 5 秒共享一次位置。
 // 离开本页求助不会取消，回来时按“我进行中的求助”恢复。
+// 求助进行中和无人接单（ESCALATED）时可以一键拨打紧急联系人（FR-H12），号码只在本机。
 import { abilityAccessCtrl, Permissions } from '@kit.AbilityKit';
 import { geoLocationManager } from '@kit.LocationKit';
 import { PATTERN_ACCEPTED, PATTERN_CONFIRM, PATTERN_NEAR } from '../alert/Phrases';
 import { appContext } from '../common/AppContext';
 import { AppSettings } from '../common/AppSettings';
+import { spellDigits } from '../common/UserPrefs';
+import { Palette } from '../components/Palette';
+import { DialResult, dialOrCopy } from '../feedback/Dialer';
 import { Haptics } from '../feedback/Haptics';
 import { Speaker } from '../feedback/Speaker';
 import { ApiError, cancelHelp, createHelp, CreatedHelp, currentHelp, finishHelp, HelpInfo,
@@ -57,6 +61,11 @@ struct HelpCall {
   @State volunteerName: string = '';
   @State distanceM: number = -1;
   @State errorText: string = '';
+  /** 这次求助无人接单、已经结束（FR-H04 的 ESCALATED）：显示拨打紧急联系人。 */
+  @State escalated: boolean = false;
+  @State contactName: string = '';
+  @State hasContact: boolean = false;
+  @State callNote: string = '';
 
   private timer: number = -1;
   private shareTimer: number = -1;
@@ -70,6 +79,7 @@ struct HelpCall {
   async aboutToAppear(): Promise<void> {
     this.speaker.init();
     this.settings = await AppSettings.load(appContext());
+    this.showContact(this.settings);
     if (this.settings.token.length === 0) {
       this.errorText = '还没登录：请先到设置里登录';
       return;
@@ -86,6 +96,19 @@ struct HelpCall {
     this.stopSharing();
     this.socket.close();
     this.speaker.shutdown();
+  }
+
+  /** 从设置页添加紧急联系人后回到本页：重新读一次联系人。 */
+  async onPageShow(): Promise<void> {
+    const s: AppSettings = await AppSettings.load(appContext());
+    this.settings.emergencyName = s.emergencyName;
+    this.settings.emergencyPhone = s.emergencyPhone;
+    this.showContact(s);
+  }
+
+  private showContact(s: AppSettings): void {
+    this.contactName = s.emergencyName;
+    this.hasContact = s.hasEmergencyContact();
   }
 
   /** 有进行中的求助就恢复界面和推送。 */
@@ -125,6 +148,8 @@ struct HelpCall {
 
   private startCountdown(): void {
     this.errorText = '';
+    this.escalated = false;
+    this.callNote = '';
     this.phase = 'COUNTDOWN';
     this.remaining = COUNTDOWN_S;
     this.stateText = `${this.remaining} 秒后发出求助，再按一次取消`;
@@ -205,7 +230,41 @@ struct HelpCall {
     } else if (m.type === 'HELP_CANCELLED') {
       this.reset('志愿者取消了这次帮助，可以重新呼叫');
     } else if (m.type === 'HELP_ESCALATED') {
-      this.reset(m.payload.message ?? '附近暂时没有志愿者接单，请拨打紧急联系人');
+      this.escalated = true;
+      this.reset(this.settings.hasEmergencyContact()
+        ? `附近暂时没有志愿者接单，可以按下方按钮拨打紧急联系人${this.settings.emergencyName}`
+        : '附近暂时没有志愿者接单。还没有设置紧急联系人，可以按下方按钮去设置');
+    }
+  }
+
+  // ---------------------------------------------------------------- 紧急联系人（FR-H12）
+
+  private showEmergency(): boolean {
+    return this.escalated || this.phase === 'BROADCASTING' || this.phase === 'MATCHED' || this.phase === 'IN_SERVICE';
+  }
+
+  /** 拉起拨号界面，由用户确认拨出；不能拨号时复制号码并一位一位念出来。没设置时打开设置页。 */
+  private async callEmergency(): Promise<void> {
+    if (!this.settings.hasEmergencyContact()) {
+      this.speaker.speak('还没有设置紧急联系人，正在打开设置页');
+      try {
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/Settings' });
+      } catch (e) {
+        this.callNote = '打不开设置页，请回首页进入设置添加紧急联系人';
+      }
+      return;
+    }
+    const name: string = this.settings.emergencyName;
+    const phone: string = this.settings.emergencyPhone;
+    const r: DialResult = await dialOrCopy(phone);
+    if (r === 'DIALER') {
+      this.callNote = `已打开拨号界面，确认后拨给${name}`;
+    } else if (r === 'COPIED') {
+      this.callNote = `这台设备不能打电话，${name}的号码已复制：${phone}`;
+      this.speaker.speak(`这台设备不能打电话，${name}的号码已复制，号码是 ${spellDigits(phone)}`);
+    } else {
+      this.callNote = `拨号失败，请用别的电话拨打 ${phone}`;
+      this.speaker.speak(`拨号失败，请用别的电话拨打 ${spellDigits(phone)}`);
     }
   }
 
@@ -422,6 +481,26 @@ struct HelpCall {
           .onClick(() => {
             this.finish();
           })
+      }
+
+      if (this.showEmergency()) {
+        Button(this.hasContact ? `拨打紧急联系人：${this.contactName}` : '设置紧急联系人')
+          .width('90%')
+          .height(72)
+          .fontSize(22)
+          .backgroundColor(this.hasContact ? Palette.TEXT : Palette.BUTTON_SECONDARY)
+          .fontColor(this.hasContact ? Palette.ON_PRIMARY : Palette.TEXT)
+          .accessibilityText(this.hasContact ? `拨打紧急联系人${this.contactName}` : '还没有设置紧急联系人，打开设置页添加')
+          .accessibilityDescription(this.hasContact ? '打开拨号界面，由你确认后拨出' : '')
+          .onClick(() => {
+            this.callEmergency();
+          })
+        if (this.callNote.length > 0) {
+          Text(this.callNote)
+            .fontSize(18)
+            .fontColor(Palette.TEXT)
+            .width('90%')
+        }
       }
 
       Column({ space: 8 }) {
