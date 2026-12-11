@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onShow } from '@dcloudio/uni-app'
+import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { computed, ref, watch } from 'vue'
 import { useToast } from 'wot-design-uni'
 import { errorMessage } from '../../api/http'
@@ -8,12 +8,16 @@ import type { PilotZoneView, PlaceSuggestion, Profile, RoutePlan, StationView } 
 import RouteMap, { type MapPoint } from '../../components/RouteMap.vue'
 import { EDGE_TYPE_LABEL, PROFILES } from '../../utils/labels'
 import { locateGcj } from '../../utils/location'
+import { buildSteps } from '../../utils/routeSteps'
 import { requireLogin } from '../../utils/session'
+import { setSpeechEnabled, speak, speakAll, speechEnabled, speechSupported, stopSpeaking } from '../../utils/speech'
 
 /*
  * 画像化路线（FR-U07，规划 §7.4）：选出行方式和起终点，规划避开障碍的路线，和普通最短路对比；
  * 终点是地铁站时按出行方式推荐出入口并说明理由。路线只在试点片区内规划（v1.28）。
  * 文字说明是主体，地图是辅助：读屏用户不看地图也能知道路线怎么走、避开了什么。
+ * 逐段说明把路线拆成几句话（utils/routeSteps.ts）；语音播报打开时（视障画像默认打开），规划完自动念概要和逐段说明，
+ * H5 用浏览器的语音合成，小程序交给系统读屏（utils/speech.ts）。
  */
 interface Place {
   lng: number
@@ -88,10 +92,52 @@ const detour = computed(() => {
   return diff < 1 ? '和普通最短路一样' : `比普通最短路多走 ${formatLength(diff)}`
 })
 
+const canSpeak = speechSupported()
+const speechOn = ref(speechEnabled(profile.value))
+
+/** 逐段说明：终点是地铁站时说站名。 */
+const steps = computed(() => {
+  const r = plan.value?.route
+  return r ? buildSteps(r.path, r.segments, r.events, stationName.value ?? '终点') : []
+})
+
+/** 概要：先说结论（多长、多绕多少），再说沿途、避开了什么、还剩什么。和结果卡片上的文字一致。 */
+const summary = computed(() => {
+  const p = plan.value
+  if (!p) return ''
+  if (!p.route) return `走不通。${p.unreachableReason ?? ''}`
+  const parts = [`${profileLabel(p.profile)}路线 ${formatLength(p.route.lengthM)}，${detour.value}`, `沿途：${along.value}`]
+  if (p.avoidedEvents.length) parts.push(`已避开：${p.avoidedEvents.map((e) => e.typeName).join('、')}`)
+  if (p.route.events.length) {
+    parts.push(`路线上还有：${p.route.events.map((e) => `${e.typeName}${e.status === 'ACTIVE' ? '' : '（待确认）'}`).join('、')}`)
+  }
+  if (p.station) parts.push(`${p.station.stationName}：${p.station.reason}`)
+  return `${parts.join('。')}。`
+})
+
+function onSwitch(e: { value: unknown }): void {
+  const on = e.value === true
+  speechOn.value = on
+  setSpeechEnabled(on)
+  if (on) speak('语音播报已打开')
+}
+
+function speakStep(text: string): void {
+  if (canSpeak) speak(text)
+}
+
+function speakRoute(): void {
+  if (!summary.value) return
+  speakAll([summary.value, ...steps.value.map((s, i) => `第 ${i + 1} 步，${s.text}`)])
+}
+
 onShow(() => {
   if (!requireLogin()) return
   void loadMeta()
 })
+
+onHide(stopSpeaking)
+onUnload(stopSpeaking)
 
 async function loadMeta(): Promise<void> {
   try {
@@ -112,6 +158,8 @@ function showZone(z: PilotZoneView): void {
 
 watch(profile, (p) => {
   uni.setStorageSync(PROFILE_KEY, p)
+  // 没手动设置过播报开关时，跟着画像走：视障打开，其他关闭
+  speechOn.value = speechEnabled(p)
   if (plan.value && canPlan.value) void doPlan()
 })
 
@@ -204,9 +252,11 @@ async function doPlan(): Promise<void> {
       stationName: stationName.value,
       profile: profile.value,
     })
+    if (speechOn.value) speakRoute()
   } catch (e) {
     plan.value = null
     errorText.value = errorMessage(e, '规划失败，请稍后再试')
+    if (speechOn.value) speak(errorText.value)
   } finally {
     planning.value = false
   }
@@ -230,6 +280,14 @@ function profileLabel(p: string): string {
       <wd-radio-group v-model="profile" shape="button" inline>
         <wd-radio v-for="p in PROFILES" :key="p.value" :value="p.value">{{ p.label }}</wd-radio>
       </wd-radio-group>
+      <view v-if="canSpeak" class="speech-row">
+        <view class="speech-text">
+          <text class="label">语音播报</text>
+          <text class="muted">规划完自动念路线和逐段说明，用手机自带的语音合成</text>
+        </view>
+        <wd-switch v-model="speechOn" aria-label="语音播报" @change="onSwitch" />
+      </view>
+      <text v-else class="muted">小程序里请打开系统读屏（旁白或 TalkBack），路线说明会自动朗读</text>
     </view>
 
     <view class="card">
@@ -293,6 +351,24 @@ function profileLabel(p: string): string {
       <view v-else class="card warn" role="alert">
         <text class="title">走不通</text>
         <text>{{ plan.unreachableReason }}</text>
+      </view>
+
+      <view v-if="steps.length" class="card">
+        <view class="steps-head">
+          <text class="title">逐段说明</text>
+          <view v-if="canSpeak" class="row">
+            <wd-button size="small" @click="speakRoute">从头播报</wd-button>
+            <wd-button size="small" plain @click="stopSpeaking">停止</wd-button>
+          </view>
+        </view>
+        <view class="steps" role="list">
+          <view v-for="(s, i) in steps" :key="i" class="step" role="listitem"
+                :aria-label="`第 ${i + 1} 步，${s.text}`" @click="speakStep(s.text)">
+            <text class="step-no">{{ i + 1 }}</text>
+            <text class="line">{{ s.text }}</text>
+          </view>
+        </view>
+        <text v-if="canSpeak" class="muted">点某一步只念这一步</text>
       </view>
 
       <view v-if="plan.station" class="card">
@@ -406,6 +482,59 @@ function profileLabel(p: string): string {
   display: flex;
   gap: 8px;
   align-items: baseline;
+}
+
+.speech-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.speech-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.steps-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+}
+
+.step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-bottom: 1px solid #f0f1f3;
+}
+
+.step:last-child {
+  border-bottom: none;
+}
+
+.step-no {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #fff;
+  text-align: center;
+  background: #1c5cab;
+  border-radius: 12px;
 }
 
 .e-code {

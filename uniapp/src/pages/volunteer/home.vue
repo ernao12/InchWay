@@ -20,11 +20,13 @@ import type { HelpView } from '../../api/types'
 import { HelpSocket, type PushMessage } from '../../utils/helpSocket'
 import { locateOnce } from '../../utils/location'
 import { getUser, requireLogin } from '../../utils/session'
+import { setSpeechEnabled, speak, speechEnabled, speechSupported, stopSpeaking } from '../../utils/speech'
 
 /*
  * 志愿者模式（FR-U08，规划 §7.4）：上线后每 10 秒上报一次位置（后端 60 秒没收到算下线），
  * 附近有求助时推送过来（WebSocket；断线时轮询附近求助兜底），接单后每 5 秒共享位置，相距 15 米内后端自动判定到达。
  * 小程序切到后台推送会断开，在线期间要保持本页在前台。
+ * 打开语音提醒后（H5，和路线页共用一个开关），新求助、取消、结束、到达都念出来，不用一直盯着屏幕。
  */
 interface Incoming {
   id: number
@@ -46,6 +48,19 @@ const STATUS_TEXT: Record<string, string> = {
 }
 
 const toast = useToast()
+const canSpeak = speechSupported()
+const speechOn = ref(speechEnabled())
+
+/** 语音提醒打开时念出来；小程序没有语音合成，靠振动和 aria-live 区域。 */
+function announce(text: string): void {
+  if (canSpeak && speechOn.value) speak(text)
+}
+
+function onSwitch(e: { value: unknown }): void {
+  speechOn.value = e.value === true
+  setSpeechEnabled(speechOn.value)
+  if (speechOn.value) speak('语音提醒已打开')
+}
 const isVolunteer = ref(false)
 const online = ref(false)
 const connected = ref(false)
@@ -103,6 +118,7 @@ function goApply(): void {
 }
 
 function stopAll(): void {
+  stopSpeaking()
   stopHeartbeat()
   stopSharing()
   unsubscribe?.()
@@ -198,6 +214,7 @@ function onPush(m: PushMessage): void {
       incoming.value = [item, ...incoming.value.filter((x) => x.id !== helpId)]
       uni.vibrateLong({})
       toast.show(`附近 ${Math.round(item.distanceM)} 米有人需要帮忙：${item.needLabel}`)
+      announce(`附近 ${Math.round(item.distanceM)} 米有人需要帮忙：${item.needLabel}${item.note ? `，${item.note}` : ''}`)
       break
     }
     case 'HELP_ACCEPTED':
@@ -225,6 +242,7 @@ function onPush(m: PushMessage): void {
       if (active.value?.id === helpId) {
         active.value = { ...active.value, status: 'IN_SERVICE' }
         uni.vibrateShort({})
+        announce('已到达求助者身边')
       }
       break
     default:
@@ -333,6 +351,7 @@ function endActive(message: string): void {
   liveDistance.value = null
   stopSharing()
   note.value = message
+  announce(message)
   if (online.value) {
     startHeartbeat()
   } else {
@@ -356,6 +375,10 @@ function endActive(message: string): void {
         <text class="muted">
           {{ online ? (connected ? '推送已连接，附近有求助会马上提醒' : '推送正在重连，暂时靠定时刷新附近求助') : '上线后附近有人求助会提醒你' }}
         </text>
+        <view v-if="canSpeak" class="speech-row">
+          <text class="muted speech-text">语音提醒：有新求助、取消或到达时念出来</text>
+          <wd-switch v-model="speechOn" aria-label="语音提醒" @change="onSwitch" />
+        </view>
       </view>
 
       <view v-if="active" class="card active" aria-live="polite">
@@ -413,6 +436,18 @@ function endActive(message: string): void {
 
 .status.on {
   border-left: 6px solid #1baf7a;
+}
+
+.speech-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.speech-text {
+  flex: 1;
 }
 
 .active {
