@@ -35,6 +35,8 @@ export class AppSettings {
   /** 紧急联系人（FR-H12）：只存在本机。 */
   emergencyName: string = '';
   emergencyPhone: string = '';
+  /** 第一次使用红绿灯辅助时确认过免责声明（FR-H08）。 */
+  lightDisclaimerAccepted: boolean = false;
 
   private store: preferences.Preferences | undefined = undefined;
 
@@ -55,6 +57,7 @@ export class AppSettings {
       s.firstAlertWC = AppSettings.range(store.getSync('firstAlertWC', defaultFarRange('WC')) as number, 'WC');
       s.emergencyName = normalizeContactName(store.getSync('emergencyName', '') as string);
       s.emergencyPhone = normalizePhone(store.getSync('emergencyPhone', '') as string);
+      s.lightDisclaimerAccepted = store.getSync('lightDisclaimerAccepted', false) as boolean;
     } catch (e) {
       hilog.warn(0x0001, 'INCHWAY', 'load settings failed: %{public}s', JSON.stringify(e));
     }
@@ -108,6 +111,7 @@ export class AppSettings {
       this.store.putSync('firstAlertWC', this.firstAlertWC);
       this.store.putSync('emergencyName', this.emergencyName);
       this.store.putSync('emergencyPhone', this.emergencyPhone);
+      this.store.putSync('lightDisclaimerAccepted', this.lightDisclaimerAccepted);
       await this.store.flush();
       return true;
     } catch (e) {

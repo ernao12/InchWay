@@ -25,4 +25,6 @@ export class Palette {
   static readonly ATTENTION: string = '#A44A00';
   /** 深灰：重复播报、可以取消的等待状态（白字 10.7:1）。 */
   static readonly NEUTRAL_DARK: string = '#3F3E3B';
+  /** 红绿灯辅助（白字 8.2:1）：不用红或绿，免得和灯色混淆。 */
+  static readonly LIGHT_ASSIST: string = '#5B3E96';
 }

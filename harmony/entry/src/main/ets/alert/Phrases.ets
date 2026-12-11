@@ -63,6 +63,27 @@ export function driftText(state: string): string {
 /** 第一次开始盲道引导时念的提醒。 */
 export const TACTILE_DISCLAIMER: string = '盲道引导开始。提示只是辅助，请继续使用盲杖，注意行人和车辆';
 
+/**
+ * 红绿灯辅助（FR-H08）只有这几句固定的话，永远不说“可以通行”或任何通行建议（SRS SAF-01），单元测试检查。
+ * 绿灯也要提醒注意来车：识别可能出错，右转车辆也不受行人绿灯约束。
+ */
+export const LIGHT_RED_TEXT: string = '检测到红灯（仅供参考）';
+export const LIGHT_GREEN_TEXT: string = '检测到绿灯（仅供参考），请注意来车';
+export const LIGHT_LOST_TEXT: string = '看不清信号灯了';
+export const LIGHT_DISCLAIMER: string = '红绿灯辅助只是参考，可能认错，也可能认不出来。过马路前请自己确认，注意来车，'
+  + '需要时请别人帮忙。确认使用请按“我知道了”';
+/** 灯色变化：红灯一长振，绿灯两短振，看不清三短振。 */
+export const PATTERN_LIGHT_RED: number[] = [500];
+export const PATTERN_LIGHT_GREEN: number[] = [120, 120, 120];
+export const PATTERN_LIGHT_LOST: number[] = [80, 80, 80, 80, 80];
+
+export function lightText(announce: string): string {
+  if (announce === 'RED') {
+    return LIGHT_RED_TEXT;
+  }
+  return announce === 'GREEN' ? LIGHT_GREEN_TEXT : LIGHT_LOST_TEXT;
+}
+
 /** 设置页调整语速、振动强度、提醒距离后试播的一句（FR-H06）。 */
 export function sampleText(farRangeM: number): string {
   return `盲道被车辆占压，前方约 ${roundFar(farRangeM)} 米，建议靠左`;

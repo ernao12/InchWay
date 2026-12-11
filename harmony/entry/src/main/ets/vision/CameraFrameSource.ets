@@ -6,7 +6,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { camera } from '@kit.CameraKit';
 import { image } from '@kit.ImageKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { FrameSource, VisionFrame } from './FrameSource';
+import { FrameHandler, FrameSource, VisionFrame } from './FrameSource';
 import { DEFAULT_CV_PARAMS, RgbaFrame } from './TactileCv';
 import { nv21ToRgba } from './Yuv';
 
@@ -52,7 +52,7 @@ export class CameraFrameSource implements FrameSource {
     return '相机';
   }
 
-  async start(onFrame: (f: VisionFrame) => void, onEnd: () => void): Promise<boolean> {
+  async start(onFrame: FrameHandler, onEnd: () => void): Promise<boolean> {
     try {
       const mgr: camera.CameraManager = camera.getCameraManager(this.context);
       const cams: camera.CameraDevice[] = mgr.getSupportedCameras();
@@ -130,7 +130,7 @@ export class CameraFrameSource implements FrameSource {
   }
 
   /** 每来一帧都要读出并释放，否则接收队列会满；只有到了处理间隔、上一帧处理完时才转换和回调。 */
-  private onArrival(size: image.Size, onFrame: (f: VisionFrame) => void): void {
+  private onArrival(size: image.Size, onFrame: FrameHandler): void {
     const recv: image.ImageReceiver | undefined = this.receiver;
     if (recv === undefined) {
       return;
@@ -155,13 +155,14 @@ export class CameraFrameSource implements FrameSource {
           srcPixelFormat: image.PixelMapFormat.RGBA_8888,
           pixelFormat: image.PixelMapFormat.RGBA_8888
         };
-        return image.createPixelMap(rgba.data.buffer.slice(0), opts).then((pm: image.PixelMap) => {
+        return image.createPixelMap(rgba.data.buffer.slice(0), opts).then((pm: image.PixelMap): Promise<void> => {
           const f: VisionFrame = { rgba: rgba, pixelMap: pm, timeMs: now - this.startMs };
           if (this.running) {
-            onFrame(f);
-          } else {
-            pm.release();
+            // 等这一帧处理完（可能要推理）才放下一帧进来
+            return onFrame(f);
           }
+          pm.release();
+          return Promise.resolve();
         });
       }).catch((e: BusinessError) => {
         if (!released) {

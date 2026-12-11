@@ -1,5 +1,6 @@
-// 盲道引导（FR-H07，规划 §6.4）：相机或回放帧 → 传统视觉检测（TactileCv）→ 时间平滑（DriftSmoother）
-// → 偏左、偏右、没看到盲道时用语音 + 振动提示，回到盲道上轻振一下。
+// 盲道引导（FR-H07，规划 §6.4）：相机或回放帧 → 盲道掩膜（分割模型，或颜色阈值兜底）→ 同一套几何判定
+// → 时间平滑（DriftSmoother）→ 偏左、偏右、没看到盲道时用语音 + 振动提示，回到盲道上轻振一下。
+// rawfile/models/ 里有分割模型时可以选用；没有或加载失败时用颜色阈值。统计每帧耗时，用于止损闸门（≤ 150 毫秒）。
 // 模拟器上用实拍视频导出的图片序列回放，算法和交互与真机一致。提示只是辅助，不能代替盲杖；画面不上传、不保存。
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { image } from '@kit.ImageKit';
@@ -14,7 +15,10 @@ import { Speaker } from '../feedback/Speaker';
 import { CameraFrameSource } from '../vision/CameraFrameSource';
 import { DriftSmoother } from '../vision/DriftSmoother';
 import { ClipInfo, FrameSource, ImageSequenceFrameSource, listClips, VisionFrame } from '../vision/FrameSource';
+import { ModelInput, toModelInput } from '../vision/ModelIO';
+import { MsliteModel, TACTILE_MODEL } from '../vision/MsliteModel';
 import { Detection, detect, DriftState } from '../vision/TactileCv';
+import { detectFromSegOutputs } from '../vision/TactileModel';
 
 const CAMERA_PERMISSIONS: Permissions[] = ['ohos.permission.CAMERA'];
 /** 选“相机”时的选项值；其余选项值是片段目录。 */
@@ -53,8 +57,14 @@ struct TactileGuide {
   @State errorText: string = '';
   @State preview: image.PixelMap | undefined = undefined;
   @State aspect: number = 0.5625;
+  /** rawfile 里有分割模型、系统支持 MindSpore Lite。 */
+  @State modelAvailable: boolean = false;
+  @State useModel: boolean = false;
 
   private source: FrameSource | undefined = undefined;
+  private model: MsliteModel | null = null;
+  /** 这一轮实际用的识别方式（模型加载失败时退回颜色）。 */
+  private methodLabel: string = '颜色';
   private smoother: DriftSmoother = new DriftSmoother();
   private speaker: Speaker = new Speaker();
   private haptics: Haptics = new Haptics();
@@ -72,6 +82,8 @@ struct TactileGuide {
     this.clips = listClips(appContext());
     // 模拟器上默认选第一个回放片段；没有导出片段时只能用相机
     this.choice = this.clips.length > 0 ? this.clips[0].dir : CAMERA;
+    this.modelAvailable = MsliteModel.available(appContext(), TACTILE_MODEL);
+    this.useModel = this.modelAvailable;
   }
 
   aboutToDisappear(): void {
@@ -100,6 +112,13 @@ struct TactileGuide {
       }
       source = new ImageSequenceFrameSource(this.context(), clip);
     }
+    if (this.useModel && this.model === null) {
+      this.model = await MsliteModel.load(this.context(), TACTILE_MODEL);
+      if (this.model === null) {
+        this.errorText = '分割模型加载失败，这次改用颜色识别（只认黄色盲道）';
+      }
+    }
+    this.methodLabel = this.useModel && this.model !== null ? '分割模型' : '颜色';
     this.smoother.reset();
     this.frames = 0;
     this.totalMs = 0;
@@ -149,9 +168,18 @@ struct TactileGuide {
     }
   }
 
-  private onFrame(f: VisionFrame): void {
+  /** 一帧的盲道判定：有模型时分割，否则颜色阈值。 */
+  private async judge(f: VisionFrame): Promise<Detection> {
+    if (this.methodLabel === '分割模型' && this.model !== null) {
+      const input: ModelInput = toModelInput(f.rgba, this.model.inputW(), this.model.inputH(), this.model.nchw());
+      return detectFromSegOutputs(await this.model.run(input.data), input.box, f.rgba.width, f.rgba.height);
+    }
+    return detect(f.rgba);
+  }
+
+  private async onFrame(f: VisionFrame): Promise<void> {
     const t0: number = Date.now();
-    const d: Detection = detect(f.rgba);
+    const d: Detection = await this.judge(f);
     const ms: number = Date.now() - t0;
     this.frames++;
     this.totalMs += ms;
@@ -167,7 +195,8 @@ struct TactileGuide {
     }
     this.shown = this.smoother.state;
     this.frameText = `第 ${(f.timeMs / 1000).toFixed(1)} 秒，本帧：${stateLabel(d.state)}，偏移 ${d.offset.toFixed(2)}`;
-    this.statsText = `已处理 ${this.frames} 帧，平均每帧 ${(this.totalMs / this.frames).toFixed(1)} 毫秒，提示 ${this.prompts} 次`;
+    this.statsText = `${this.methodLabel}：已处理 ${this.frames} 帧，平均每帧 ${(this.totalMs / this.frames).toFixed(1)} 毫秒，`
+      + `提示 ${this.prompts} 次`;
     // 逐帧结果写日志，和 Python 版（eval_field.py replay）对照
     hilog.info(0x0001, 'INCHWAY_TACTILE', '%{public}d|%{public}s|%{public}s|%{public}s|%{public}d',
       f.timeMs, d.state, d.offset.toFixed(3), prompt ?? '', ms);
@@ -292,6 +321,33 @@ struct TactileGuide {
             }, (c: ClipInfo) => c.dir)
             if (this.clips.length === 0) {
               Text('没有回放片段：在电脑上运行 ml/tactile/eval_field.py export 导出实拍视频片段后重新编译（见 ml/tactile/README.md）')
+                .fontSize(14)
+                .fontColor(Palette.TEXT_SECONDARY)
+                .width('100%')
+            }
+            Text('识别方式')
+              .fontSize(16)
+              .fontColor(Palette.TEXT_SECONDARY)
+              .width('100%')
+              .margin({ top: 8 })
+            if (this.modelAvailable) {
+              Row({ space: 8 }) {
+                ChoiceButton({
+                  text: '分割模型', selected: this.useModel, buttonHeight: 56, onTap: () => {
+                    this.useModel = true;
+                  }
+                })
+                  .layoutWeight(1)
+                ChoiceButton({
+                  text: '颜色（兜底）', selected: !this.useModel, buttonHeight: 56, onTap: () => {
+                    this.useModel = false;
+                  }
+                })
+                  .layoutWeight(1)
+              }
+              .width('100%')
+            } else {
+              Text('没有分割模型，用颜色识别：只认黄色盲道。模型训练好后放进 rawfile/models/ 再编译')
                 .fontSize(14)
                 .fontColor(Palette.TEXT_SECONDARY)
                 .width('100%')

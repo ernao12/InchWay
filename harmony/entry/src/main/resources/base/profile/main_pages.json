@@ -5,6 +5,7 @@
     "pages/HelpCall",
     "pages/Settings",
     "pages/TactileGuide",
+    "pages/TrafficLight",
     "pages/ProbePage"
   ]
 }

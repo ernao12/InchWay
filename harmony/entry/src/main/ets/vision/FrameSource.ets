@@ -18,10 +18,13 @@ export interface VisionFrame {
   timeMs: number;
 }
 
+/** 处理一帧（检测可能要调用模型推理，所以是异步的）；帧源等它处理完再给下一帧。 */
+export type FrameHandler = (f: VisionFrame) => Promise<void>;
+
 export interface FrameSource {
   label(): string;
   /** 开始取帧；失败（没有片段、相机打不开等）返回 false。 */
-  start(onFrame: (f: VisionFrame) => void, onEnd: () => void): Promise<boolean>;
+  start(onFrame: FrameHandler, onEnd: () => void): Promise<boolean>;
   stop(): void;
 }
 
@@ -50,18 +53,18 @@ function readJson(context: common.Context, path: string): Object {
 }
 
 /** 列出 rawfile/tactile 下导出的回放片段；没有时返回空数组。 */
-export function listClips(context: common.Context): ClipInfo[] {
+export function listClips(context: common.Context, dir: string = CLIPS_DIR): ClipInfo[] {
   const clips: ClipInfo[] = [];
   let names: string[] = [];
   try {
-    names = context.resourceManager.getRawFileListSync(CLIPS_DIR);
+    names = context.resourceManager.getRawFileListSync(dir);
   } catch (e) {
     return clips;
   }
   names.sort().forEach((name: string) => {
     try {
-      const meta: ClipMeta = readJson(context, `${CLIPS_DIR}/${name}/meta.json`) as ClipMeta;
-      const clip: ClipInfo = { dir: `${CLIPS_DIR}/${name}`, title: meta.title, fps: meta.fps, frames: meta.frames };
+      const meta: ClipMeta = readJson(context, `${dir}/${name}/meta.json`) as ClipMeta;
+      const clip: ClipInfo = { dir: `${dir}/${name}`, title: meta.title, fps: meta.fps, frames: meta.frames };
       clips.push(clip);
     } catch (e) {
       // 不是片段目录（没有 meta.json），跳过
@@ -117,7 +120,7 @@ export class ImageSequenceFrameSource implements FrameSource {
     return `回放：${this.clip.title}`;
   }
 
-  async start(onFrame: (f: VisionFrame) => void, onEnd: () => void): Promise<boolean> {
+  async start(onFrame: FrameHandler, onEnd: () => void): Promise<boolean> {
     try {
       this.names = this.context.resourceManager.getRawFileListSync(this.clip.dir)
         .filter((n: string) => n.endsWith('.jpg'))
@@ -142,7 +145,7 @@ export class ImageSequenceFrameSource implements FrameSource {
     }
   }
 
-  private async tick(onFrame: (f: VisionFrame) => void, onEnd: () => void): Promise<void> {
+  private async tick(onFrame: FrameHandler, onEnd: () => void): Promise<void> {
     if (this.busy || this.timer < 0) {
       return;
     }
@@ -157,7 +160,7 @@ export class ImageSequenceFrameSource implements FrameSource {
       const f: VisionFrame = await decodeRawJpeg(this.context, `${this.clip.dir}/${this.names[i]}`,
         Math.round(i * 1000 / this.clip.fps));
       if (this.timer >= 0) {
-        onFrame(f);
+        await onFrame(f);
       } else {
         f.pixelMap?.release();
       }

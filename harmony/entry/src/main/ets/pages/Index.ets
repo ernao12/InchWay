@@ -101,8 +101,14 @@ struct Index {
           }
         })
         BigAction({
-          title: '盲道引导', subtitle: '用相机认黄色盲道，走偏时提醒', color: Palette.TACTILE, onTap: () => {
+          title: '盲道引导', subtitle: '用相机认盲道，走偏时提醒', color: Palette.TACTILE, onTap: () => {
             this.open('pages/TactileGuide');
+          }
+        })
+        BigAction({
+          title: '红绿灯辅助', subtitle: '灯色变化时提醒，仅供参考', color: Palette.LIGHT_ASSIST, actionHeight: 96,
+          onTap: () => {
+            this.open('pages/TrafficLight');
           }
         })
         BigAction({

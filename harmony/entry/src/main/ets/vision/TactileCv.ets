@@ -239,12 +239,17 @@ function pickBlob(mask: Uint8Array, w: number, h: number, top: number, p: CvPara
   return best;
 }
 
-/** 检测一帧。传入任意尺寸的 RGBA 帧，内部缩到 p.width 宽再处理。 */
+/** 检测一帧（颜色阈值）。传入任意尺寸的 RGBA 帧，内部缩到 p.width 宽再处理。 */
 export function detect(frame: RgbaFrame, p: CvParams = DEFAULT_CV_PARAMS): Detection {
   const f: RgbaFrame = frame.width === p.width ? frame : resizeToWidth(frame, p.width);
-  const w: number = f.width;
-  const h: number = f.height;
-  const mask: Uint8Array = openClose(yellowMask(f, p), w, h);
+  return detectFromMask(openClose(yellowMask(f, p), f.width, f.height), f.width, f.height, p);
+}
+
+/**
+ * 从盲道掩膜（1 表示盲道，w × h，竖屏、上远下近）判定偏离：颜色阈值和分割模型共用这一步，
+ * 所以两条路线的判定规则、形状约束和偏移阈值完全一样，对比时只差在掩膜质量上。
+ */
+export function detectFromMask(mask: Uint8Array, w: number, h: number, p: CvParams = DEFAULT_CV_PARAMS): Detection {
   const top: number = Math.floor(h * p.roiTop);
   const blob: Blob | null = pickBlob(mask, w, h, top, p);
   const roiSize: number = (h - top) * w;
