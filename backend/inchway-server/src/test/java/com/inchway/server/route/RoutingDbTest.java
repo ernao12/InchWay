@@ -184,14 +184,14 @@ class RoutingDbTest extends AbstractDbTest {
     }
 
     @Test
-    @DisplayName("扶梯只能顺行；轮椅遇到扶梯和台阶走不通时说明卡在哪里；输出坐标按 crs 转换")
+    @DisplayName("扶梯只能顺行；轮椅遇到扶梯和台阶走不通时说明卡在哪里，最短路上的障碍不算“避开”；输出坐标按 crs 转换")
     void escalatorAndUnreachable() throws Exception {
         String token = token("public1");
         double x = 100.020;
         long p = node(x, LAT, "JUNCTION");
         long q = node(x + 0.001, LAT, "JUNCTION");
         edge(p, q, "ESCALATOR", 30, 0);
-        edge(p, q, "STAIRS", 31, 0);
+        long stairs = edge(p, q, "STAIRS", 31, 0);
 
         assertEquals(List.of("ESCALATOR"), types(plan(token, from(x, LAT), to(x + 0.001, LAT), "LUG", false)
                 .get("route")));
@@ -203,6 +203,13 @@ class RoutingDbTest extends AbstractDbTest {
         assertTrue(up.get("unreachableReason").asText().contains("扶梯 1 处"), up.get("unreachableReason").asText());
         JsonNode down = plan(token, from(x + 0.001, LAT), to(x, LAT), "WC_E", null);
         assertTrue(down.get("unreachableReason").asText().contains("台阶 1 处"), down.get("unreachableReason").asText());
+
+        long onStairs = event("A01", "ACTIVE", 3.0, x + 0.0005, LAT);
+        attach(onStairs, stairs);
+        JsonNode blocked = plan(token, from(x + 0.001, LAT), to(x, LAT), "WC_E", null);
+        assertTrue(blocked.get("route").isNull());
+        assertEquals(List.of(onStairs), ids(blocked.at("/shortest/events")), "最短路走台阶，经过这处障碍");
+        assertEquals(List.of(), ids(blocked.get("avoidedEvents")), "没有画像路线，谈不上避开");
 
         LngLat gp = CoordTransformer.fromWgs84(new LngLat(x, LAT), Crs.GCJ02);
         LngLat gq = CoordTransformer.fromWgs84(new LngLat(x + 0.001, LAT), Crs.GCJ02);

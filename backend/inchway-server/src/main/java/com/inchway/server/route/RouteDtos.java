@@ -35,7 +35,8 @@ public final class RouteDtos {
             @Schema(description = "走不通的原因", nullable = true) String unreachableReason,
             @Schema(description = "普通最短路（不考虑画像和障碍，只按长度；扶梯仍只能顺行）", nullable = true)
             RouteView shortest,
-            @Schema(description = "最短路上会遇到、画像路线避开了的障碍") List<RouteEvent> avoidedEvents,
+            @Schema(description = "最短路上会遇到、画像路线避开了的障碍；画像路线走不通时为空（最短路上的障碍见 shortest.events）")
+            List<RouteEvent> avoidedEvents,
             @Schema(description = "终点是地铁站时的出入口推荐", nullable = true) StationChoice station) {
     }
 

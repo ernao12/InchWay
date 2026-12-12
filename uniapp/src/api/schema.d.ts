@@ -1450,7 +1450,7 @@ export interface components {
             unreachableReason: string | null;
             /** @description 普通最短路（不考虑画像和障碍，只按长度；扶梯仍只能顺行） */
             shortest: components["schemas"]["RouteView"] | null;
-            /** @description 最短路上会遇到、画像路线避开了的障碍 */
+            /** @description 最短路上会遇到、画像路线避开了的障碍；画像路线走不通时为空（最短路上的障碍见 shortest.events） */
             avoidedEvents: components["schemas"]["RouteEvent"][];
             /** @description 终点是地铁站时的出入口推荐 */
             station: components["schemas"]["StationChoice"] | null;

@@ -58,6 +58,10 @@ const mapPoints = computed<MapPoint[]>(() => {
   else if (stationName.value && routeEnd) pts.push({ id: 2, lng: routeEnd[0], lat: routeEnd[1], kind: 'to', label: stationName.value })
   plan.value?.route?.events.forEach((e, i) => pts.push({ id: 100 + i, lng: e.lng, lat: e.lat, kind: 'event', label: e.typeName }))
   plan.value?.avoidedEvents.forEach((e, i) => pts.push({ id: 200 + i, lng: e.lng, lat: e.lat, kind: 'avoided', label: `已避开：${e.typeName}` }))
+  // 走不通时没有“避开”可言：标出最短路上的障碍，配合上面的原因说明
+  if (plan.value && !plan.value.route) {
+    plan.value.shortest?.events.forEach((e, i) => pts.push({ id: 300 + i, lng: e.lng, lat: e.lat, kind: 'event', label: `最短路上：${e.typeName}` }))
+  }
   return pts
 })
 

@@ -106,10 +106,10 @@ public class RouteService {
                 ? routes.path(RouteRepository.SHORTEST_EDGES, start, shortestEnd) : List.of();
         RouteView shortest = shortestRows.isEmpty() ? null : view(shortestRows, profile, now, hlEnd, crs, true);
 
+        // 只有画像路线存在时才谈得上“避开”；走不通时最短路上的障碍留在 shortest.events 里
         List<RouteEvent> avoided = List.of();
-        if (shortest != null) {
-            Set<Long> onRoute = route == null ? Set.of()
-                    : route.events().stream().map(RouteEvent::eventId).collect(Collectors.toSet());
+        if (shortest != null && route != null) {
+            Set<Long> onRoute = route.events().stream().map(RouteEvent::eventId).collect(Collectors.toSet());
             avoided = shortest.events().stream().filter(e -> !onRoute.contains(e.eventId())).toList();
         }
 
