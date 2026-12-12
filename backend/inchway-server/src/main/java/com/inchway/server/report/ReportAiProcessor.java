@@ -1,6 +1,7 @@
 package com.inchway.server.report;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.inchway.server.ai.AiCalibration;
 import com.inchway.server.ai.AiProperties;
 import com.inchway.server.ai.AiRecognitionPort;
 import com.inchway.server.ai.PhotoArtifacts;
@@ -41,6 +42,7 @@ public class ReportAiProcessor {
     private final ObjectMapper mapper;
     private final TaskExecutor executor;
     private final boolean async;
+    private final AiCalibration calibration;
     private final Clock clock;
 
     /**
@@ -50,7 +52,8 @@ public class ReportAiProcessor {
     public ReportAiProcessor(ReportRepository reports, ObjectStorage storage, StorageProperties storageProperties,
                              AiRecognitionPort ai, ObstacleTypeRepository types, ObjectMapper mapper,
                              @Qualifier(TaskExecutionAutoConfiguration.APPLICATION_TASK_EXECUTOR_BEAN_NAME)
-                             TaskExecutor executor, AiProperties aiProperties, Clock clock) {
+                             TaskExecutor executor, AiProperties aiProperties, AiCalibration calibration,
+                             Clock clock) {
         this.reports = reports;
         this.storage = storage;
         this.storageProperties = storageProperties;
@@ -59,6 +62,7 @@ public class ReportAiProcessor {
         this.mapper = mapper;
         this.executor = executor;
         this.async = aiProperties.async();
+        this.calibration = calibration;
         this.clock = clock;
     }
 
@@ -104,8 +108,10 @@ public class ReportAiProcessor {
                     .toList();
             RecognitionResult result = ai.recognize(new RecognitionRequest(image, contentType, taxonomy));
             storePhotoArtifacts(reportId, r.mediaKey(), result.photo());
+            // ai_result 里留模型的原始概率，ai_prob 存校准后的 a（融合用它，FR-S01）
+            double aiProb = calibration.apply(result.model(), result.obstacleProb());
             reports.markAiDone(reportId, mapper.writeValueAsString(result), result.model(), result.promptVersion(),
-                    result.obstacleProb(), now());
+                    aiProb, now());
         } catch (Exception e) {
             log.warn("上报 {} 的 AI 识别失败：{}", reportId, e.getMessage());
             Map<String, Object> failure = new LinkedHashMap<>();

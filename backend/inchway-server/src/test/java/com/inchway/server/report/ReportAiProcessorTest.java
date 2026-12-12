@@ -1,6 +1,8 @@
 package com.inchway.server.report;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -12,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.inchway.server.ai.AiCalibration;
 import com.inchway.server.ai.AiProperties;
 import com.inchway.server.ai.AiRecognitionPort;
 import com.inchway.server.ai.PhotoArtifacts;
@@ -43,6 +46,10 @@ class ReportAiProcessorTest {
             "raw", "public", Duration.ofMinutes(15), false);
 
     private ReportAiProcessor processor(RecognitionResult result) {
+        return processor(result, AiCalibration.identity());
+    }
+
+    private ReportAiProcessor processor(RecognitionResult result, AiCalibration calibration) {
         AiRecognitionPort ai = request -> result;
         when(types.findAll()).thenReturn(List.of());
         when(reports.findById(7L)).thenReturn(Optional.of(new ReportRepository.ReportRow(7L, 1L, "AI_PENDING",
@@ -50,7 +57,22 @@ class ReportAiProcessorTest {
                 null, null, "GNSS", null, null)));
         when(storage.get("raw", RAW_KEY)).thenReturn(new byte[] {9});
         return new ReportAiProcessor(reports, storage, props, ai, types, new ObjectMapper(), Runnable::run,
-                new AiProperties(AiProperties.Mode.PYTHON, false, null, null, null), Clock.fixed(NOW, ZoneOffset.UTC));
+                new AiProperties(AiProperties.Mode.PYTHON, false, null, null, null), calibration,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    @DisplayName("有这个模型的校准表：ai_prob 存校准后的概率，ai_result 里留模型的原始概率（FR-S01）")
+    void storesCalibratedProbability() {
+        AiCalibration calibration = AiCalibration.fromJson(new ObjectMapper(),
+                "{\"clip\": [0.01, 0.99], \"models\": {\"qwen-vl\": {\"x\": [0.5, 1.0], \"y\": [0.4, 0.8]}}}");
+        processor(new RecognitionResult(true, 0.9, "A01", 3, "盲道上停着车", "python", "qwen-vl", "v1"), calibration)
+                .run(7L);
+        ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Double> prob = ArgumentCaptor.forClass(Double.class);
+        verify(reports).markAiDone(eq(7L), json.capture(), eq("qwen-vl"), eq("v1"), prob.capture(), eq(NOW_UTC));
+        assertEquals(0.72, prob.getValue(), 1e-9);
+        assertTrue(json.getValue().contains("\"obstacleProb\":0.9"), "ai_result 留原始概率：" + json.getValue());
     }
 
     @Test

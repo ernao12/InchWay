@@ -1,0 +1,6 @@
+{
+  "note": "置信度校准表（FR-S01，规划 §6.1.1 第 4 步）。实验一有人工标签后由 ml/eval/exp1_report.py 生成 ml/reports/exp1/calibration.json，核对后复制到这里；models 为空时不校准",
+  "method": "保序回归（校准集拟合），表外的值取两端，表内线性插值",
+  "clip": [0.01, 0.99],
+  "models": {}
+}
