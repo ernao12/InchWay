@@ -22,6 +22,16 @@ const SPLIT_TURN_DEG = 45
 const HEADING_SPAN_M = 12
 /** 电梯、扶梯不合并，每部单独说。 */
 const NO_MERGE = new Set(['ELEVATOR', 'ESCALATOR'])
+/**
+ * 终点是地铁站时，路线最后一段是试点路网里人工建的进站边（编号为负，从出入口连到站厅中心点）：
+ * 长度是两点的直线距离、走向也是假的，所以不说转向和距离，只说从哪个口怎么进站。
+ */
+const STATION_LEG_VERB: Record<string, string> = {
+  STAIRS: '走楼梯进站',
+  ELEVATOR: '坐直梯进站',
+  ESCALATOR: '坐扶梯进站',
+  RAMP: '走坡道进站',
+}
 
 const toRad = (d: number): number => (d * Math.PI) / 180
 
@@ -110,6 +120,8 @@ interface Draft {
   startHeading: number
   endHeading: number
   notes: string[]
+  /** 进站边（见 STATION_LEG_VERB）。 */
+  stationLeg: boolean
 }
 
 function lengthText(m: number): string {
@@ -151,15 +163,19 @@ function actionText(s: Draft): string {
  * @param segments 路线分段（按顺序）
  * @param events 路线上还剩的障碍
  * @param destination 终点名称，如“终点”“花庄站”
+ * @param entrance 终点是地铁站时推荐的出入口编号（如“C”），用来说最后的进站方式
  */
-export function buildSteps(path: number[][], segments: RouteSegment[], events: RouteEvent[], destination: string): RouteStep[] {
+export function buildSteps(path: number[][], segments: RouteSegment[], events: RouteEvent[], destination: string,
+  entrance: string | null = null): RouteStep[] {
   if (path.length < 2 || segments.length === 0) return []
   const line = new Polyline(path)
   const total = segments.reduce((sum, s) => sum + s.lengthM, 0)
   const scale = total > 0 ? line.length / total : 1
   const drafts: Draft[] = []
   let pos = 0
-  for (const seg of segments) {
+  for (const [i, seg] of segments.entries()) {
+    const stationLeg = entrance !== null && i === segments.length - 1 && seg.edgeId < 0
+      && seg.edgeType in STATION_LEG_VERB
     const start = pos
     const end = pos + seg.lengthM * scale
     pos = end
@@ -169,7 +185,8 @@ export function buildSteps(path: number[][], segments: RouteSegment[], events: R
     const last = drafts[drafts.length - 1]
     const bend = last ? Math.abs(turnAngle(last.endHeading, startHeading)) : 0
     const sameWay = Number.isNaN(bend) || bend <= SPLIT_TURN_DEG
-    if (last && last.edgeType === seg.edgeType && !NO_MERGE.has(seg.edgeType) && sameWay) {
+    if (last && !stationLeg && !last.stationLeg && last.edgeType === seg.edgeType && !NO_MERGE.has(seg.edgeType)
+      && sameWay) {
       last.end = end
       last.lengthM += seg.lengthM
       last.allSignal = last.allSignal && seg.signal === true
@@ -187,6 +204,7 @@ export function buildSteps(path: number[][], segments: RouteSegment[], events: R
       startHeading,
       endHeading: Number.isNaN(endHeading) ? startHeading : endHeading,
       notes: [],
+      stationLeg,
     })
   }
   for (const e of events) {
@@ -195,8 +213,11 @@ export function buildSteps(path: number[][], segments: RouteSegment[], events: R
     step.notes.push(`${e.typeName}${e.status === 'ACTIVE' ? '' : '（待确认）'}`)
   }
   const steps: RouteStep[] = drafts.map((s, i) => {
-    const lead = i === 0 ? '从起点出发' : turnText(turnAngle(drafts[i - 1].endHeading, s.startHeading))
     const note = s.notes.length ? `；注意：${s.notes.join('、')}` : ''
+    if (s.stationLeg) {
+      return { text: `到 ${entrance} 口，${STATION_LEG_VERB[s.edgeType]}${note}`, edgeType: s.edgeType, lengthM: 0 }
+    }
+    const lead = i === 0 ? '从起点出发' : turnText(turnAngle(drafts[i - 1].endHeading, s.startHeading))
     return { text: `${lead}，${actionText(s)}${note}`, edgeType: s.edgeType, lengthM: s.lengthM }
   })
   steps.push({ text: `到达${destination}`, edgeType: 'ARRIVE', lengthM: 0 })

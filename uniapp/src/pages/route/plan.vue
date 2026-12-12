@@ -98,7 +98,8 @@ const speechOn = ref(speechEnabled(profile.value))
 /** 逐段说明：终点是地铁站时说站名。 */
 const steps = computed(() => {
   const r = plan.value?.route
-  return r ? buildSteps(r.path, r.segments, r.events, stationName.value ?? '终点') : []
+  const entrance = stationName.value ? (plan.value?.station?.chosenCode ?? null) : null
+  return r ? buildSteps(r.path, r.segments, r.events, stationName.value ?? '终点', entrance) : []
 })
 
 /** 概要：先说结论（多长、多绕多少），再说沿途、避开了什么、还剩什么。和结果卡片上的文字一致。 */
