@@ -1,0 +1,155 @@
+"""实验一（规划 §6.1.5）：三家多模态大模型在评测集上的识别结果，原样记录下来，供 exp1_report.py 对照人工标签算指标。
+
+请求和线上完全一致：复用 ai-service 的提示词模板、人脸打码、缩到 1280、JPEG 压缩和输出解析，深度思考按线上默认关闭；
+消息格式和 S5 预研相同（s5_probe.call）。每家模型一个线程、按顺序调用；结果一张图一行追加写入，
+中断后重跑会跳过已经成功的图、重试失败的图。模型输出和人工标签无关，可以和标注同时进行。
+
+在 ai-service 镜像里运行（仓库根目录，Git Bash 加 MSYS_NO_PATHCONV=1；密钥从 deploy/.env 读，输出里没有密钥和图片）：
+    docker run --rm --user 0 --env-file deploy/.env -v D:/d/InchWay:/repo inchway-ai-service:latest \\
+        python /repo/ml/eval/exp1_run.py --targets qwen,glm=glm-4.6v,doubao
+输出 ml/reports/exp1/raw-<平台>.jsonl（镜像默认用户不能写挂载目录，所以加 --user 0）。
+智谱用付费的 glm-4.6v：免费的 glm-4.6v-flash 从 S5 到 12-12 凌晨一直返回 429（该模型当前访问量过大）。
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, "/app")  # ai-service 镜像里的代码目录
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from app.parser import ParseError, parse  # noqa: E402
+from app.privacy import FaceRedactor, open_upright, to_jpeg  # noqa: E402
+from app.prompt import PROMPT_VERSION, load_template, system_prompt  # noqa: E402
+from app.schemas import TypeOption  # noqa: E402
+from s5_probe import call, strict_problems  # noqa: E402
+
+MAX_SIDE = 1280
+# 限流（429，免费模型高峰期常见）时的重试次数；每次等 5、10、20、40、60 秒
+RETRIES = 6
+# 连续这么多张重试完还被限流，就停掉这一家（智谱免费的 glm-4.6v-flash 从 S5 起一直 429，不白等几个小时）
+GIVE_UP_AFTER = 3
+
+
+def prepare(path: Path, redactor: FaceRedactor) -> tuple[bytes, int]:
+    """和线上 /v1/recognize 一样：转正、缩到 1280、人脸打码、JPEG。"""
+    picture = open_upright(path.read_bytes())
+    picture.thumbnail((MAX_SIDE, MAX_SIDE))
+    redacted, faces = redactor.redact(picture)
+    return to_jpeg(redacted, MAX_SIDE), faces
+
+
+def finished(path: Path, model: str) -> set[str]:
+    """这个模型已经拿到回复的图（解析失败也算拿到了：那是要统计的结果，不重跑）。"""
+    done: set[str] = set()
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                if "error" not in row and row.get("model") == model:
+                    done.add(row["id"])
+    return done
+
+
+def run_target(
+    target: str,
+    items: list[dict],
+    jpegs: dict,
+    prompt: str,
+    codes: set[str],
+    out_dir: Path,
+    timeout_s: float,
+    lock: threading.Lock,
+) -> None:
+    provider, _, model = target.partition("=")
+    model = model or os.getenv(f"{provider.upper()}_MODEL", "").strip()
+    out = out_dir / f"raw-{provider}.jsonl"
+    done = finished(out, model)
+    todo = [it for it in items if it["id"] not in done]
+    errors = 0
+    limited_in_a_row = 0
+    for it in todo:
+        if limited_in_a_row >= GIVE_UP_AFTER:
+            with lock:
+                print(f"{provider}（{model}）连续 {GIVE_UP_AFTER} 张都被限流，先停下，过一阵重跑会接着做", flush=True)
+            break
+        jpeg, faces = jpegs[it["id"]]
+        for attempt in range(RETRIES):
+            row = call(provider, model, prompt, jpeg, timeout_s, no_thinking=True)
+            limited = "error" in row and ("429" in row["error"] or "RateLimit" in row["error"])
+            if not limited or attempt == RETRIES - 1:
+                break
+            time.sleep(min(60, 5 * 2**attempt))
+        limited_in_a_row = limited_in_a_row + 1 if limited else 0
+        if provider == "glm":
+            time.sleep(1)  # 智谱限流严，请求之间隔一下
+        row.update(
+            {
+                "id": it["id"],
+                "split": it["split"],
+                "faces_blurred": faces,
+                "prompt_version": PROMPT_VERSION,
+                "attempts": attempt + 1,
+            }
+        )
+        if "content" in row:
+            row["strict_problems"] = strict_problems(row["content"], codes)
+            try:
+                row["parsed"] = parse(row["content"], codes).model_dump()
+            except ParseError as e:
+                row["parse_error"] = str(e)
+        else:
+            errors += 1
+        with lock, open(out, "a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    with lock:
+        summary = f"本次调用 {len(todo)} 张，失败 {errors} 张，之前已完成 {len(done)} 张"
+        print(f"{provider}（{model}）：{summary}", flush=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--targets", default="qwen,glm,doubao", help="平台或“平台=模型”，逗号分隔")
+    ap.add_argument("--candidates", default="/repo/ml/eval/exp1/candidates.csv")
+    ap.add_argument("--images", default="/repo/build/datasets/wotr/WOTR/JPEGImages")
+    ap.add_argument("--taxonomy", default="/repo/data/taxonomy/obstacle-types.json")
+    ap.add_argument("--out", default="/repo/ml/reports/exp1")
+    ap.add_argument("--timeout", type=float, default=60.0)
+    ap.add_argument("--limit", type=int, default=0, help="只跑前 N 张（试跑用）")
+    args = ap.parse_args()
+
+    with open(args.candidates, encoding="utf-8") as f:
+        items = list(csv.DictReader(f))
+    if args.limit:
+        items = items[: args.limit]
+    with open(args.taxonomy, encoding="utf-8") as f:
+        types = [TypeOption(code=t["code"], name=t["name"], example=t.get("example")) for t in json.load(f)["types"]]
+    codes = {t.code for t in types}
+    prompt = system_prompt(load_template(Path("/app/prompts")), types)
+    redactor = FaceRedactor(Path(os.getenv("FACE_MODEL", "/app/models/face_detection_yunet_2023mar.onnx")))
+    jpegs = {it["id"]: prepare(Path(args.images) / f"{it['id']}.jpg", redactor) for it in items}
+    faces = sum(v[1] for v in jpegs.values())
+    print(f"评测集 {len(items)} 张，提示词 {PROMPT_VERSION}，打码人脸共 {faces} 张", flush=True)
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+    threads = [
+        threading.Thread(target=run_target, args=(t, items, jpegs, prompt, codes, out_dir, args.timeout, lock))
+        for t in args.targets.split(",")
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+if __name__ == "__main__":
+    main()

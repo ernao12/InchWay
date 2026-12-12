@@ -1,0 +1,160 @@
+"""实验一评测集的标注网页（规划 §6.1.5、R24）：逐张显示候选图和预标签，由人确认或改成别的类、定严重度。
+
+预标签来自 WOTR 自带的人工标注框（wotr_select.py 的规则），不是大模型给的；最终标签以人在这里选的为准。
+每次保存追加一行到 ml/eval/exp1/labels.jsonl（同一张图以最后一次为准），文件入库，只有图片编号和标签。
+图片从 build/datasets/wotr 直接读，不复制、不入库。只监听本机。
+
+在 test 环境运行（仓库根目录；Claude 桌面版的预览配置 label-exp1）：
+    python -I -X utf8 ml/eval/label_server.py --port 15190
+浏览器打开 http://localhost:15190
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+INVALID = "INVALID"
+MAX_BODY = 4096
+
+
+class Store:
+    def __init__(self, candidates: str, labels: str, taxonomy: str, wotr: str) -> None:
+        with open(candidates, encoding="utf-8") as f:
+            self.items = list(csv.DictReader(f))
+        self.ids = {r["id"] for r in self.items}
+        with open(taxonomy, encoding="utf-8") as f:
+            t = json.load(f)
+        self.taxonomy = {
+            "types": [
+                {
+                    "code": x["code"],
+                    "name": x["name"],
+                    "category": x["category"],
+                    "example": x.get("example", ""),
+                    "defaultSeverity": x["defaultSeverity"],
+                }
+                for x in t["types"]
+            ],
+            "categories": t["categories"],
+            "severityLevels": t["severityLevels"],
+        }
+        self.codes = {x["code"] for x in t["types"]} | {INVALID}
+        self.labels_path = labels
+        self.images = os.path.join(wotr, "JPEGImages")
+        self.lock = threading.Lock()
+
+    def labels(self) -> dict[str, dict]:
+        latest: dict[str, dict] = {}
+        if os.path.exists(self.labels_path):
+            with open(self.labels_path, encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        rec = json.loads(line)
+                        latest[rec["id"]] = rec
+        return latest
+
+    def save(self, rec: dict) -> int:
+        with self.lock:
+            os.makedirs(os.path.dirname(self.labels_path), exist_ok=True)
+            with open(self.labels_path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            return len(self.labels())
+
+
+def make_handler(store: Store, page_path: str):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args) -> None:  # 安静一点，只记错误
+            pass
+
+        def send(self, code: int, body: bytes, kind: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def send_json(self, obj: object, code: int = 200) -> None:
+            self.send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+        def do_GET(self) -> None:  # noqa: N802
+            path = urlparse(self.path).path
+            if path == "/":
+                with open(page_path, "rb") as f:  # 每次重新读，改了页面刷新即可
+                    self.send(200, f.read(), "text/html; charset=utf-8")
+            elif path == "/api/items":
+                self.send_json({"items": store.items, "labels": store.labels(), "taxonomy": store.taxonomy})
+            elif path.startswith("/img/"):
+                image_id = unquote(path[len("/img/") :])
+                if image_id not in store.ids:
+                    self.send(404, b"not found", "text/plain")
+                    return
+                with open(os.path.join(store.images, image_id + ".jpg"), "rb") as f:
+                    self.send(200, f.read(), "image/jpeg")
+            else:
+                self.send(404, b"not found", "text/plain")
+
+        def do_POST(self) -> None:  # noqa: N802
+            if urlparse(self.path).path != "/api/label":
+                self.send(404, b"not found", "text/plain")
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > MAX_BODY:
+                self.send_json({"error": "请求太大"}, 400)
+                return
+            try:
+                body = json.loads(self.rfile.read(length))
+                image_id, code = str(body["id"]), str(body["code"])
+                severity = int(body.get("severity", 0))
+                note = str(body.get("note", ""))[:200]
+            except (ValueError, KeyError, TypeError):
+                self.send_json({"error": "格式不对"}, 400)
+                return
+            if image_id not in store.ids or code not in store.codes or not 0 <= severity <= 5:
+                self.send_json({"error": "编号、类别或严重度不对"}, 400)
+                return
+            if code == INVALID:
+                severity = 0
+            elif severity == 0:
+                self.send_json({"error": "有效的障碍要选严重度 1–5"}, 400)
+                return
+            rec = {
+                "id": image_id,
+                "code": code,
+                "severity": severity,
+                "valid": code != INVALID,
+                "note": note,
+                "suggest_code": str(body.get("suggest_code", "")),
+                "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            }
+            self.send_json({"ok": True, "labeled": store.save(rec)})
+
+    return Handler
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", type=int, default=15190)
+    ap.add_argument("--candidates", default=os.path.join(HERE, "exp1", "candidates.csv"))
+    ap.add_argument("--labels", default=os.path.join(HERE, "exp1", "labels.jsonl"))
+    ap.add_argument("--taxonomy", default=os.path.join(REPO, "data", "taxonomy", "obstacle-types.json"))
+    ap.add_argument("--wotr", default=os.path.join(REPO, "build", "datasets", "wotr", "WOTR"))
+    args = ap.parse_args()
+    store = Store(args.candidates, args.labels, args.taxonomy, args.wotr)
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(store, os.path.join(HERE, "label.html")))
+    counts = f"候选 {len(store.items)} 张，已标 {len(store.labels())} 张"
+    print(f"标注网页 http://localhost:{args.port} ，{counts}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

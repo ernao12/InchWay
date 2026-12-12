@@ -69,6 +69,19 @@
         "dev:h5:test"
       ],
       "port": 15184
+    },
+    {
+      "name": "label-exp1",
+      "runtimeExecutable": "D:\\Miniconda3\\envs\\test\\python.exe",
+      "runtimeArgs": [
+        "-I",
+        "-X",
+        "utf8",
+        "ml/eval/label_server.py",
+        "--port",
+        "15190"
+      ],
+      "port": 15190
     }
   ]
 }
