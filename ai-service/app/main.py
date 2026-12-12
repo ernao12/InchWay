@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import ValidationError
 
 from app.config import Settings
-from app.llm import LlmClient, MockLlm, OpenAiCompatibleClient
+from app.llm import LlmClient, MockLlm, OpenAiCompatibleClient, failure_summary
 from app.parser import ParseError, parse
 from app.phash import phash
 from app.privacy import FaceRedactor, open_upright, to_jpeg
@@ -109,7 +109,7 @@ def recognize(
     try:
         content = llm.complete(system_prompt(template, types), jpeg)
     except Exception as e:
-        log.warning("调用 %s 失败：%s", llm.name, e)
+        log.warning("调用 %s 失败：%s", llm.name, failure_summary(e))
         raise HTTPException(502, f"调用 {llm.name} 失败") from e
     try:
         rec = parse(content, {t.code for t in types})

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from typing import Protocol
 
 from app.config import Provider
@@ -20,6 +21,25 @@ class LlmClient(Protocol):
     model: str
 
     def complete(self, system_prompt: str, image_jpeg: bytes) -> str: ...
+
+
+# 平台错误码的样子（如 SetLimitExceeded、1113）；不像的不写进日志
+_SAFE_CODE = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,39}|\d{1,6}")
+
+
+def failure_summary(e: Exception) -> str:
+    """大模型调用失败时写进日志的说明：异常类型、HTTP 状态码和平台错误码（与 Java 的 DirectLlmAdapter 一致）。
+
+    openai SDK 的异常信息里带着平台的错误正文，可能有平台账号 ID 之类的信息，所以不用 str(e)（D-07）。
+    """
+    parts = [type(e).__name__]
+    status = getattr(e, "status_code", None)
+    if isinstance(status, int):
+        parts.append(str(status))
+    code = getattr(e, "code", None)
+    if isinstance(code, (str, int)) and _SAFE_CODE.fullmatch(str(code)):
+        parts.append(str(code))
+    return " ".join(parts)
 
 
 def thinking_off_params(provider_name: str) -> dict:

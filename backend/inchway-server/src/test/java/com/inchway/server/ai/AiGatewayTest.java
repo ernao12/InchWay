@@ -3,6 +3,7 @@ package com.inchway.server.ai;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -153,6 +156,27 @@ class AiGatewayTest {
         DirectLlmAdapter failing = new DirectLlmAdapter("doubao",
                 new AiProperties.Provider("https://llm.example/v1", "k", "m"), builder, PromptTemplate.load(), mapper);
         assertThrows(AiUnavailableException.class, () -> failing.recognize(REQUEST));
+    }
+
+    @Test
+    @DisplayName("直连：平台报错时异常信息只留状态码和错误码，不带错误正文（D-07）")
+    void directAdapterDropsUpstreamErrorBody() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        // 账号 ID 是编的
+        server.expect(requestTo("https://llm.example/v1/chat/completions")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"error\":{\"code\":\"SetLimitExceeded\",\"message\":\"Your account [1234567890] has reached the limit\"}}"));
+        DirectLlmAdapter adapter = new DirectLlmAdapter("doubao",
+                new AiProperties.Provider("https://llm.example/v1", "k", "m"), builder, PromptTemplate.load(), mapper);
+        AiUnavailableException e = assertThrows(AiUnavailableException.class, () -> adapter.recognize(REQUEST));
+        assertEquals("调用 doubao 失败：HTTP 429（SetLimitExceeded）", e.getMessage());
+        assertNull(e.getCause());
+
+        assertEquals("（1113）", adapter.errorCode("{\"error\":{\"code\":\"1113\",\"message\":\"余额不足\"}}"));
+        assertEquals("", adapter.errorCode("{\"error\":{\"code\":\"account 1234567890\"}}"));
+        assertEquals("", adapter.errorCode("<html>502 Bad Gateway</html>"));
+        assertEquals("", adapter.errorCode(""));
     }
 
     @Test

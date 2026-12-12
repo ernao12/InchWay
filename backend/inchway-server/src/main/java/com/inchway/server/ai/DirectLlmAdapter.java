@@ -8,10 +8,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
  * Java 直连大模型（规划 §4.9 的兜底路径）：调用 OpenAI 兼容的 /chat/completions，图片以 base64 data URL 传入。
@@ -21,8 +23,14 @@ import org.springframework.web.client.RestClientException;
  *
  * <p>默认关掉深度思考（S5 实测，见 docs/spikes/S5-大模型接入.md）：百炼传 enable_thinking=false，智谱和方舟传
  * thinking.type=disabled。识别只要一个短 JSON，开着思考既慢又更容易不守格式。
+ *
+ * <p>平台返回错误时，异常信息只留 HTTP 状态码和平台的错误码：错误正文里可能有平台账号 ID 之类的信息，
+ * 不能随异常进日志（D-07）。
  */
 public final class DirectLlmAdapter implements AiRecognitionPort {
+
+    /** 平台错误码的样子（如 SetLimitExceeded、1113）；不像的不写进异常信息。 */
+    private static final Pattern SAFE_CODE = Pattern.compile("[A-Za-z][A-Za-z0-9_.-]{0,39}|\\d{1,6}");
 
     private final String providerName;
     private final AiProperties.Provider provider;
@@ -82,6 +90,10 @@ public final class DirectLlmAdapter implements AiRecognitionPort {
                     .body(body)
                     .retrieve()
                     .body(String.class);
+        } catch (RestClientResponseException e) {
+            // 不带 cause：它的信息里有错误正文
+            throw new AiUnavailableException("调用 " + providerName + " 失败：HTTP " + e.getStatusCode().value()
+                    + errorCode(e.getResponseBodyAsString()));
         } catch (RestClientException e) {
             throw new AiUnavailableException("调用 " + providerName + " 失败：" + e.getMessage(), e);
         }
@@ -95,6 +107,17 @@ public final class DirectLlmAdapter implements AiRecognitionPort {
         Set<String> codes = request.taxonomy().stream().map(RecognitionRequest.TypeOption::code)
                 .collect(Collectors.toSet());
         return parser.parse(content, codes).withSource(providerName, provider.model(), PromptTemplate.VERSION);
+    }
+
+    /** 从 OpenAI 兼容的错误正文 {"error": {"code": …}} 里取错误码，取不到或不像错误码时返回空串。 */
+    String errorCode(String body) {
+        try {
+            JsonNode code = mapper.readTree(body).at("/error/code");
+            String text = code.isValueNode() ? code.asText() : "";
+            return SAFE_CODE.matcher(text).matches() ? "（" + text + "）" : "";
+        } catch (IOException | RuntimeException e) {
+            return "";
+        }
     }
 
     private static String trimSlash(String url) {

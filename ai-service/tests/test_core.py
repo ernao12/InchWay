@@ -5,12 +5,14 @@ from __future__ import annotations
 import io
 from pathlib import Path
 
+import httpx2
 import numpy as np
+import openai
 import pytest
 from PIL import Image, ImageEnhance
 
 from app.config import Provider, Settings
-from app.llm import OpenAiCompatibleClient
+from app.llm import OpenAiCompatibleClient, failure_summary
 from app.parser import ParseError, parse
 from app.phash import hamming, phash
 from app.privacy import FaceRedactor, blur_box, open_upright, to_jpeg
@@ -151,6 +153,18 @@ def test_llm_turns_thinking_off_per_provider():
     keep, fake = _client_with_fake("doubao", False)
     keep.complete("系统提示", b"jpeg")
     assert fake.kwargs["extra_body"] is None
+
+
+def test_failure_summary_drops_upstream_error_body():
+    # 账号 ID 是编的；openai SDK 的异常信息里带着错误正文，日志只能留类型、状态码和错误码（D-07）
+    body = {"code": "SetLimitExceeded", "message": "Your account [1234567890] has reached the limit"}
+    # openai 3.x 的 HTTP 层是它自带依赖的 httpx2
+    response = httpx2.Response(429, request=httpx2.Request("POST", "https://llm.example/v1/chat/completions"))
+    e = openai.RateLimitError(f"Error code: 429 - {body}", response=response, body=body)
+    assert "1234567890" in str(e)
+    assert failure_summary(e) == "RateLimitError 429 SetLimitExceeded"
+    assert failure_summary(openai.APIConnectionError(request=response.request)) == "APIConnectionError"
+    assert failure_summary(ValueError("account 1234567890")) == "ValueError"
 
 
 def test_settings_disable_thinking_by_default(monkeypatch):
