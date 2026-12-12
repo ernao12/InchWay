@@ -27,6 +27,44 @@
       "port": 18090
     },
     {
+      "name": "backend-testdb-nopython",
+      "runtimeExecutable": "java",
+      "runtimeArgs": [
+        "-Dspring.datasource.url=jdbc:postgresql://localhost:15432/inchway_test",
+        "-Dinchway.demo.password=Test-Pass-2026",
+        "-Dspring.data.redis.database=1",
+        "-Dinchway.ai.mode=auto",
+        "-Dinchway.demo.clock-enabled=true",
+        "-Dinchway.fusion.tick-interval=2s",
+        "-Dinchway.ai.python.base-url=http://127.0.0.1:9",
+        "-Dinchway.ai.direct.backup-provider=qwen",
+        "-jar",
+        "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar",
+        "--server.port=18090"
+      ],
+      "port": 18090
+    },
+    {
+      "name": "backend-testdb-noai",
+      "runtimeExecutable": "java",
+      "runtimeArgs": [
+        "-Dspring.datasource.url=jdbc:postgresql://localhost:15432/inchway_test",
+        "-Dinchway.demo.password=Test-Pass-2026",
+        "-Dspring.data.redis.database=1",
+        "-Dinchway.ai.mode=auto",
+        "-Dinchway.demo.clock-enabled=true",
+        "-Dinchway.fusion.tick-interval=2s",
+        "-Dinchway.ai.python.base-url=http://127.0.0.1:9",
+        "-Dinchway.ai.direct.providers.qwen.base-url=http://127.0.0.1:9",
+        "-Dinchway.ai.direct.providers.glm.base-url=http://127.0.0.1:9",
+        "-Dinchway.ai.direct.providers.doubao.base-url=http://127.0.0.1:9",
+        "-jar",
+        "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar",
+        "--server.port=18090"
+      ],
+      "port": 18090
+    },
+    {
       "name": "web-admin",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

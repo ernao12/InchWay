@@ -7,6 +7,7 @@
 //
 // 用法（仓库根目录，Node 22+，不需要安装依赖）：
 //   node docs/report/tools/screenshots.mjs [--only web|h5|名字,名字] [--out build/report-demo/shots]
+//   TC-M02-21 的证据截图 h5-report-degraded 只在 --only 点名时截，后端要先换成 AI 不可用的配置。
 // 截下来的原图放在不入库的 build/ 下，再由 compose_figures.py 拼成报告用的图（docs/report/images/ch8）。
 
 import { spawn } from 'node:child_process';
@@ -345,6 +346,20 @@ async function h5Login(p, username) {
   await p.idle();
 }
 
+/** 在随手拍页面选一张合成的场景图并上传识别（拦截选图对话框）。 */
+async function uploadPhoto(p, kind) {
+  const photo = join(tmpdir(), 'inchway-demo-photo.png');
+  writeFileSync(photo, scenePhoto(kind));
+  p.fileChooser = null;
+  await p.click('uni-button, button, .wd-button', '拍照');
+  for (let i = 0; i < 30 && !p.fileChooser; i++) await sleep(200);
+  if (!p.fileChooser) throw new Error('没有弹出选图');
+  await p.s('DOM.setFileInputFiles', { files: [photo], backendNodeId: p.fileChooser.backendNodeId });
+  await sleep(1000);
+  const up = await p.locate('uni-button, button, .wd-button', '上传并识别');
+  if (up) await p.click('uni-button, button, .wd-button', '上传并识别');
+}
+
 async function routeShot(p, profile, name, expect) {
   await p.geolocate(state.points.bikes.wgs);
   await h5Login(p, 'public1');
@@ -397,20 +412,34 @@ const h5Shots = {
     await p.goto(`${H5}/#/pages/report/create`);
     await p.waitFor('document.body.innerText.includes("拍下障碍")', '随手拍');
     await p.idle(1500, 15000);
-    const photo = join(tmpdir(), 'inchway-demo-photo.png');
-    writeFileSync(photo, scenePhoto('A01'));
-    p.fileChooser = null;
-    await p.click('uni-button, button, .wd-button', '拍照');
-    for (let i = 0; i < 30 && !p.fileChooser; i++) await sleep(200);
-    if (!p.fileChooser) throw new Error('没有弹出选图');
-    await p.s('DOM.setFileInputFiles', { files: [photo], backendNodeId: p.fileChooser.backendNodeId });
-    await sleep(1000);
-    const up = await p.locate('uni-button, button, .wd-button', '上传并识别');
-    if (up) await p.click('uni-button, button, .wd-button', '上传并识别');
+    await uploadPhoto(p, 'A01');
     await p.waitFor('document.body.innerText.includes("确认识别结果") && !document.body.innerText.includes("识别中")', 'AI 识别结果', 30000);
     await p.idle(1500, 15000);
     await sleep(2500);
     await p.shot('h5-report', { fit: true });
+  },
+  // TC-M02-21 的证据，只在 --only 点名时截：后端先换成降级测试的预览配置——backend-testdb-nopython
+  // （Python 服务不通，走 Java 直连）或 backend-testdb-noai（都不通：识别失败后自己选类型，转人工复核）
+  async 'h5-report-degraded'(p) {
+    await p.geolocate(state.points.bikes2.wgs);
+    await h5Login(p, 'public2');
+    await p.goto(`${H5}/#/pages/report/create`);
+    await p.waitFor('document.body.innerText.includes("拍下障碍")', '随手拍');
+    await p.idle(1500, 15000);
+    await uploadPhoto(p, 'A01');
+    await p.waitFor('document.body.innerText.includes("确认识别结果") && !document.querySelector(".status")', 'AI 识别结果', 60000);
+    await p.idle(1000, 10000);
+    await p.shot('h5-report-degraded', { fit: true });
+    if (await p.eval('document.body.innerText.includes("AI 暂时没有识别出来")')) {
+      await p.click('uni-view, uni-text, span', '障碍类型');
+      await sleep(800);
+      await p.click('.wd-picker__action', '完成');
+      await sleep(500);
+    }
+    await p.click('uni-button, button, .wd-button', '提交');
+    await p.waitFor('document.body.innerText.includes("提交成功")', '提交结果', 20000);
+    await p.idle(1000, 10000);
+    await p.shot('h5-report-degraded-done', { fit: true });
   },
   async 'h5-mine'(p) {
     await h5Login(p, 'public1');
@@ -456,7 +485,11 @@ const h5Shots = {
 
 // ---------- 主流程 ----------
 
-const want = (name) => !ONLY.length || ONLY.includes(name) || ONLY.some((o) => name.startsWith(`${o}-`));
+// 这些只在 --only 点名时才截（要先换后端配置）
+const OPT_IN = new Set(['h5-report-degraded']);
+const want = (name) => (OPT_IN.has(name)
+  ? ONLY.includes(name)
+  : !ONLY.length || ONLY.includes(name) || ONLY.some((o) => name.startsWith(`${o}-`)));
 const { cdp, close } = await launch();
 let failed = 0;
 try {
