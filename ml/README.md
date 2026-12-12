@@ -6,7 +6,7 @@
 |---|---|---|
 | `eval/` | 多模态大模型识别评测（实验一）：`wotr_select.py` 从 WOTR 的人工标注框推出预标签、分层抽出 243 张候选（`exp1/candidates.csv`）；`label_server.py` + `label.html` 是本机标注网页（预览配置 label-exp1，人工确认的标签写进 `exp1/labels.jsonl`；隔几天用预览配置 label-exp1-relabel 不看提示重标 50 张，算标注自身一致性）；`exp1_run.py` 在 ai-service 镜像里按线上同样的提示词和打码调用三家模型，原始回复写进 `reports/exp1/`；`exp1_report.py` 对照人工标签算指标、拟合置信度校准、出图（单价和出处在 `exp1/prices.json`）。时间紧，只跑线上在用的一种提示词（R24 的降级方案）。`s5_probe.py` 是 S5 预研脚本：同一张照片分别调用各平台，检查格式、记录延迟和 token（用法都见各文件开头） | 实验一（§6.1.5）、S5 |
 | `sim/` | 众包仿真（实验二）：`gen_world.py` 生成障碍真值、路过的人和恶意上报（随机数都预先抽好，各方法回放同一份）；`FusionSim.java` 用线上同一份融合引擎 fusion-core 以虚拟时间回放，和 B1–B3 三个基线、五个消融、半衰期设错对比（Java 17 单文件运行，不另建 Maven 模块）；`exp2_report.py` 跑 5 种恶意比例和女巫攻击各 3 个种子，算指标、出图。AI 概率取实验一测试集上的预测 | 实验二（§6.2.9） |
-| `routing/` | 画像路由评测：起终点对、绕行比、延迟 | 实验三（§6.3） |
+| `eval/exp3_route.py` | 画像路由评测（实验三）：20 组起终点 × 6 种画像 × 3 档障碍逐个请求测试后端，按 SRS 3.18 节的规则独立核对可行性（走不通时用广度优先搜索确认），记录绕行比、避开的障碍和延迟；结果在 `reports/exp3/` | 实验三（§6.3） |
 | `tactile/` | 盲道分割：抽帧、训练、导出 ONNX、转换为 MindSpore Lite `.ms`；以及传统 CV 兜底的 Python 原型（用法见 `tactile/README.md`） | §6.4.2 |
 | `traffic/` | 红绿灯辅助：灯色判断的 Python 版（对应鸿蒙端 `TrafficLight.ets`），PTL 测试集上逐张评测 | §6.4.3 |
 | `export/` | 导出 ONNX、转换 MindSpore Lite `.ms` 并用 benchmark 工具核对转换前后一致 | §6.4.2 D4 |
