@@ -82,6 +82,21 @@
         "15190"
       ],
       "port": 15190
+    },
+    {
+      "name": "label-exp1-relabel",
+      "runtimeExecutable": "D:\\Miniconda3\\envs\\test\\python.exe",
+      "runtimeArgs": [
+        "-I",
+        "-X",
+        "utf8",
+        "ml/eval/label_server.py",
+        "--port",
+        "15191",
+        "--relabel",
+        "50"
+      ],
+      "port": 15191
     }
   ]
 }

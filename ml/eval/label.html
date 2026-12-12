@@ -61,7 +61,7 @@
 </main>
 <script>
 const INVALID = 'INVALID'
-let items = [], labels = {}, tax = null, idx = 0
+let items = [], labels = {}, tax = null, idx = 0, blind = false
 let sel = { code: '', severity: 0 }
 const $ = (id) => document.getElementById(id)
 const typeOf = (code) => tax.types.find((t) => t.code === code)
@@ -70,7 +70,9 @@ const nameOf = (code) => code === INVALID ? '无效：正常路面，或不是�
 function progress() {
   const done = items.filter((r) => labels[r.id]).length
   const by = (s) => `${items.filter((r) => r.split === s && labels[r.id]).length}/${items.filter((r) => r.split === s).length}`
-  $('progress').textContent = `已标 ${done} / ${items.length}（测试集 ${by('test')}，校准集 ${by('calib')}）`
+  $('progress').textContent = blind
+    ? `重标（不看预标签和第一次的标签）：已标 ${done} / ${items.length}`
+    : `已标 ${done} / ${items.length}（测试集 ${by('test')}，校准集 ${by('calib')}）`
 }
 
 function renderTypes() {
@@ -134,15 +136,18 @@ function show(i) {
   idx = Math.max(0, Math.min(items.length - 1, i))
   const r = items[idx]
   $('img').src = `/img/${encodeURIComponent(r.id)}`
-  $('meta').textContent = `第 ${idx + 1} / ${items.length} 张 · 编号 ${r.id} · ${r.split === 'test' ? '测试集' : '校准集'}`
-    + ` · WOTR 原标注：${r.wotr_objects}`
+  $('meta').textContent = `第 ${idx + 1} / ${items.length} 张 · 编号 ${r.id}`
+    + (blind ? '' : ` · ${r.split === 'test' ? '测试集' : '校准集'} · WOTR 原标注：${r.wotr_objects}`)
   $('suggest').innerHTML = ''
-  const s1 = document.createElement('div')
-  s1.textContent = `预标签：${nameOf(r.suggest_code)}`
-  const s2 = document.createElement('div')
-  s2.className = 'muted'
-  s2.textContent = `依据（WOTR 人工标注框）：${r.reason}。不对就改。`
-  $('suggest').append(s1, s2)
+  $('suggest').hidden = blind
+  if (!blind) {
+    const s1 = document.createElement('div')
+    s1.textContent = `预标签：${nameOf(r.suggest_code)}`
+    const s2 = document.createElement('div')
+    s2.className = 'muted'
+    s2.textContent = `依据（WOTR 人工标注框）：${r.reason}。不对就改。`
+    $('suggest').append(s1, s2)
+  }
   const saved = labels[r.id]
   if (saved) {
     sel = { code: saved.code, severity: saved.severity }
@@ -150,7 +155,7 @@ function show(i) {
     $('savedInfo').textContent = `已保存：${nameOf(saved.code)}${saved.code === INVALID ? '' : `，严重度 ${saved.severity}`}`
   } else {
     sel = { code: '', severity: 0 }
-    choose(r.suggest_code)
+    if (!blind) choose(r.suggest_code)
     $('note').value = ''
     $('savedInfo').textContent = ''
   }
@@ -191,6 +196,7 @@ fetch('/api/items').then((r) => r.json()).then((d) => {
   items = d.items
   labels = d.labels
   tax = d.taxonomy
+  blind = d.blind
   renderTypes()
   const first = items.findIndex((x) => !labels[x.id])
   show(first >= 0 ? first : 0)

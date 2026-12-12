@@ -7,6 +7,9 @@
 在 test 环境运行（仓库根目录；Claude 桌面版的预览配置 label-exp1）：
     python -I -X utf8 ml/eval/label_server.py --port 15190
 浏览器打开 http://localhost:15190
+
+隔几天后的重标（规划 §6.1.5：算标注人自身一致性 Cohen's κ）：加 --relabel 50，从已标的图里固定抽 50 张，
+不显示预标签、WOTR 原标注和第一次的标签，结果写进 ml/eval/exp1/relabels.jsonl，由 exp1_report.py 算 κ。
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ import argparse
 import csv
 import json
 import os
+import random
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,10 +30,17 @@ INVALID = "INVALID"
 MAX_BODY = 4096
 
 
+RELABEL_SEED = 20261219
+BLANK = {"suggest_code": "", "suggest_severity": "", "reason": "", "wotr_objects": ""}
+
+
 class Store:
-    def __init__(self, candidates: str, labels: str, taxonomy: str, wotr: str) -> None:
+    def __init__(self, candidates: str, labels: str, taxonomy: str, wotr: str, subset: set[str] | None = None) -> None:
         with open(candidates, encoding="utf-8") as f:
             self.items = list(csv.DictReader(f))
+        self.blind = subset is not None  # 重标：只给抽中的图，不带任何提示
+        if self.blind:
+            self.items = [{**r, **BLANK} for r in self.items if r["id"] in subset]
         self.ids = {r["id"] for r in self.items}
         with open(taxonomy, encoding="utf-8") as f:
             t = json.load(f)
@@ -92,7 +103,9 @@ def make_handler(store: Store, page_path: str):
                 with open(page_path, "rb") as f:  # 每次重新读，改了页面刷新即可
                     self.send(200, f.read(), "text/html; charset=utf-8")
             elif path == "/api/items":
-                self.send_json({"items": store.items, "labels": store.labels(), "taxonomy": store.taxonomy})
+                self.send_json(
+                    {"items": store.items, "labels": store.labels(), "taxonomy": store.taxonomy, "blind": store.blind}
+                )
             elif path.startswith("/img/"):
                 image_id = unquote(path[len("/img/") :])
                 if image_id not in store.ids:
@@ -148,8 +161,17 @@ def main() -> None:
     ap.add_argument("--labels", default=os.path.join(HERE, "exp1", "labels.jsonl"))
     ap.add_argument("--taxonomy", default=os.path.join(REPO, "data", "taxonomy", "obstacle-types.json"))
     ap.add_argument("--wotr", default=os.path.join(REPO, "build", "datasets", "wotr", "WOTR"))
+    ap.add_argument("--relabel", type=int, default=0, help="重标模式：从已标的图里固定抽这么多张")
+    ap.add_argument("--relabels", default=os.path.join(HERE, "exp1", "relabels.jsonl"))
     args = ap.parse_args()
-    store = Store(args.candidates, args.labels, args.taxonomy, args.wotr)
+    if args.relabel:
+        done = sorted(Store(args.candidates, args.labels, args.taxonomy, args.wotr).labels())
+        if len(done) < args.relabel:
+            raise SystemExit(f"才标了 {len(done)} 张，不够抽 {args.relabel} 张重标")
+        subset = set(random.Random(RELABEL_SEED).sample(done, args.relabel))
+        store = Store(args.candidates, args.relabels, args.taxonomy, args.wotr, subset)
+    else:
+        store = Store(args.candidates, args.labels, args.taxonomy, args.wotr)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(store, os.path.join(HERE, "label.html")))
     counts = f"候选 {len(store.items)} 张，已标 {len(store.labels())} 张"
     print(f"标注网页 http://localhost:{args.port} ，{counts}", flush=True)

@@ -23,7 +23,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -171,7 +171,8 @@ def main() -> None:
         types = [TypeOption(code=t["code"], name=t["name"], example=t.get("example")) for t in json.load(f)["types"]]
     valid = {t.code for t in types}
     # 默认用仓库里当前的提示词（镜像里那份是构建时复制的，可能过期）
-    prompts_dir = Path(os.getenv("PROMPTS_DIR") or ("/repo/prompts" if Path("/repo/prompts").is_dir() else "/app/prompts"))
+    repo_prompts = "/repo/prompts" if Path("/repo/prompts").is_dir() else "/app/prompts"
+    prompts_dir = Path(os.getenv("PROMPTS_DIR") or repo_prompts)
     prompt = system_prompt(load_template(prompts_dir), types)
 
     if args.image:
@@ -219,7 +220,7 @@ def main() -> None:
                   flush=True)
 
     result = {
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "prompt_version": PROMPT_VERSION,
         "source": source,
         "image_px": list(redacted.size),

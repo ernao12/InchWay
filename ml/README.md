@@ -4,7 +4,7 @@
 
 | 目录 | 内容 | 对应实验 |
 |---|---|---|
-| `eval/` | 多模态大模型识别评测：跑 3 个模型 × 3 种提示词，算指标、拟合置信度校准、出图。`s5_probe.py` 是 S5 预研脚本：同一张照片分别调用各平台，检查格式、记录延迟和 token，在 ai-service 镜像里运行（用法见文件开头） | 实验一（§6.1.5）、S5 |
+| `eval/` | 多模态大模型识别评测（实验一）：`wotr_select.py` 从 WOTR 的人工标注框推出预标签、分层抽出 243 张候选（`exp1/candidates.csv`）；`label_server.py` + `label.html` 是本机标注网页（预览配置 label-exp1，人工确认的标签写进 `exp1/labels.jsonl`；隔几天用预览配置 label-exp1-relabel 不看提示重标 50 张，算标注自身一致性）；`exp1_run.py` 在 ai-service 镜像里按线上同样的提示词和打码调用三家模型，原始回复写进 `reports/exp1/`；`exp1_report.py` 对照人工标签算指标、拟合置信度校准、出图（单价和出处在 `exp1/prices.json`）。时间紧，只跑线上在用的一种提示词（R24 的降级方案）。`s5_probe.py` 是 S5 预研脚本：同一张照片分别调用各平台，检查格式、记录延迟和 token（用法都见各文件开头） | 实验一（§6.1.5）、S5 |
 | `sim/` | 众包仿真：生成事件流 → 调用 `fusion-sim`（与生产同一份 Java 融合引擎）→ 算指标、出图 | 实验二（§6.2.9） |
 | `routing/` | 画像路由评测：起终点对、绕行比、延迟 | 实验三（§6.3） |
 | `tactile/` | 盲道分割：抽帧、训练、导出 ONNX、转换为 MindSpore Lite `.ms`；以及传统 CV 兜底的 Python 原型（用法见 `tactile/README.md`） | §6.4.2 |
