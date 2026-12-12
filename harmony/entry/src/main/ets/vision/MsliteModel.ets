@@ -11,6 +11,8 @@ export const MODELS_DIR: string = 'models';
 /** 盲道分割模型（FR-H07）和红绿灯检测模型（FR-H08）的文件名。 */
 export const TACTILE_MODEL: string = 'tactile_seg.ms';
 export const TRAFFIC_MODEL: string = 'traffic_det.ms';
+/** 推理线程数：模拟器上盲道分割模型（320×192）2 线程推理约 155 毫秒，4 线程约 100 毫秒（12-11 实测）。 */
+const THREADS: number = 4;
 
 
 export class MsliteModel {
@@ -39,7 +41,7 @@ export class MsliteModel {
     try {
       const bytes: Uint8Array = await context.resourceManager.getRawFileContent(`${MODELS_DIR}/${name}`);
       const buf: ArrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      const ctx: mindSporeLite.Context = { target: ['cpu'], cpu: { threadNum: 2, precisionMode: 'enforce_fp32' } };
+      const ctx: mindSporeLite.Context = { target: ['cpu'], cpu: { threadNum: THREADS, precisionMode: 'enforce_fp32' } };
       const model: mindSporeLite.Model = await mindSporeLite.loadModelFromBuffer(buf, ctx);
       const inputs: mindSporeLite.MSTensor[] = model.getInputs();
       if (inputs.length === 0) {

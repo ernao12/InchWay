@@ -179,9 +179,11 @@ export function nms(boxes: Box[], thr: number): Box[] {
  * 分割掩膜：对每个保留的框，用它的 32 个掩膜系数乘原型，sigmoid 大于 0.5 且在框内的算前景，多个框取并集。
  * 返回原型分辨率（mw × mh，对应模型输入的 1/4）的 0/1 掩膜。
  * protoNhwc：转换工具把原型输出改成了 [1, mh, mw, 32] 时为 true（默认是 [1, 32, mh, mw]）。
+ * yMin：只算这一行及以下（盲道判定只看画面下 2/3，上面不用算，省三分之一的时间）。
+ * 多个框重叠的像素只算一次（已经是前景就跳过）。
  */
 export function decodeSegMask(out: Float32Array, n: number, numClasses: number, boxes: Box[], protos: Float32Array,
-  mw: number, mh: number, inW: number, inH: number, protoNhwc: boolean = false): Uint8Array {
+  mw: number, mh: number, inW: number, inH: number, protoNhwc: boolean = false, yMin: number = 0): Uint8Array {
   const mask: Uint8Array = new Uint8Array(mw * mh);
   const plane: number = mw * mh;
   const coef: number[] = new Array<number>(32);
@@ -191,12 +193,15 @@ export function decodeSegMask(out: Float32Array, n: number, numClasses: number, 
     }
     const x0: number = Math.max(0, Math.floor(b.x1 * mw / inW));
     const x1: number = Math.min(mw - 1, Math.ceil(b.x2 * mw / inW));
-    const y0: number = Math.max(0, Math.floor(b.y1 * mh / inH));
+    const y0: number = Math.max(yMin, Math.floor(b.y1 * mh / inH));
     const y1: number = Math.min(mh - 1, Math.ceil(b.y2 * mh / inH));
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        let v: number = 0;
         const p: number = y * mw + x;
+        if (mask[p] === 1) {
+          continue;
+        }
+        let v: number = 0;
         for (let k = 0; k < 32; k++) {
           v += coef[k] * protos[protoNhwc ? p * 32 + k : k * plane + p];
         }

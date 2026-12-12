@@ -164,6 +164,8 @@ export default function modelTest() {
       expect(frameMask[100 * 120 + 119]).assertEqual(1);
       expect(frameMask[100 * 120]).assertEqual(0);
       expect(detectFromMask(frameMask, 120, 213).state).assertEqual('LEFT');
+      // 只算第 1 行及以下（判定区以上不算）
+      expect(Array.from(decodeSegMask(out, n, 1, boxes, protos, 2, 2, 8, 8, false, 1))).assertDeepEquals([0, 0, 0, 1]);
     });
 
     it('segOutputsAnyLayout', 0, () => {

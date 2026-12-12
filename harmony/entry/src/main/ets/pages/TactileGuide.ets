@@ -15,7 +15,7 @@ import { Speaker } from '../feedback/Speaker';
 import { CameraFrameSource } from '../vision/CameraFrameSource';
 import { DriftSmoother } from '../vision/DriftSmoother';
 import { ClipInfo, FrameSource, ImageSequenceFrameSource, listClips, VisionFrame } from '../vision/FrameSource';
-import { ModelInput, toModelInput } from '../vision/ModelIO';
+import { ModelInput, ModelOutput, toModelInput } from '../vision/ModelIO';
 import { MsliteModel, TACTILE_MODEL } from '../vision/MsliteModel';
 import { Detection, detect, DriftState } from '../vision/TactileCv';
 import { detectFromSegOutputs } from '../vision/TactileModel';
@@ -71,6 +71,8 @@ struct TactileGuide {
   private retired: image.PixelMap | undefined = undefined;
   private frames: number = 0;
   private totalMs: number = 0;
+  /** 模型路线这一帧的“前处理|推理|后处理”毫秒数，颜色路线为空。 */
+  private stageMs: string = '';
   private prompts: number = 0;
   private canvasReady: boolean = false;
   private canvasSettings: RenderingContextSettings = new RenderingContextSettings(true);
@@ -153,7 +155,8 @@ struct TactileGuide {
   }
 
   private onEnd(): void {
-    this.frameText = `回放结束：${this.statsText}`;
+    // 统计数字在下面一行单独显示，这里不再重复
+    this.frameText = '回放结束';
     this.stop(false);
     this.speaker.speak('回放结束');
   }
@@ -168,12 +171,19 @@ struct TactileGuide {
     }
   }
 
-  /** 一帧的盲道判定：有模型时分割，否则颜色阈值。 */
+  /** 一帧的盲道判定：有模型时分割，否则颜色阈值。模型路线把前处理、推理、后处理的耗时记进 stageMs（写日志用）。 */
   private async judge(f: VisionFrame): Promise<Detection> {
     if (this.methodLabel === '分割模型' && this.model !== null) {
+      const t0: number = Date.now();
       const input: ModelInput = toModelInput(f.rgba, this.model.inputW(), this.model.inputH(), this.model.nchw());
-      return detectFromSegOutputs(await this.model.run(input.data), input.box, f.rgba.width, f.rgba.height);
+      const t1: number = Date.now();
+      const outs: ModelOutput[] = await this.model.run(input.data);
+      const t2: number = Date.now();
+      const d: Detection = detectFromSegOutputs(outs, input.box, f.rgba.width, f.rgba.height);
+      this.stageMs = `${t1 - t0}|${t2 - t1}|${Date.now() - t2}`;
+      return d;
     }
+    this.stageMs = '';
     return detect(f.rgba);
   }
 
@@ -197,9 +207,9 @@ struct TactileGuide {
     this.frameText = `第 ${(f.timeMs / 1000).toFixed(1)} 秒，本帧：${stateLabel(d.state)}，偏移 ${d.offset.toFixed(2)}`;
     this.statsText = `${this.methodLabel}：已处理 ${this.frames} 帧，平均每帧 ${(this.totalMs / this.frames).toFixed(1)} 毫秒，`
       + `提示 ${this.prompts} 次`;
-    // 逐帧结果写日志，和 Python 版（eval_field.py replay）对照
-    hilog.info(0x0001, 'INCHWAY_TACTILE', '%{public}d|%{public}s|%{public}s|%{public}s|%{public}d',
-      f.timeMs, d.state, d.offset.toFixed(3), prompt ?? '', ms);
+    // 逐帧结果写日志，和 Python 版（eval_field.py replay）对照；模型路线另附前处理|推理|后处理的毫秒数
+    hilog.info(0x0001, 'INCHWAY_TACTILE', '%{public}d|%{public}s|%{public}s|%{public}s|%{public}d|%{public}s',
+      f.timeMs, d.state, d.offset.toFixed(3), prompt ?? '', ms, this.stageMs);
     if (f.pixelMap !== undefined) {
       this.aspect = f.rgba.width / f.rgba.height;
       // 上一帧可能还在显示，晚一帧再释放
@@ -386,7 +396,9 @@ struct TactileGuide {
             .fontColor(Palette.TEXT_SECONDARY)
             .width('100%')
         }
-        Text('提示只是辅助：请继续使用盲杖，注意行人和车辆。只认黄色盲道，米色、灰色盲道和光线暗时容易认不出。画面只在手机上处理，不上传、不保存')
+        Text(this.useModel && this.modelAvailable
+          ? '提示只是辅助：请继续使用盲杖，注意行人和车辆。盲道被遮挡、磨损或光线很暗时可能认不出。画面只在手机上处理，不上传、不保存'
+          : '提示只是辅助：请继续使用盲杖，注意行人和车辆。只认黄色盲道，米色、灰色盲道和光线暗时容易认不出。画面只在手机上处理，不上传、不保存')
           .fontSize(15)
           .fontColor(Palette.TEXT_SECONDARY)
           .width('100%')

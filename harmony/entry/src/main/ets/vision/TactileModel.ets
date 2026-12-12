@@ -24,6 +24,9 @@ export function detectFromSegOutputs(outs: ModelOutput[], box: Letterbox, frameW
   const mh: number = nhwc ? proto.shape[1] : proto.shape[2];
   const mw: number = nhwc ? proto.shape[2] : proto.shape[3];
   const boxes: Box[] = nc >= 1 ? nms(decodeBoxes(head.data, head.channels, head.n, nc, SEG_CONF), SEG_IOU) : [];
-  const protoMask: Uint8Array = decodeSegMask(head.data, head.n, nc, boxes, proto.data, mw, mh, box.inW, box.inH, nhwc);
+  // 判定只看画面下 2/3（p.roiTop 以下）：对应的原型行以上不用算；多减一行，免得取整误差丢掉 ROI 的第一行
+  const yMin: number = Math.max(0, Math.floor((box.padY + p.roiTop * box.contentH) * mh / box.inH) - 1);
+  const protoMask: Uint8Array = decodeSegMask(head.data, head.n, nc, boxes, proto.data, mw, mh, box.inW, box.inH, nhwc,
+    yMin);
   return detectFromMask(maskToFrame(protoMask, mw, mh, box, procW, procH), procW, procH, p);
 }

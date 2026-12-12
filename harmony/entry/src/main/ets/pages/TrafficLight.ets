@@ -36,6 +36,17 @@ function shownLabel(s: string): string {
   return s === 'GREEN' ? '绿灯（仅供参考），注意来车' : '没有确定的灯色';
 }
 
+/** 单帧观测的中文（界面上显示，读屏也念这个）。 */
+function obsLabel(o: LightObs): string {
+  if (o === 'RED') {
+    return '红灯';
+  }
+  if (o === 'GREEN') {
+    return '绿灯';
+  }
+  return o === 'UNKNOWN' ? '判断不了' : '没看到信号灯';
+}
+
 function shownColor(s: string): string {
   if (s === 'RED') {
     return Palette.DANGER;
@@ -200,7 +211,7 @@ struct TrafficLight {
       this.haptics.play(ann === 'RED' ? PATTERN_LIGHT_RED : ann === 'GREEN' ? PATTERN_LIGHT_GREEN : PATTERN_LIGHT_LOST);
     }
     this.shown = this.vote.announced;
-    this.frameText = `第 ${(f.timeMs / 1000).toFixed(1)} 秒，本帧：${b === null ? '没看到信号灯' : obs}`;
+    this.frameText = `第 ${(f.timeMs / 1000).toFixed(1)} 秒，本帧：${obsLabel(obs)}`;
     this.statsText = `已处理 ${this.frames} 帧，平均每帧 ${(this.totalMs / this.frames).toFixed(1)} 毫秒`;
     // 判定只记本机日志（不上传画面）
     hilog.info(0x0001, 'INCHWAY_LIGHT', '%{public}d|%{public}s|%{public}s|%{public}d', f.timeMs, obs, ann ?? '', ms);
