@@ -17,6 +17,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -36,6 +37,8 @@ MAX_SIDE = 1280
 RETRIES = 6
 # 连续这么多张重试完还被限流，就停掉这一家（智谱免费的 glm-4.6v-flash 从 S5 起一直 429，不白等几个小时）
 GIVE_UP_AFTER = 3
+# 平台报错里可能带账号编号（如豆包的用量上限提示），写进结果前隐去
+ACCOUNT_ID = re.compile(r"(account|账号)\s*\[?\d{6,}\]?", re.IGNORECASE)
 
 
 def prepare(path: Path, redactor: FaceRedactor) -> tuple[bytes, int]:
@@ -90,6 +93,8 @@ def run_target(
         limited_in_a_row = limited_in_a_row + 1 if limited else 0
         if provider == "glm":
             time.sleep(1)  # 智谱限流严，请求之间隔一下
+        if "error" in row:
+            row["error"] = ACCOUNT_ID.sub(r"\1 [已隐去]", row["error"])
         row.update(
             {
                 "id": it["id"],
