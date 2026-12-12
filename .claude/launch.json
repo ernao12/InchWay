@@ -4,7 +4,10 @@
     {
       "name": "backend",
       "runtimeExecutable": "java",
-      "runtimeArgs": ["-jar", "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar"],
+      "runtimeArgs": [
+        "-jar",
+        "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar"
+      ],
       "port": 18080
     },
     {
@@ -18,21 +21,54 @@
         "-Dinchway.demo.clock-enabled=true",
         "-Dinchway.fusion.tick-interval=2s",
         "-jar",
-        "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar"
+        "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar",
+        "--server.port=18090"
       ],
-      "port": 18080
+      "port": 18090
     },
     {
       "name": "web-admin",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "web-admin", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "web-admin",
+        "run",
+        "dev"
+      ],
       "port": 15173
     },
     {
       "name": "uniapp-h5",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "uniapp", "run", "dev:h5"],
+      "runtimeArgs": [
+        "--prefix",
+        "uniapp",
+        "run",
+        "dev:h5"
+      ],
       "port": 15174
+    },
+    {
+      "name": "web-admin-test",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "web-admin",
+        "run",
+        "dev:test"
+      ],
+      "port": 15183
+    },
+    {
+      "name": "uniapp-h5-test",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "uniapp",
+        "run",
+        "dev:h5:test"
+      ],
+      "port": 15184
     }
   ]
 }

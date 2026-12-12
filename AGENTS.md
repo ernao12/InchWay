@@ -43,7 +43,7 @@ cd harmony && DEVECO_SDK_HOME="D:\\DevEco Studio\\sdk" "/d/DevEco Studio/tools/n
 # 装到模拟器并运行（模拟器先在 DevEco 的 Device Manager 里启动；命令行启动模拟器会卡住）
 HDC="/d/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe"
 "$HDC" install -r harmony/entry/build/default/outputs/default/entry-default-unsigned.hap
-"$HDC" rport tcp:8080 tcp:18080               # 应用默认连模拟器里的 http://127.0.0.1:8080，转到电脑上的后端 18080
+"$HDC" rport tcp:8080 tcp:18080               # 应用默认连模拟器里的 http://127.0.0.1:8080，转到电脑上的开发后端 18080（连测试库后端改成 18090）
 "$HDC" shell aa force-stop com.inchway.assist && "$HDC" shell aa start -a EntryAbility -b com.inchway.assist
 "$HDC" shell hilog | grep INCHWAY_PROBE      # 能力检测结果；看到 done| 后按 Ctrl+C 结束
 ```
@@ -55,9 +55,9 @@ cd backend && ./mvnw verify
 # 数据库测试（@RequiresDatabase）要先启动上面的 docker compose（PostgreSQL 和 Redis），连不上时自动跳过；测试库 inchway_test 和 Redis 1 号库每次重建
 # 启动服务端（首次启动会在开发库 inchway 上执行 Flyway 迁移）；接口文档 http://localhost:18080/swagger-ui.html
 cd backend && ./mvnw -DskipTests package && java -jar inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar
-# 接口系统测试（黑盒，40 条检查，编号同 docs/09-软件测试说明.md）：后端要用测试库、模拟 AI、演示时钟启动（预览配置 backend-testdb）；
+# 接口系统测试（黑盒，40 条检查，编号同 docs/09-软件测试说明.md）：后端要用测试库、模拟 AI、演示时钟启动（预览配置 backend-testdb，端口 18090）；
 # 脚本会写入测试数据，不要对有真实数据的库运行；演示账号的密码在测试夹具 AbstractDbTest 里，脚本不打印密码和令牌
-INCHWAY_TEST_PASSWORD=<演示账号的密码> node deploy/api-system-test.mjs --base http://localhost:18080 --json api-result.json
+INCHWAY_TEST_PASSWORD=<演示账号的密码> node deploy/api-system-test.mjs --base http://localhost:18090 --json api-result.json
 ```
 
 ```bash
@@ -67,12 +67,12 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 ```
 
 ```bash
-# Web 管理端：开发服务器 http://localhost:15173（/api 转发到 18080）；登录要管理端账号
+# Web 管理端：开发服务器 http://localhost:15173（/api 转发到开发后端 18080）；npm run dev:test 是测试用的一套（15183，转发到测试库后端 18090）；登录要管理端账号
 cd web-admin && npm install && npm run dev
 cd web-admin && npm run build          # vue-tsc 类型检查 + 打包
 cd web-admin && npm run api:types      # 后端接口改了以后，从运行中的后端重新生成 src/api/schema.d.ts（铁律 6）
 
-# UniApp：H5 开发服务器 http://localhost:15174；小程序产物在 dist/build/mp-weixin，用微信开发者工具导入
+# UniApp：H5 开发服务器 http://localhost:15174（转发到 18080）；npm run dev:h5:test 是测试用的一套（15184，转发到 18090）；小程序产物在 dist/build/mp-weixin，用微信开发者工具导入
 cd uniapp && npm install && npm run dev:h5
 cd uniapp && npm run type-check && npm run build:h5 && npm run build:mp-weixin
 cd uniapp && npm run api:types
@@ -85,8 +85,9 @@ java -jar backend/network-import/target/network-import-0.1.0-SNAPSHOT.jar fetch
 java -jar backend/network-import/target/network-import-0.1.0-SNAPSHOT.jar build
 ```
 
-- 本机开发端口都放在 1xxxx 段（后端 18080、Web 15173、H5 15174）：Windows 重启或 Docker/WSL 启动后会重新保留一批端口，5173、8080 都曾落在保留段里（`netsh interface ipv4 show excludedportrange protocol=tcp` 可查，见 `deploy/README.md`）。后端端口可用环境变量 `SERVER_PORT` 改。
-- Claude 桌面版的预览配置在 `.claude/launch.json`：`backend`（开发库）、`backend-testdb`（测试库 + 测试夹具里的演示密码 + 模拟 AI + 演示时钟，界面联调用，跑后端测试前先停掉它，测试会强制重建测试库）、`web-admin`、`uniapp-h5`。
+- 本机开发端口都放在 1xxxx 段（开发库那套：后端 18080、Web 15173、H5 15174；测试库那套：后端 18090、Web 15183、H5 15184）：Windows 重启或 Docker/WSL 启动后会重新保留一批端口，5173、8080 都曾落在保留段里（`netsh interface ipv4 show excludedportrange protocol=tcp` 可查，见 `deploy/README.md`）。后端端口可用环境变量 `SERVER_PORT` 改。
+- Claude 桌面版的预览配置在 `.claude/launch.json`：`backend`（开发库，18080）、`web-admin`、`uniapp-h5` 是负责人演示用的一套；`backend-testdb`（测试库 + 测试夹具里的演示密码 + 模拟 AI + 演示时钟，18090；跑后端测试前先停掉它，测试会强制重建测试库）、`web-admin-test`、`uniapp-h5-test` 是 Claude Code 测试用的一套，两套可以同时开。
+- **开发库归负责人演示用，Claude Code 测试只用测试库**，不改开发库的数据和账号。演示前清空开发库用 `deploy/reset-dev-db.ps1`（见 `deploy/README.md`），不要 `docker compose down -v`（会连测试库一起删）。
 
 各模块建好后在这里补充它的构建和测试命令。
 

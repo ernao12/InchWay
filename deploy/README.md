@@ -58,6 +58,21 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env down -v
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f postgres
 ```
 
+### 开发库和测试库分开用（2026-12-11 起）
+
+| 用途 | 数据库 | Redis | 后端 | Web 管理端 | H5 | 演示账号密码 |
+|---|---|---|---|---|---|---|
+| 负责人演示 | `inchway`（开发库） | 0 号库 | 18080（预览配置 `backend`） | 15173 | 15174 | `deploy/.env` 的 `DEMO_PASSWORD` |
+| Claude Code 测试 | `inchway_test`（测试库） | 1 号库 | 18090（`backend-testdb`） | 15183（`web-admin-test`） | 15184（`uniapp-h5-test`） | 测试夹具 `AbstractDbTest` 里的密码 |
+
+两套可以同时开，互不影响；后端测试会重建测试库，不碰开发库。演示前只想清空开发库时，**不要用上面的 `down -v`**（会把测试库和对象存储一起删掉），先停开发后端，再执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy\reset-dev-db.ps1
+```
+
+脚本确认后删掉开发库并重建空库、清空 Redis 0 号库（加 `-Force` 跳过确认）。之后重新启动开发后端，Flyway 自动建表、导入试点路网，演示账号按 `DEMO_PASSWORD` 重新创建。已上传到对象存储的照片不删，库清空后不再被引用。
+
 ## 注意
 
 - 三个服务的端口都只绑定 `127.0.0.1`，局域网里的其他设备连不上。手机和鸿蒙模拟器以后只通过 Nginx（W2）访问后端，照片也由后端或 Nginx 代理输出。
