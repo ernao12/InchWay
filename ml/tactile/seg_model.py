@@ -109,9 +109,9 @@ def nms(boxes: list[Box], thr: float) -> list[Box]:
 
 
 def decode_seg_mask(
-    head: np.ndarray, num_classes: int, boxes: list[Box], protos: np.ndarray, in_w: int, in_h: int
+    head: np.ndarray, num_classes: int, boxes: list[Box], protos: np.ndarray, in_w: int, in_h: int, y_min: int = 0
 ) -> np.ndarray:
-    """protos：32×mh×mw。返回原型分辨率的 0/1 掩膜（各框的并集）。"""
+    """protos：32×mh×mw。返回原型分辨率的 0/1 掩膜（各框的并集）；只算 y_min 行及以下（判定区以上不用算）。"""
     _, mh, mw = protos.shape
     mask = np.zeros((mh, mw), dtype=np.uint8)
     p64 = protos.astype(np.float64)
@@ -119,7 +119,7 @@ def decode_seg_mask(
         coef = head[4 + num_classes : 4 + num_classes + MASK_DIM, b.index].astype(np.float64)
         x0 = max(0, math.floor(b.x1 * mw / in_w))
         x1 = min(mw - 1, math.ceil(b.x2 * mw / in_w))
-        y0 = max(0, math.floor(b.y1 * mh / in_h))
+        y0 = max(y_min, math.floor(b.y1 * mh / in_h))
         y1 = min(mh - 1, math.ceil(b.y2 * mh / in_h))
         if x1 < x0 or y1 < y0:
             continue
@@ -137,7 +137,9 @@ def mask_to_frame(mask: np.ndarray, lb: Letterbox, out_w: int, out_h: int) -> np
     return mask[my][:, mx]
 
 
-def mask_from_outputs(outs: list[np.ndarray], lb: Letterbox, frame_w: int, frame_h: int, proc_w: int) -> np.ndarray:
+def mask_from_outputs(
+    outs: list[np.ndarray], lb: Letterbox, frame_w: int, frame_h: int, proc_w: int, roi_top: float = 0.0
+) -> np.ndarray:
     """模型输出 → 处理帧（宽 proc_w、和原图同比例）上的盲道掩膜（对应 TactileModel.detectFromSegOutputs 的前半段）。
     检测头可以是 [1, C, N] 或 [1, N, C]，原型可以是 NCHW 或 NHWC；缺输出时返回全 0（判为丢失）。"""
     proc_h = max(1, js_round(frame_h * proc_w / frame_w))
@@ -150,18 +152,21 @@ def mask_from_outputs(outs: list[np.ndarray], lb: Letterbox, frame_w: int, frame
     nhwc = proto.shape[3] == MASK_DIM and proto.shape[1] != MASK_DIM
     protos = proto[0].transpose(2, 0, 1) if nhwc else proto[0]
     boxes = nms(decode_boxes(head, nc, SEG_CONF), SEG_IOU) if nc >= 1 else []
-    m = decode_seg_mask(head, nc, boxes, protos, lb.in_w, lb.in_h)
+    _, mh, _ = protos.shape
+    # 判定只看 roi_top 以下：对应的原型行以上不用算；多减一行，免得取整误差丢掉判定区的第一行
+    y_min = max(0, math.floor((lb.pad_y + roi_top * lb.content_h) * mh / lb.in_h) - 1)
+    m = decode_seg_mask(head, nc, boxes, protos, lb.in_w, lb.in_h, y_min)
     return mask_to_frame(m, lb, proc_w, proc_h)
 
 
 def detect_from_seg_outputs(
     outs: list[np.ndarray], lb: Letterbox, frame_w: int, frame_h: int, p: Params = DEFAULT_PARAMS
 ) -> Detection:
-    return detect_from_mask(mask_from_outputs(outs, lb, frame_w, frame_h, p.width), p)
+    return detect_from_mask(mask_from_outputs(outs, lb, frame_w, frame_h, p.width, p.roi_top), p)
 
 
 class SegModel:
-    """ONNX 分割模型（输入 1×3×H×W）。threads 默认 2，和鸿蒙端 MindSpore Lite 的线程数一样。"""
+    """ONNX 分割模型（输入 1×3×H×W）。threads 只影响本机耗时，不影响结果（鸿蒙端用 4 线程）。"""
 
     def __init__(self, path: str, threads: int = 2) -> None:
         import onnxruntime as ort

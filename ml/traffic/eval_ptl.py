@@ -127,7 +127,7 @@ def main() -> None:
         "note": "单张图、无多帧投票；BLANK（倒计时屏没亮）不计入精确率和召回率",
     }
     os.makedirs(os.path.dirname(args.json) or ".", exist_ok=True)
-    with open(args.json, "w", encoding="utf-8") as f:
+    with open(args.json, "w", encoding="utf-8", newline="\n") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
     print(
         json.dumps(

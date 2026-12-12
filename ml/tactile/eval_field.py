@@ -225,7 +225,7 @@ def cmd_score(args: argparse.Namespace) -> None:
             lo, hi = (float(x) for x in rng.split("-"))
             result["segments"][name] = segment_share(times, detections, lo, hi)
     os.makedirs(os.path.dirname(args.json) or ".", exist_ok=True)
-    with open(args.json, "w", encoding="utf-8") as f:
+    with open(args.json, "w", encoding="utf-8", newline="\n") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
     if args.csv:
         with open(args.csv, "w", encoding="utf-8", newline="") as f:

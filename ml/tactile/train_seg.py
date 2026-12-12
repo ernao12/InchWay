@@ -168,7 +168,7 @@ def main() -> None:
         },
     }
     out = os.path.join(args.report_dir, f"seg-train-{args.imgsz}.json")
-    with open(out, "w", encoding="utf-8") as f:
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
     verdict = "通过" if report["gate"]["passed"] else "未通过"
     print(f"{report['gate']['split']} mask mAP50 = {final['mask_map50']}，闸门 {GATE_MAP50}：{verdict}；报告 {out}")

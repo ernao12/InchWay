@@ -171,7 +171,7 @@ def main() -> None:
         f.write("names:\n  0: tactile_paving\n")
     if args.stats:
         os.makedirs(os.path.dirname(args.stats) or ".", exist_ok=True)
-        with open(args.stats, "w", encoding="utf-8") as f:
+        with open(args.stats, "w", encoding="utf-8", newline="\n") as f:
             json.dump(stats, f, ensure_ascii=False, indent=2)
     if missing:
         print(f"有 {len(missing)} 个名字找不到图片或掩膜，例如 {missing[:3]}")

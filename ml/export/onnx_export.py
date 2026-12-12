@@ -74,9 +74,25 @@ def describe(path: str, threads: int = 2, runs: int = 30) -> dict:
     }
 
 
+def patch_dfl_for_mslite() -> None:
+    """检测头的 DFL 用一个权重固定为 0..15 的 1×1 卷积求期望，MindSpore Lite 2.7 转换时推断不出这个卷积的形状
+    （输入是 reshape、transpose 过的 [b, 16, 4, N]，不是图像布局）。换成数学上等价的“乘 0..15 再求和”。"""
+    import torch
+    from ultralytics.nn.modules.block import DFL
+
+    def forward(self, x):
+        b, _, a = x.shape
+        p = x.view(b, 4, self.c1, a).transpose(2, 1).softmax(1)
+        w = torch.arange(self.c1, dtype=p.dtype, device=p.device).view(1, self.c1, 1, 1)
+        return (p * w).sum(1)
+
+    DFL.forward = forward
+
+
 def export_onnx(weights: str, imgsz_hw: tuple[int, int], out: str, opset: int = 12) -> dict:
     from ultralytics import YOLO
 
+    patch_dfl_for_mslite()
     model = YOLO(weights)
     path = model.export(
         format="onnx",
@@ -116,7 +132,7 @@ def main() -> None:
     print(json.dumps(info, ensure_ascii=False, indent=2))
     if args.json:
         os.makedirs(os.path.dirname(args.json) or ".", exist_ok=True)
-        with open(args.json, "w", encoding="utf-8") as f:
+        with open(args.json, "w", encoding="utf-8", newline="\n") as f:
             json.dump(info, f, ensure_ascii=False, indent=2)
 
 

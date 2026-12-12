@@ -35,7 +35,7 @@ def main() -> None:
     x, _ = to_model_input(bgr[:, :, ::-1], in_w, in_h)
     x.astype("<f4").tofile(args.prefix + ".input.bin")
     outs = sess.run(None, {inp.name: x})
-    with open(args.prefix + ".calib.txt", "w", encoding="utf-8") as f:
+    with open(args.prefix + ".calib.txt", "w", encoding="utf-8", newline="\n") as f:
         for meta, arr in zip(sess.get_outputs(), outs, strict=True):
             f.write(f"{meta.name} {arr.ndim} {' '.join(str(d) for d in arr.shape)}\n")
             f.write(" ".join(f"{v:.6g}" for v in arr.reshape(-1)) + "\n")

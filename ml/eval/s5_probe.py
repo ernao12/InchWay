@@ -231,7 +231,7 @@ def main() -> None:
     }
     if args.out:
         os.makedirs(os.path.dirname(args.out), exist_ok=True)
-        with open(args.out, "w", encoding="utf-8") as f:
+        with open(args.out, "w", encoding="utf-8", newline="\n") as f:
             json.dump(result, f, ensure_ascii=False, indent=2)
         print("已写出", args.out)
 
