@@ -138,7 +138,7 @@ def stats_table(by_mod: dict[str, list[dict]], results: dict) -> str:
 
 
 def full_table(cases: list[dict], results: dict) -> str:
-    rows = ["| 编号 | 用例 | 类型 | 端 | 追踪的需求 | 结果 |", "|---|---|---|---|---|---|"]
+    rows = ["表 C-1 完整测试用例表", "", "| 编号 | 用例 | 类型 | 端 | 追踪的需求 | 结果 |", "|---|---|---|---|---|---|"]
     for c in cases:
         rows.append(
             f"| {c['id']} | {c['name']} | {c['type']} | {c['end']} | {c['trace']} | {actual(results.get(c['id']))[1]} |"
