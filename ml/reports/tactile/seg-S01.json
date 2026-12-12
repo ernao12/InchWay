@@ -1,0 +1,110 @@
+{
+  "events": 0,
+  "detected": 0,
+  "hits": [],
+  "false_drift_prompts": 7,
+  "false_per_min": 0.68,
+  "wrong_direction_prompts": 0,
+  "lost_prompts": 8,
+  "state_share": {
+    "CENTER": 0.823,
+    "LEFT": 0.029,
+    "RIGHT": 0.009,
+    "LOST": 0.139
+  },
+  "prompts": [
+    {
+      "t": 62.4,
+      "state": "LOST"
+    },
+    {
+      "t": 131.2,
+      "state": "LEFT"
+    },
+    {
+      "t": 137.2,
+      "state": "LEFT"
+    },
+    {
+      "t": 160.4,
+      "state": "LOST"
+    },
+    {
+      "t": 181.0,
+      "state": "LOST"
+    },
+    {
+      "t": 256.8,
+      "state": "LOST"
+    },
+    {
+      "t": 302.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 308.6,
+      "state": "LEFT"
+    },
+    {
+      "t": 363.2,
+      "state": "RIGHT"
+    },
+    {
+      "t": 461.4,
+      "state": "LOST"
+    },
+    {
+      "t": 503.6,
+      "state": "LOST"
+    },
+    {
+      "t": 543.6,
+      "state": "LOST"
+    },
+    {
+      "t": 566.4,
+      "state": "RIGHT"
+    },
+    {
+      "t": 608.6,
+      "state": "LOST"
+    },
+    {
+      "t": 617.6,
+      "state": "LEFT"
+    }
+  ],
+  "method": "seg:tactile_seg.onnx",
+  "params": {
+    "mode": "fixed",
+    "width": 120,
+    "h_min": 15,
+    "h_max": 35,
+    "s_min": 40,
+    "v_min": 60,
+    "yb_min": 0.3,
+    "yb_delta": 0.25,
+    "min_height_ratio": 0.4,
+    "max_width_ratio": 0.6,
+    "roi_top": 0.3333333333333333,
+    "min_area_ratio": 0.03,
+    "offset_threshold": 0.4
+  },
+  "video": "S01",
+  "samples": 3110,
+  "fps": 5.0,
+  "segments": {
+    "beige": {
+      "CENTER": 0.86,
+      "LEFT": 0.03,
+      "RIGHT": 0.005,
+      "LOST": 0.105
+    },
+    "yellow": {
+      "CENTER": 0.794,
+      "LEFT": 0.035,
+      "RIGHT": 0.024,
+      "LOST": 0.147
+    }
+  }
+}
