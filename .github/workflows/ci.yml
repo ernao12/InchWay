@@ -12,15 +12,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 校验 docker-compose 配置
-        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config --quiet
-
       - name: 检查没有提交 .env 文件
         run: |
           if git ls-files | grep -E '(^|/)\.env$'; then
             echo "发现被提交的 .env 文件，请移除并检查密钥是否泄露"
             exit 1
           fi
+
+      # ai-service 用 env_file 直接读 deploy/.env（含密钥，不入库），CI 上没有这个文件，
+      # 所以先从示例复制一份再校验；上一步已确认仓库里没有 .env，复制出来的不会被提交
+      - name: 校验 docker-compose 配置
+        run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml --env-file deploy/.env config --quiet
 
   backend:
     name: 后端构建与测试
