@@ -8,8 +8,17 @@
     python -I -X utf8 ml/eval/label_server.py --port 15190
 浏览器打开 http://localhost:15190
 
+标注规则和样例在 ml/eval/exp1/labeling-guide.md，网页里点“标注规则和样例”打开（/guide）；选了类型后，
+严重度下方显示该类型的锚点（取自规则第 5.2 节的表）。样例图都不在评测集里。
+
+Antigravity 按同一份规则给的预标签在 ml/eval/exp1/prelabels-antigravity.jsonl
+（每行 id、code、severity、reason、confidence），每次请求重新读，边标边出也能看到。
+网页里默认收起，点开才显示；标注记录里记下有没有看过（ag_viewed）和当时它给的类型（ag_code），
+报告里统计和人工标签的一致比例。
+
 隔几天后的重标（规划 §6.1.5：算标注人自身一致性 Cohen's κ）：加 --relabel 50，从已标的图里固定抽 50 张，
-不显示预标签、WOTR 原标注和第一次的标签，结果写进 ml/eval/exp1/relabels.jsonl，由 exp1_report.py 算 κ。
+不显示预标签、Antigravity 的意见、WOTR 原标注和第一次的标签，
+结果写进 ml/eval/exp1/relabels.jsonl，由 exp1_report.py 算 κ。
 """
 
 from __future__ import annotations
@@ -19,6 +28,7 @@ import csv
 import json
 import os
 import random
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +41,46 @@ MAX_BODY = 4096
 
 
 RELABEL_SEED = 20261219
+GUIDE = os.path.join(HERE, "exp1", "labeling-guide.md")
+PRELABELS = os.path.join(HERE, "exp1", "prelabels-antigravity.jsonl")
+TYPE_ROW = re.compile(r"^\|\s*([A-E]\d{2})\b[^|]*\|\s*([^|]+?)\s*\|\s*$")
+EXAMPLE_ROW = re.compile(r"^\|\s*(\d{8})\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$")
+
+
+def read_guide() -> dict:
+    """标注规则原文，加上从表里取出的各类型锚点和样例（规则改了刷新网页即可）。"""
+    with open(GUIDE, encoding="utf-8") as f:
+        text = f.read()
+    anchors, examples = {}, []
+    for line in text.splitlines():
+        if m := TYPE_ROW.match(line):
+            anchors[m.group(1)] = m.group(2)
+        elif m := EXAMPLE_ROW.match(line):
+            examples.append({"id": m.group(1), "label": m.group(2), "why": m.group(3)})
+    return {"markdown": text, "anchors": anchors, "examples": examples}
+
+
+def read_prelabels(ids: set[str]) -> dict[str, dict]:
+    """Antigravity 的预标签（同一张图以最后一行为准）；文件不存在或某行不合格时跳过。"""
+    out: dict[str, dict] = {}
+    if not os.path.exists(PRELABELS):
+        return out
+    with open(PRELABELS, encoding="utf-8") as f:
+        for line in f:
+            try:
+                r = json.loads(line)
+                if str(r["id"]) in ids:
+                    out[str(r["id"])] = {
+                        "code": str(r["code"]),
+                        "severity": int(r.get("severity") or 0),
+                        "reason": str(r.get("reason", ""))[:200],
+                        "confidence": str(r.get("confidence", "")),
+                    }
+            except (ValueError, KeyError, TypeError):
+                continue
+    return out
+
+
 BLANK = {"suggest_code": "", "suggest_severity": "", "reason": "", "wotr_objects": ""}
 
 
@@ -81,7 +131,7 @@ class Store:
             return len(self.labels())
 
 
-def make_handler(store: Store, page_path: str):
+def make_handler(store: Store, page_path: str, guide_page: str):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:  # 安静一点，只记错误
             pass
@@ -104,11 +154,25 @@ def make_handler(store: Store, page_path: str):
                     self.send(200, f.read(), "text/html; charset=utf-8")
             elif path == "/api/items":
                 self.send_json(
-                    {"items": store.items, "labels": store.labels(), "taxonomy": store.taxonomy, "blind": store.blind}
+                    {
+                        "items": store.items,
+                        "labels": store.labels(),
+                        "taxonomy": store.taxonomy,
+                        "blind": store.blind,
+                        "ag": {} if store.blind else read_prelabels(store.ids),
+                    }
                 )
+            elif path == "/api/prelabels":
+                self.send_json({} if store.blind else read_prelabels(store.ids))
+            elif path == "/api/guide":
+                self.send_json(read_guide())
+            elif path == "/guide":
+                with open(guide_page, "rb") as f:
+                    self.send(200, f.read(), "text/html; charset=utf-8")
             elif path.startswith("/img/"):
                 image_id = unquote(path[len("/img/") :])
-                if image_id not in store.ids:
+                examples = {e["id"] for e in read_guide()["examples"]}
+                if image_id not in store.ids and image_id not in examples:
                     self.send(404, b"not found", "text/plain")
                     return
                 with open(os.path.join(store.images, image_id + ".jpg"), "rb") as f:
@@ -129,6 +193,8 @@ def make_handler(store: Store, page_path: str):
                 image_id, code = str(body["id"]), str(body["code"])
                 severity = int(body.get("severity", 0))
                 note = str(body.get("note", ""))[:200]
+                ag_viewed = bool(body.get("ag_viewed", False))
+                ag_code = str(body.get("ag_code", ""))[:8]
             except (ValueError, KeyError, TypeError):
                 self.send_json({"error": "格式不对"}, 400)
                 return
@@ -147,6 +213,8 @@ def make_handler(store: Store, page_path: str):
                 "valid": code != INVALID,
                 "note": note,
                 "suggest_code": str(body.get("suggest_code", "")),
+                "ag_code": ag_code,
+                "ag_viewed": ag_viewed,
                 "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
             }
             self.send_json({"ok": True, "labeled": store.save(rec)})
@@ -172,7 +240,8 @@ def main() -> None:
         store = Store(args.candidates, args.relabels, args.taxonomy, args.wotr, subset)
     else:
         store = Store(args.candidates, args.labels, args.taxonomy, args.wotr)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(store, os.path.join(HERE, "label.html")))
+    handler = make_handler(store, os.path.join(HERE, "label.html"), os.path.join(HERE, "guide.html"))
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
     counts = f"候选 {len(store.items)} 张，已标 {len(store.labels())} 张"
     print(f"标注网页 http://localhost:{args.port} ，{counts}", flush=True)
     server.serve_forever()
