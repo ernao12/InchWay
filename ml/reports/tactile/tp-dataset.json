@@ -1,0 +1,54 @@
+{
+  "source": "TP-Dataset（GRFB-UNet）",
+  "root": "tp-src",
+  "splits": {
+    "train": {
+      "listed": 824,
+      "converted": 824,
+      "errors": [],
+      "with_paving": 824,
+      "instances": 1016,
+      "mean_area_ratio": 0.1461,
+      "median_size": [
+        2976,
+        1984
+      ],
+      "mask_resized": 0
+    },
+    "val": {
+      "listed": 281,
+      "converted": 281,
+      "errors": [],
+      "with_paving": 281,
+      "instances": 349,
+      "mean_area_ratio": 0.1356,
+      "median_size": [
+        2736,
+        1984
+      ],
+      "mask_resized": 0
+    },
+    "test": {
+      "listed": 286,
+      "converted": 285,
+      "errors": [],
+      "with_paving": 285,
+      "instances": 375,
+      "mean_area_ratio": 0.1223,
+      "median_size": [
+        1279,
+        1361
+      ],
+      "mask_resized": 0
+    }
+  },
+  "missing": 1,
+  "missing_examples": [
+    "Part06/1291"
+  ],
+  "params": {
+    "long_side": 640,
+    "min_area_ratio": 0.0005,
+    "approx_eps_px": 1.0
+  }
+}

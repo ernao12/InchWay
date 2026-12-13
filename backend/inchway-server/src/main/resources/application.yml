@@ -1,0 +1,122 @@
+server:
+  port: ${SERVER_PORT:18080}
+
+spring:
+  application:
+    name: inchway-server
+  web:
+    # 固定中文区域：参数校验的默认提示用中文，不随请求头 Accept-Language 变成英文（小程序的请求不一定带这个头）
+    locale: zh_CN
+    locale-resolver: fixed
+  config:
+    # 本地开发时直接读 deploy/.env（不入库，铁律 5）；从仓库根目录、backend/ 或模块目录启动都能找到。
+    # 部署时用环境变量，同名变量优先于文件。
+    import:
+      - optional:file:./deploy/.env[.properties]
+      - optional:file:../deploy/.env[.properties]
+      - optional:file:../../deploy/.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:15432}/${POSTGRES_DB:inchway}
+    username: ${POSTGRES_USER:inchway}
+    password: ${POSTGRES_PASSWORD:}
+  flyway:
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+  jackson:
+    default-property-inclusion: always
+  # Redis：登录会话（Sa-Token）和求助模块的志愿者位置（GEO）；开发库用 0 号库，测试用 1 号库
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:16379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+
+# 鉴权：请求头 Authorization: Bearer <token>（规划 §4.6）；会话存 Redis（sa-token-redis-jackson），服务重启后不用重新登录
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 2592000          # 30 天
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  token-style: random-64
+  is-read-cookie: false
+  is-print: false
+  is-log: false
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+inchway:
+  # 对象存储只走 S3 协议（铁律 7）：本地 RustFS，上云换 OSS/COS 只改这里对应的环境变量
+  storage:
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    region: ${S3_REGION:us-east-1}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    raw-bucket: ${S3_BUCKET_RAW:inchway-raw}
+    public-bucket: ${S3_BUCKET_PUBLIC:inchway-public}
+    presign-ttl: 15m
+    create-buckets: true
+  # AI 网关（规划 §4.9）：mock 不调用大模型；auto 时 Python 服务优先，失败或熔断切 Java 直连
+  amap:
+    service-key: ${AMAP_SERVICE_KEY:}     # 高德 Web服务 Key，只给后端用（路线页按地名搜终点）
+    city: ${AMAP_CITY:北京}               # 输入提示限定的城市
+    base-url: https://restapi.amap.com
+    timeout: 5s
+  ai:
+    mode: ${AI_MODE:mock}
+    async: true
+    python:
+      base-url: ${AI_SERVICE_URL:http://localhost:18000}
+      timeout: 12s
+    direct:
+      provider: ${AI_DEFAULT_PROVIDER:qwen}
+      timeout: 30s
+      disable-thinking: ${AI_DISABLE_THINKING:true}   # 关掉深度思考（S5：开着时慢且输出更不守格式）
+      backup-provider: ${AI_BACKUP_PROVIDER:}         # auto 模式下 Python 失败后直连改用的平台；不配时同默认平台
+      providers:
+        qwen:
+          base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+          api-key: ${QWEN_API_KEY:}
+          model: ${QWEN_MODEL:}
+        glm:
+          base-url: ${GLM_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+          api-key: ${GLM_API_KEY:}
+          model: ${GLM_MODEL:}
+        doubao:
+          base-url: ${DOUBAO_BASE_URL:https://ark.cn-beijing.volces.com/api/v3}
+          api-key: ${DOUBAO_API_KEY:}
+          model: ${DOUBAO_MODEL:}
+    mock:
+      type-code: E99
+      obstacle-prob: 0.8
+      severity: 2
+  fusion:
+    scheduler-enabled: true
+    # 状态检查的间隔（真实时间）；打开演示时钟加速时调小（如 2s），否则跃迁会按演示时间晚很多才被发现
+    tick-interval: ${FUSION_TICK_INTERVAL:60s}
+  demo:
+    # 配置了才创建演示账号（DemoAccountSeeder），所有演示账号共用这个密码
+    password: ${DEMO_PASSWORD:}
+    # 演示时钟（FR-W11）：true 时全局时钟换成可加速的演示时钟，管理端可设 ×1、×60、×3600；生产环境不要打开
+    clock-enabled: ${DEMO_CLOCK_ENABLED:false}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"

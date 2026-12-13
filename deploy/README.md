@@ -6,7 +6,7 @@ W0 阶段只启动三个基础服务；后端、AI 服务、Nginx 在 W2 加入�
 |---|---|---|---|
 | postgres | `pgrouting/pgrouting:17-3.5-3.8` | `127.0.0.1:15432` | PostgreSQL 17 + PostGIS 3.5 + pgRouting 3.8 |
 | redis | `redis:7.4-alpine` | `127.0.0.1:16379` | 缓存、志愿者实时位置（GEO）、限流 |
-| rustfs | `rustfs/rustfs:1.0.6` | S3 接口 `127.0.0.1:9000`，控制台 `http://127.0.0.1:9001` | S3 兼容对象存储，存放上报照片 |
+| rustfs | `rustfs/rustfs:1.0.6` | S3 接口 `127.0.0.1:19000`，控制台 `http://127.0.0.1:19001` | S3 兼容对象存储，存放上报照片 |
 
 > **为什么不是 MinIO**：MinIO 已停止在 Docker Hub 发布社区版镜像（`minio/minio` 仓库已不存在）。RustFS 的 S3 接口与 MinIO 一致，代码只依赖 S3 协议，上云时换成 OSS/COS 也只改配置。
 
@@ -58,9 +58,27 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env down -v
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f postgres
 ```
 
+### 开发库和测试库分开用（2026-12-11 起）
+
+| 用途 | 数据库 | Redis | 后端 | Web 管理端 | H5 | 演示账号密码 |
+|---|---|---|---|---|---|---|
+| 负责人演示 | `inchway`（开发库） | 0 号库 | 18080（预览配置 `backend`） | 15173 | 15174 | `deploy/.env` 的 `DEMO_PASSWORD` |
+| Claude Code 测试 | `inchway_test`（测试库） | 1 号库 | 18090（`backend-testdb`） | 15183（`web-admin-test`） | 15184（`uniapp-h5-test`） | 测试夹具 `AbstractDbTest` 里的密码 |
+
+两套可以同时开，互不影响；后端测试会重建测试库，不碰开发库。演示前只想清空开发库时，**不要用上面的 `down -v`**（会把测试库和对象存储一起删掉），先停开发后端，再执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy\reset-dev-db.ps1
+```
+
+脚本确认后删掉开发库并重建空库、清空 Redis 0 号库（加 `-Force` 跳过确认）。之后重新启动开发后端，Flyway 自动建表、导入试点路网，演示账号按 `DEMO_PASSWORD` 重新创建。已上传到对象存储的照片不删，库清空后不再被引用。
+
 ## 注意
 
 - 三个服务的端口都只绑定 `127.0.0.1`，局域网里的其他设备连不上。手机和鸿蒙模拟器以后只通过 Nginx（W2）访问后端，照片也由后端或 Nginx 代理输出。
 - 本机端口默认用 15432、16379，而不是标准的 5432、6379，原因有两个：启用 WSL/Hyper-V 后 Windows 会预留一批端口（本机 5355–5454 被预留，5432 正好在里面，绑定时报 “access permissions” 错误）；本机已经装了 Redis 服务，占着 6379。还有冲突就改 `.env` 里的 `POSTGRES_PORT`、`REDIS_PORT`。查看预留范围：`netsh interface ipv4 show excludedportrange protocol=tcp`。
 - 预留范围可能在重启后变化。哪天启动时又报端口不可用，先用上面的命令看一下新的预留范围。
+- 两个前端的开发服务器也避开了默认端口：Web 管理端 `15173`、UniApp H5 `15174`（2026-11-27 重启后 Windows 预留了 5141–5340，Vite 默认的 5173 在里面）。
+- 后端也从 8080 改到 `18080`（2026-12-02 启动 Docker Desktop 后 Windows 预留了 7998–8097，8080 在里面）。端口可用环境变量 `SERVER_PORT` 改；鸿蒙模拟器用 `hdc rport tcp:8080 tcp:18080`，应用里的地址不用改。
+- RustFS 的本机端口 2026-11-26 从 9000/9001 改成了 19000/19001：重启后 Windows 把 8901–9000 划进了预留范围，容器照常显示“healthy”，但端口一栏只有 `9000-9001/tcp`、没有映射到本机，后端连接被拒。**判断方法**：`docker compose ps` 里端口没有 `127.0.0.1:xxxx->` 就是没映射上。
 - `initdb/` 里的脚本只在数据卷为空（第一次启动）时执行。改了脚本要生效，需要先 `down -v` 清空数据。

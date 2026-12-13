@@ -1,0 +1,43 @@
+{
+  "file": "tactile_seg.onnx",
+  "bytes": 11542558,
+  "sha256": "93038d0b3cdc5dc9a1aa4eb574800d007ce1f5f9d2166d2a22ac28c92bbab7ad",
+  "inputs": [
+    {
+      "name": "images",
+      "shape": [
+        1,
+        3,
+        320,
+        192
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "shape": [
+        1,
+        37,
+        1260
+      ]
+    },
+    {
+      "name": "output1",
+      "shape": [
+        1,
+        32,
+        80,
+        48
+      ]
+    }
+  ],
+  "pc_cpu_ms_median": 8.5,
+  "pc_cpu_threads": 2,
+  "weights": "best.pt",
+  "imgsz_hw": [
+    320,
+    192
+  ],
+  "opset": 12
+}

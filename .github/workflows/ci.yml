@@ -12,9 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 校验 docker-compose 配置
-        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config --quiet
-
       - name: 检查没有提交 .env 文件
         run: |
           if git ls-files | grep -E '(^|/)\.env$'; then
@@ -22,8 +19,85 @@ jobs:
             exit 1
           fi
 
+      # ai-service 用 env_file 直接读 deploy/.env（含密钥，不入库），CI 上没有这个文件，
+      # 所以先从示例复制一份再校验；上一步已确认仓库里没有 .env，复制出来的不会被提交
+      - name: 校验 docker-compose 配置
+        run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml --env-file deploy/.env config --quiet
+
+  backend:
+    name: 后端构建与测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 需要数据库的测试（@RequiresDatabase）在 CI 上连不到 PostgreSQL，会自动跳过
+      - name: mvnw verify
+        working-directory: backend
+        run: ./mvnw -B -ntp verify
+
+  ai-service:
+    name: AI 服务检查与测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ruff + pytest 都在镜像的 test 阶段里跑，不调用真实大模型
+      - name: docker build --target test
+        run: docker build -f ai-service/Dockerfile --target test .
+
+  web-admin:
+    name: Web 管理端类型检查与构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web-admin/package-lock.json
+
+      - name: npm ci
+        working-directory: web-admin
+        run: npm ci --no-audit --no-fund
+
+      # 接口类型 src/api/schema.d.ts 已入库；CI 上没有后端，不重新生成
+      - name: vue-tsc + vite build
+        working-directory: web-admin
+        run: npm run build
+
+  uniapp:
+    name: UniApp 类型检查与构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: uniapp/package-lock.json
+
+      - name: npm ci
+        working-directory: uniapp
+        run: npm ci --no-audit --no-fund
+
+      - name: 类型检查
+        working-directory: uniapp
+        run: npm run type-check
+
+      - name: 构建 H5 和微信小程序
+        working-directory: uniapp
+        run: npm run build:h5 && npm run build:mp-weixin
+
   # 各模块建好后在这里追加对应的 job（规划 §8.3）：
-  # backend    → ./mvnw verify（单元测试、Testcontainers、ArchUnit、JaCoCo）
-  # ai-service → ruff + pytest（用录制的模型响应，不调真实 API）
-  # web-admin  → lint + vue-tsc + vitest + build
-  # uniapp     → 类型检查 + build:mp-weixin
+  # backend    → 后续加 PostGIS 服务容器（让数据库测试在 CI 上也跑）、ArchUnit、JaCoCo
+  # web-admin  → 加 lint、vitest
+  # uniapp     → 加 lint

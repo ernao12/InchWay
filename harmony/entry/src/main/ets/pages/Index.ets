@@ -1,158 +1,162 @@
-// W0 模拟器能力验证页面：打开即自动检测，定位和通知由按钮触发（需要用户授权）。
-// 每个结果卡片都合并成一个读屏焦点，读屏时一次念出“名称、状态、说明”。
-import { common } from '@kit.AbilityKit';
-import {
-  logResult,
-  probeLocationFix,
-  probeNotificationPublish,
-  ProbeResult,
-  runAutoProbes,
-  STATUS_FAIL,
-  STATUS_MANUAL,
-  STATUS_OK
-} from '../probe/CapabilityProbe';
+// 首页（规划 §7.5 Home）：单列大按钮，朗读顺序等于视觉顺序；内容多时可以滚动。
+// 顶部状态卡片说明登录状态、出行画像、定位方式和提醒距离；“重复播报”按钮上直接显示最近一次播报的内容。
+import { appContext, CARD_CALL_KEY } from '../common/AppContext';
+import { AppSettings } from '../common/AppSettings';
+import { BigAction } from '../components/BigAction';
+import { Palette } from '../components/Palette';
+import { LAST_SPOKEN_KEY, Speaker } from '../feedback/Speaker';
+
 
 @Entry
 @Component
 struct Index {
-  @State results: ProbeResult[] = [];
-  @State running: boolean = false;
-  @StorageProp('cardAction') cardAction: string = '';
+  @State whoText: string = '正在读取设置…';
+  @State modeText: string = '';
+  @State loggedIn: boolean = true;
+  /** 最近一次播报的文字（Speaker 写入 AppStorage）。 */
+  @StorageProp(LAST_SPOKEN_KEY) lastSpoken: string = '';
+  /** 桌面卡片点“呼叫志愿者”时 EntryAbility 写入的时间戳：变化时打开求助页并直接开始倒计时。 */
+  @StorageLink(CARD_CALL_KEY) @Watch('onCardCall') cardCallAt: number = 0;
+  private handledCardCall: number = 0;
+  private speaker: Speaker = new Speaker();
 
   aboutToAppear(): void {
-    this.runAll();
+    this.speaker.init();
   }
 
-  private abilityContext(): common.UIAbilityContext {
-    return getContext(this) as common.UIAbilityContext;
+  aboutToDisappear(): void {
+    this.speaker.shutdown();
   }
 
-  private upsert(r: ProbeResult): void {
-    const next: ProbeResult[] = this.results.slice();
-    const idx: number = next.findIndex((x: ProbeResult) => x.id === r.id);
-    if (idx >= 0) {
-      next[idx] = r;
-    } else {
-      next.push(r);
+  private repeatLast(): void {
+    this.speaker.speak(this.lastSpoken.length > 0 ? this.lastSpoken : '还没有播报过内容');
+  }
+
+  onPageShow(): void {
+    this.refreshStatus();
+    this.onCardCall();
+  }
+
+  onCardCall(): void {
+    if (this.cardCallAt > this.handledCardCall) {
+      this.handledCardCall = this.cardCallAt;
+      this.open('pages/HelpCall', true);
     }
-    this.results = next;
   }
 
-  private async runAll(): Promise<void> {
-    if (this.running) {
-      return;
+  /** 打开页面；页面栈满或正在跳转时打不开，用户可以再点一次。 */
+  private open(url: string, autoStart: boolean = false): void {
+    try {
+      if (autoStart) {
+        this.getUIContext().getRouter().pushUrl({ url: url, params: { autoStart: true } });
+      } else {
+        this.getUIContext().getRouter().pushUrl({ url: url });
+      }
+    } catch (e) {
+      // 忽略：界面没有变化，用户会再点
     }
-    this.running = true;
-    this.results = [];
-    await runAutoProbes(this.abilityContext(), (r: ProbeResult) => {
-      this.upsert(r);
-    });
-    this.running = false;
   }
 
-  private async runLocation(): Promise<void> {
-    const r: ProbeResult = await probeLocationFix(this.abilityContext());
-    logResult(r);
-    this.upsert(r);
-  }
-
-  private async runNotification(): Promise<void> {
-    const r: ProbeResult = await probeNotificationPublish(this.abilityContext());
-    logResult(r);
-    this.upsert(r);
-  }
-
-  private statusColor(status: string): ResourceColor {
-    if (status === STATUS_OK) {
-      return '#006300';
-    }
-    if (status === STATUS_FAIL) {
-      return '#D03B3B';
-    }
-    if (status === STATUS_MANUAL) {
-      return '#52514E';
-    }
-    return '#898781';
+  private async refreshStatus(): Promise<void> {
+    const s: AppSettings = await AppSettings.load(appContext());
+    this.loggedIn = s.token.length > 0;
+    this.whoText = this.loggedIn ? `已登录：${s.username}` : '还没登录：先到设置里登录，才能拉取附近的障碍';
+    const profile: string = s.profile === 'VI' ? '视障' : '轮椅';
+    const source: string = s.useReplay ? '轨迹回放' : '实时定位';
+    this.modeText = `出行画像：${profile} · 定位：${source} · 第一次提醒 ${s.firstAlertM()} 米`;
   }
 
   build() {
-    Column({ space: 12 }) {
-      Text('寸步无碍 · 模拟器能力检测')
-        .fontSize(24)
-        .fontWeight(FontWeight.Bold)
-        .width('100%')
-
-      if (this.cardAction.length > 0) {
-        Text(`已从桌面卡片拉起：${this.cardAction}`)
-          .fontSize(16)
-          .fontColor('#0A59F7')
+    Scroll() {
+      Column({ space: 16 }) {
+        Text('寸步无碍')
+          .fontSize(34)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.TEXT)
           .width('100%')
-      }
+          .accessibilityLevel('yes')
 
-      Row({ space: 8 }) {
-        Button(this.running ? '检测中…' : '重新检测')
-          .layoutWeight(1)
-          .height(48)
-          .fontSize(15)
-          .enabled(!this.running)
-          .accessibilityText(this.running ? '正在检测' : '重新检测全部能力')
-          .onClick(() => {
-            this.runAll();
-          })
-        Button('获取定位')
-          .layoutWeight(1)
-          .height(48)
-          .fontSize(15)
-          .accessibilityText('获取一次定位')
-          .onClick(() => {
-            this.runLocation();
-          })
-        Button('测试通知')
-          .layoutWeight(1)
-          .height(48)
-          .fontSize(15)
-          .accessibilityText('发送一条测试通知')
-          .onClick(() => {
-            this.runNotification();
-          })
-      }
-      .width('100%')
-
-      List({ space: 8 }) {
-        ForEach(this.results, (r: ProbeResult) => {
-          ListItem() {
-            Column({ space: 4 }) {
-              Row() {
-                Text(r.name)
-                  .fontSize(17)
-                  .fontWeight(FontWeight.Medium)
-                  .layoutWeight(1)
-                Text(r.status)
-                  .fontSize(15)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.statusColor(r.status))
-              }
-              .width('100%')
-
-              Text(r.detail)
-                .fontSize(13)
-                .fontColor('#52514E')
-                .width('100%')
-            }
-            .padding(12)
-            .borderRadius(12)
-            .backgroundColor('#F2F3F5')
+        Column({ space: 6 }) {
+          Text(this.whoText)
+            .fontSize(18)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.loggedIn ? Palette.TEXT : Palette.ERROR)
             .width('100%')
-            .accessibilityGroup(true)
-            .accessibilityText(`${r.name}，${r.status}。${r.detail}`)
+          if (this.modeText.length > 0) {
+            Text(this.modeText)
+              .fontSize(15)
+              .fontColor(Palette.TEXT_SECONDARY)
+              .width('100%')
           }
-        }, (r: ProbeResult) => `${r.id}-${r.status}-${r.detail.length}`)
+        }
+        .width('100%')
+        .padding(16)
+        .borderRadius(16)
+        .backgroundColor(Palette.SURFACE)
+        .accessibilityGroup(true)
+
+        BigAction({
+          title: '开始出行', subtitle: '前方有障碍时用语音和振动提醒', actionHeight: 112, onTap: () => {
+            this.open('pages/Travel');
+          }
+        })
+        BigAction({
+          title: '盲道引导', subtitle: '用相机认盲道，走偏时提醒', color: Palette.TACTILE, onTap: () => {
+            this.open('pages/TactileGuide');
+          }
+        })
+        BigAction({
+          title: '红绿灯辅助', subtitle: '灯色变化时提醒，仅供参考', color: Palette.LIGHT_ASSIST, actionHeight: 96,
+          onTap: () => {
+            this.open('pages/TrafficLight');
+          }
+        })
+        BigAction({
+          title: '呼叫志愿者', subtitle: '3 秒内可以取消；没人接单时可拨紧急联系人', color: Palette.HELP,
+          actionHeight: 112, onTap: () => {
+            this.open('pages/HelpCall');
+          }
+        })
+        BigAction({
+          title: '重复播报',
+          subtitle: this.lastSpoken.length > 0 ? `最近：${this.lastSpoken}` : '还没有播报过内容',
+          color: Palette.NEUTRAL_DARK,
+          onTap: () => {
+            this.repeatLast();
+          }
+        })
+
+        Button('设置')
+          .width('100%')
+          .height(64)
+          .fontSize(24)
+          .backgroundColor(Palette.SURFACE)
+          .fontColor(Palette.TEXT)
+          .accessibilityText('设置')
+          .accessibilityDescription('登录账号，选择出行画像，调整语速、振动和提醒距离，填写紧急联系人')
+          .onClick(() => {
+            this.open('pages/Settings');
+          })
+
+        Button('能力检测（开发用）')
+          .width('100%')
+          .height(48)
+          .fontSize(16)
+          .backgroundColor(Palette.PAGE)
+          .fontColor(Palette.TEXT_SECONDARY)
+          .borderWidth(1)
+          .borderColor(Palette.BUTTON_SECONDARY)
+          .accessibilityText('能力检测，开发用')
+          .onClick(() => {
+            this.open('pages/ProbePage');
+          })
       }
-      .layoutWeight(1)
-      .width('100%')
+      .width('92%')
+      .padding({ top: 24, bottom: 24 })
     }
-    .padding(16)
     .width('100%')
     .height('100%')
+    .align(Alignment.Top)
+    .backgroundColor(Palette.PAGE)
   }
 }

@@ -1,0 +1,57 @@
+{
+  "generated_at": "2026-12-07T03:13:03+00:00",
+  "prompt_version": "v1",
+  "source": "N01.mov@756s",
+  "image_px": [
+    720,
+    1280
+  ],
+  "jpeg_bytes": 76168,
+  "faces_blurred": 0,
+  "question": null,
+  "no_thinking": false,
+  "rows": [
+    {
+      "provider": "qwen",
+      "model": "qwen3.5-flash",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 28.4,
+      "prompt_tokens": 1583,
+      "completion_tokens": 2694,
+      "content": "{\n  \"has_obstacle\": false,\n  \"confidence\": 0.75,\n  \"type_code\": \"E99\",\n  \"severity\": 0,\n  \"description\": \"夜间光线不足，盲道连续，未见明显占用或破损\"\n}",
+      "run": 1,
+      "no_thinking": false,
+      "schema_problems": [
+        "severity 不在 1–5"
+      ],
+      "parsed": {
+        "has_obstacle": false,
+        "confidence": 0.75,
+        "type_code": "E99",
+        "severity": 1,
+        "description": "夜间光线不足，盲道连续，未见明显占用或破损"
+      }
+    },
+    {
+      "provider": "qwen",
+      "model": "qwen3.5-flash",
+      "host": "dashscope.aliyuncs.com",
+      "latency_s": 6.33,
+      "prompt_tokens": 1583,
+      "completion_tokens": 381,
+      "content": "{\"has_obstacle\": false, \"confidence\": 0.8, \"type_code\": \"E99\", \"severity\": 0, \"description\": \"盲道连续且畅通，未见明显障碍物\"}",
+      "run": 2,
+      "no_thinking": false,
+      "schema_problems": [
+        "severity 不在 1–5"
+      ],
+      "parsed": {
+        "has_obstacle": false,
+        "confidence": 0.8,
+        "type_code": "E99",
+        "severity": 1,
+        "description": "盲道连续且畅通，未见明显障碍物"
+      }
+    }
+  ]
+}

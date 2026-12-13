@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>实验一评测集标注</title>
+<style>
+  body { margin: 0; font-family: system-ui, "Microsoft YaHei", sans-serif; color: #0b0b0b; background: #f2f3f5; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 16px; background: #fff;
+           border-bottom: 1px solid #e1e4ea; }
+  header .progress { font-weight: 600; font-size: 16px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 16px; padding: 16px;
+         height: calc(100vh - 58px); box-sizing: border-box; }
+  .photo { display: flex; align-items: center; justify-content: center; background: #1e1e1e; border-radius: 12px;
+           overflow: hidden; }
+  .photo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .panel { overflow-y: auto; background: #fff; border-radius: 12px; padding: 14px 16px; }
+  .suggest { background: #eef4fc; border-left: 4px solid #1c5cab; border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+  .cat { margin: 10px 0 4px; font-size: 13px; color: #52514e; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button { font: inherit; font-size: 14px; border: 1px solid #c9ced8; background: #fff; border-radius: 8px;
+           padding: 6px 8px; cursor: pointer; text-align: left; color: #0b0b0b; }
+  button:focus-visible { outline: 3px solid #a44a00; }
+  button.sel { background: #1c5cab; color: #fff; border-color: #1c5cab; }
+  button.invalid { grid-column: span 2; }
+  button:disabled { opacity: .4; cursor: default; }
+  .sev { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .sev button { text-align: center; }
+  .save { width: 100%; margin-top: 14px; padding: 12px; font-size: 17px; font-weight: 600; background: #1c5cab;
+          color: #fff; text-align: center; border: none; }
+  .muted { color: #52514e; font-size: 13px; }
+  .saved { color: #006300; font-size: 13px; margin-top: 8px; min-height: 18px; }
+  .error { color: #b42318; }
+  .anchor { background: #f6f7f9; border-radius: 6px; padding: 6px 10px; margin-top: 6px; font-size: 13px; line-height: 1.5; }
+  .ag { background: #f5f0fb; border-left: 4px solid #6b3fa0; border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+  /* 窗口窄（如 Claude 桌面版的浏览器面板）时上下排：照片在上 */
+  @media (max-width: 1000px) {
+    main { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .photo { height: 55vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="progress" id="progress">加载中…</span>
+  <button id="prev">← 上一张</button>
+  <button id="next">下一张 →</button>
+  <button id="todo">跳到下一张没标的</button>
+  <button id="guide">标注规则和样例</button>
+  <span class="muted">回车：保存并下一张　I：无效　1–5：严重度　←/→：翻页</span>
+</header>
+<main>
+  <div class="photo"><img id="img" alt="待标注的照片"></div>
+  <div class="panel">
+    <div class="muted" id="meta"></div>
+    <div class="suggest" id="suggest"></div>
+    <div class="ag" id="ag" hidden></div>
+    <div id="types"></div>
+    <div class="cat">严重度（选类别时自动填默认值，可改）</div>
+    <div class="sev" id="sev"></div>
+    <div class="anchor" id="anchor" hidden></div>
+    <div class="cat">备注（可不填，比如“看不清”“有两种问题”）</div>
+    <input id="note" style="width:100%;box-sizing:border-box;padding:6px;font:inherit" maxlength="200">
+    <button class="save" id="save">保存并下一张（回车）</button>
+    <div class="saved" id="savedInfo"></div>
+  </div>
+</main>
+<script>
+const INVALID = 'INVALID'
+let items = [], labels = {}, tax = null, idx = 0, blind = false
+let anchors = {}, ag = {}
+const agViewed = {}  // 这张图点开看过 Antigravity 的意见没有（记进标注记录）
+let sel = { code: '', severity: 0 }
+const $ = (id) => document.getElementById(id)
+const typeOf = (code) => tax.types.find((t) => t.code === code)
+const nameOf = (code) => code === INVALID ? '无效：正常路面，或不是无障碍问题' : `${code} ${typeOf(code)?.name ?? ''}`
+
+function progress() {
+  const done = items.filter((r) => labels[r.id]).length
+  const by = (s) => `${items.filter((r) => r.split === s && labels[r.id]).length}/${items.filter((r) => r.split === s).length}`
+  $('progress').textContent = blind
+    ? `重标（不看预标签和第一次的标签）：已标 ${done} / ${items.length}`
+    : `已标 ${done} / ${items.length}（测试集 ${by('test')}，校准集 ${by('calib')}）`
+}
+
+function renderTypes() {
+  const box = $('types')
+  box.innerHTML = ''
+  for (const c of tax.categories) {
+    const head = document.createElement('div')
+    head.className = 'cat'
+    head.textContent = `${c.code} ${c.name}`
+    box.appendChild(head)
+    const grid = document.createElement('div')
+    grid.className = 'grid'
+    for (const t of tax.types.filter((x) => x.category === c.code)) {
+      const b = document.createElement('button')
+      b.textContent = `${t.code} ${t.name}`
+      b.title = t.example
+      b.dataset.code = t.code
+      b.onclick = () => choose(t.code)
+      grid.appendChild(b)
+    }
+    box.appendChild(grid)
+  }
+  const grid = document.createElement('div')
+  grid.className = 'grid'
+  grid.style.marginTop = '10px'
+  const b = document.createElement('button')
+  b.className = 'invalid'
+  b.textContent = 'I　无效：正常路面，或不是无障碍问题'
+  b.dataset.code = INVALID
+  b.onclick = () => choose(INVALID)
+  grid.appendChild(b)
+  box.appendChild(grid)
+
+  const sev = $('sev')
+  sev.innerHTML = ''
+  for (const s of tax.severityLevels) {
+    const b = document.createElement('button')
+    b.textContent = `${s.level} ${s.name}`
+    b.title = s.description
+    b.dataset.level = s.level
+    b.onclick = () => { if (sel.code !== INVALID) { sel.severity = s.level; paint() } }
+    sev.appendChild(b)
+  }
+}
+
+function paint() {
+  for (const b of document.querySelectorAll('#types button')) b.classList.toggle('sel', b.dataset.code === sel.code)
+  for (const b of document.querySelectorAll('#sev button')) {
+    b.classList.toggle('sel', Number(b.dataset.level) === sel.severity)
+    b.disabled = sel.code === INVALID
+  }
+  const a = sel.code && sel.code !== INVALID ? anchors[sel.code] : ''
+  $('anchor').hidden = !a
+  $('anchor').textContent = a ? `这一类的严重度怎么定（规则 5.2）：${a}` : ''
+}
+
+function showAg(r) {
+  const box = $('ag')
+  const s = ag[r.id]
+  box.hidden = blind || !s
+  box.innerHTML = ''
+  if (box.hidden) return
+  if (!agViewed[r.id] && !labels[r.id]?.ag_viewed) {
+    const b = document.createElement('button')
+    b.textContent = '看 Antigravity 的意见（建议先自己判断）'
+    b.onclick = () => { agViewed[r.id] = true; showAg(r) }
+    box.appendChild(b)
+    return
+  }
+  agViewed[r.id] = true
+  const t1 = document.createElement('div')
+  t1.textContent = `Antigravity：${nameOf(s.code)}${s.code === INVALID ? '' : `，严重度 ${s.severity}`}${s.confidence ? `（把握：${s.confidence}）` : ''}`
+  const t2 = document.createElement('div')
+  t2.className = 'muted'
+  t2.textContent = s.reason
+  box.append(t1, t2)
+}
+
+async function refreshAg(r) {
+  if (blind || ag[r.id]) { showAg(r); return }
+  try { ag = await (await fetch('/api/prelabels')).json() } catch (e) { /* 没有也不影响标注 */ }
+  if (items[idx] === r) showAg(r)
+}
+
+function choose(code) {
+  if (code !== sel.code) sel.severity = code === INVALID ? 0 : (typeOf(code)?.defaultSeverity ?? 3)
+  sel.code = code
+  paint()
+}
+
+function show(i) {
+  idx = Math.max(0, Math.min(items.length - 1, i))
+  const r = items[idx]
+  $('img').src = `/img/${encodeURIComponent(r.id)}`
+  $('meta').textContent = `第 ${idx + 1} / ${items.length} 张 · 编号 ${r.id}`
+    + (blind ? '' : ` · ${r.split === 'test' ? '测试集' : '校准集'} · WOTR 原标注：${r.wotr_objects}`)
+  $('suggest').innerHTML = ''
+  $('suggest').hidden = blind
+  if (!blind) {
+    const s1 = document.createElement('div')
+    s1.textContent = `预标签：${nameOf(r.suggest_code)}`
+    const s2 = document.createElement('div')
+    s2.className = 'muted'
+    s2.textContent = `依据（WOTR 人工标注框）：${r.reason}。不对就改。`
+    $('suggest').append(s1, s2)
+  }
+  const saved = labels[r.id]
+  if (saved) {
+    sel = { code: saved.code, severity: saved.severity }
+    $('note').value = saved.note ?? ''
+    $('savedInfo').textContent = `已保存：${nameOf(saved.code)}${saved.code === INVALID ? '' : `，严重度 ${saved.severity}`}`
+  } else {
+    sel = { code: '', severity: 0 }
+    if (!blind) choose(r.suggest_code)
+    $('note').value = ''
+    $('savedInfo').textContent = ''
+  }
+  paint()
+  progress()
+  refreshAg(r)
+}
+
+async function save() {
+  const r = items[idx]
+  if (!sel.code) return
+  const body = {
+    id: r.id, code: sel.code, severity: sel.severity, note: $('note').value, suggest_code: r.suggest_code,
+    ag_viewed: !!agViewed[r.id] || !!labels[r.id]?.ag_viewed, ag_code: ag[r.id]?.code ?? ''
+  }
+  const res = await fetch('/api/label', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const data = await res.json()
+  if (!res.ok) {
+    $('savedInfo').innerHTML = `<span class="error">${data.error ?? '保存失败'}</span>`
+    return
+  }
+  labels[r.id] = { ...body, valid: sel.code !== INVALID }
+  const next = items.findIndex((x, j) => j > idx && !labels[x.id])
+  show(next >= 0 ? next : Math.min(idx + 1, items.length - 1))
+}
+
+document.addEventListener('keydown', (e) => {
+  const typing = document.activeElement === $('note')
+  if (e.key === 'Enter') { e.preventDefault(); save(); return }
+  if (typing) return
+  if (e.key === 'ArrowLeft') show(idx - 1)
+  else if (e.key === 'ArrowRight') show(idx + 1)
+  else if (e.key === 'i' || e.key === 'I') choose(INVALID)
+  else if (/^[1-5]$/.test(e.key) && sel.code !== INVALID) { sel.severity = Number(e.key); paint() }
+})
+$('prev').onclick = () => show(idx - 1)
+$('next').onclick = () => show(idx + 1)
+$('todo').onclick = () => { const j = items.findIndex((x) => !labels[x.id]); show(j >= 0 ? j : idx) }
+$('save').onclick = save
+$('guide').onclick = () => window.open('/guide', '_blank')
+
+fetch('/api/items').then((r) => r.json()).then((d) => {
+  items = d.items
+  labels = d.labels
+  tax = d.taxonomy
+  blind = d.blind
+  ag = d.ag ?? {}
+  renderTypes()
+  const first = items.findIndex((x) => !labels[x.id])
+  show(first >= 0 ? first : 0)
+  fetch('/api/guide').then((r) => r.json()).then((g) => { anchors = g.anchors; paint() }).catch(() => {})
+})
+</script>
+</body>
+</html>

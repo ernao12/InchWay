@@ -1,5 +1,11 @@
 {
   "src": [
-    "pages/Index"
+    "pages/Index",
+    "pages/Travel",
+    "pages/HelpCall",
+    "pages/Settings",
+    "pages/TactileGuide",
+    "pages/TrafficLight",
+    "pages/ProbePage"
   ]
 }

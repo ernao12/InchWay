@@ -1,0 +1,56 @@
+{
+  "images": 739,
+  "missing": 0,
+  "per_class": {
+    "RED": 226,
+    "GREEN": 329,
+    "BLANK": 130,
+    "NONE": 54
+  },
+  "confusion": {
+    "RED": {
+      "RED": 65,
+      "GREEN": 2,
+      "UNKNOWN": 90,
+      "NO_BOX": 69
+    },
+    "GREEN": {
+      "RED": 2,
+      "GREEN": 58,
+      "UNKNOWN": 129,
+      "NO_BOX": 140
+    },
+    "BLANK": {
+      "RED": 5,
+      "GREEN": 17,
+      "UNKNOWN": 53,
+      "NO_BOX": 55
+    },
+    "NONE": {
+      "RED": 1,
+      "GREEN": 1,
+      "UNKNOWN": 1,
+      "NO_BOX": 51
+    }
+  },
+  "red": {
+    "precision": 0.9559,
+    "recall": 0.2876
+  },
+  "green": {
+    "precision": 0.9508,
+    "recall": 0.1763
+  },
+  "false_alarm_on_no_light": 0.037,
+  "red_called_green": 2,
+  "green_called_red": 2,
+  "decided_share_on_lights": 0.2288,
+  "pc_cpu_ms_median": 48.8,
+  "onnx": "traffic_det_eval640.onnx",
+  "input_hw": [
+    640,
+    640
+  ],
+  "rotate": 0,
+  "note": "单张图、无多帧投票；BLANK（倒计时屏没亮）不计入精确率和召回率"
+}

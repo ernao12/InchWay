@@ -1,0 +1,9 @@
+# 运行时依赖（版本固定，2026-11 检索的 PyPI 最新版；国内构建用 --build-arg PIP_INDEX_URL 换镜像）
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+pydantic==2.14.4
+openai==3.60.0
+pillow==13.0.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95

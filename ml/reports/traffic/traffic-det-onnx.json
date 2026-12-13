@@ -1,0 +1,34 @@
+{
+  "file": "traffic_det.onnx",
+  "bytes": 10629771,
+  "sha256": "2309cca111e8a1b2a2909049d344f8b6b354558c8b5fdd7c2d465c51b53fc718",
+  "inputs": [
+    {
+      "name": "images",
+      "shape": [
+        1,
+        3,
+        480,
+        288
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "shape": [
+        1,
+        84,
+        2835
+      ]
+    }
+  ],
+  "pc_cpu_ms_median": 14.8,
+  "pc_cpu_threads": 2,
+  "weights": "yolo11n.pt",
+  "imgsz_hw": [
+    480,
+    288
+  ],
+  "opset": 12
+}

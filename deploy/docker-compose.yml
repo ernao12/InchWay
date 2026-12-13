@@ -63,8 +63,8 @@ services:
       # 仅用于本机开发：跳过 RustFS 对独立数据盘的检查
       RUSTFS_UNSAFE_BYPASS_DISK_CHECK: "true"
     ports:
-      - "127.0.0.1:${S3_API_PORT:-9000}:9000"      # S3 接口
-      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"  # 网页控制台
+      - "127.0.0.1:${S3_API_PORT:-19000}:9000"      # S3 接口
+      - "127.0.0.1:${S3_CONSOLE_PORT:-19001}:9001"  # 网页控制台
     volumes:
       - s3data:/data
     healthcheck:
@@ -74,13 +74,23 @@ services:
       retries: 5
       start_period: 30s
 
-  # ---- W2 加入：应用服务（对应目录建好后取消注释） ----
-  # ai-service:
-  #   build: ../ai-service
-  #   env_file: .env
-  #   depends_on:
-  #     rustfs: { condition: service_healthy }
-  #   ports: ["127.0.0.1:8000:8000"]
+  # ---- W2 加入：应用服务 ----
+  # Python AI 服务：识别 + 人脸打码 + pHash。构建上下文是仓库根目录（要用共用的 prompts/）
+  ai-service:
+    build:
+      context: ..
+      dockerfile: ai-service/Dockerfile
+      target: runtime
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    env_file: .env                     # 大模型地址、密钥、模型名（QWEN_*、GLM_*、DOUBAO_*、AI_DEFAULT_PROVIDER）
+    environment:
+      AI_SERVICE_MOCK: ${AI_SERVICE_MOCK:-false}   # true 时不调用大模型，返回固定结果
+    ports:
+      - "127.0.0.1:${AI_SERVICE_PORT:-18000}:8000"
+    restart: unless-stopped
+
+  # 下面两个服务在对应目录建好后取消注释
   #
   # backend:
   #   build: ../backend
@@ -89,7 +99,7 @@ services:
   #     postgres: { condition: service_healthy }
   #     redis: { condition: service_healthy }
   #     rustfs: { condition: service_healthy }
-  #   ports: ["127.0.0.1:8080:8080"]
+  #   ports: ["127.0.0.1:18080:18080"]
   #
   # nginx:                      # 唯一对局域网开放的入口：手机和模拟器通过它访问
   #   image: nginx:1.27-alpine

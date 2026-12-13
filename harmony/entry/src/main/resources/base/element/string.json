@@ -31,6 +31,10 @@
     {
       "name": "reason_location",
       "value": "用于提醒你前方的障碍，并规划无障碍路线"
+    },
+    {
+      "name": "reason_camera",
+      "value": "盲道引导时识别前方的盲道，画面只在手机上处理，不上传、不保存"
     }
   ]
 }

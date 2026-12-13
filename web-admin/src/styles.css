@@ -1,0 +1,108 @@
+:root {
+  color-scheme: light;
+  --iw-text: #1f2329;
+  --iw-muted: #5c6370;
+  --iw-bg: #f5f6f8;
+  --iw-border: #e4e7ed;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    sans-serif;
+  color: var(--iw-text);
+  background: var(--iw-bg);
+}
+
+/* 键盘用户跳过侧边栏 */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 3000;
+  padding: 8px 12px;
+  background: #fff;
+  color: var(--el-color-primary);
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
+
+/* 地图上的事件图标（高德 Marker 的 content） */
+.iw-marker {
+  line-height: 0;
+  cursor: pointer;
+}
+
+.iw-marker svg {
+  display: block;
+}
+
+.iw-marker:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+
+.iw-popup strong {
+  font-size: 14px;
+}
+
+.iw-popup ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.iw-popup li {
+  line-height: 1.7;
+}
+
+.iw-popup small {
+  color: var(--iw-muted);
+}
+
+/* 只给读屏软件看的文字 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
+ * 状态、原因标签：文字用正文色保证对比度（Element Plus 浅色标签的灰字、橙字对比度不到 4.5:1），
+ * 颜色只放在左侧小圆点上，而且总配文字，不单独表达含义。用法：<span class="iw-chip" :style="{ '--chip-color': 色值 }">文字</span>
+ */
+.iw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: #f0f2f5;
+  color: var(--iw-text);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.iw-chip::before {
+  content: '';
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-color, #8f959e);
+}

@@ -1,0 +1,72 @@
+{
+  "easycom": {
+    "autoscan": true,
+    "custom": {
+      "^wd-(.*)": "wot-design-uni/components/wd-$1/wd-$1.vue"
+    }
+  },
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "寸步无碍"
+      }
+    },
+    {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "登录"
+      }
+    },
+    {
+      "path": "pages/report/create",
+      "style": {
+        "navigationBarTitleText": "随手拍"
+      }
+    },
+    {
+      "path": "pages/event/detail",
+      "style": {
+        "navigationBarTitleText": "障碍详情"
+      }
+    },
+    {
+      "path": "pages/route/plan",
+      "style": {
+        "navigationBarTitleText": "无障碍路线"
+      }
+    },
+    {
+      "path": "pages/volunteer/apply",
+      "style": {
+        "navigationBarTitleText": "成为志愿者"
+      }
+    },
+    {
+      "path": "pages/volunteer/home",
+      "style": {
+        "navigationBarTitleText": "志愿者模式"
+      }
+    },
+    {
+      "path": "pages/report/mine",
+      "style": {
+        "navigationBarTitleText": "我的上报",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/report/detail",
+      "style": {
+        "navigationBarTitleText": "上报进度",
+        "enablePullDownRefresh": true
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "寸步无碍",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "backgroundColor": "#F5F6F8"
+  }
+}

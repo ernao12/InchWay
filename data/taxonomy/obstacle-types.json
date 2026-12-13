@@ -1,0 +1,228 @@
+{
+  "version": "1.0",
+  "source": "docs/00-软件开发计划.md §3.3",
+  "severityLevels": [
+    { "level": 1, "name": "提示", "description": "轻度提醒，一般不影响正常通行" },
+    { "level": 2, "name": "不便", "description": "造成一定通行或使用不便，一般无需绕行" },
+    { "level": 3, "name": "阻碍", "description": "部分人群需要绕行" },
+    { "level": 4, "name": "阻断", "description": "特定画像无法通行" },
+    { "level": 5, "name": "危险", "description": "有人身安全风险" }
+  ],
+  "profiles": [
+    { "code": "WC_M", "name": "手动轮椅" },
+    { "code": "WC_E", "name": "电动轮椅" },
+    { "code": "STR", "name": "婴儿车" },
+    { "code": "LUG", "name": "拉杆箱/重物" },
+    { "code": "VI", "name": "视障" },
+    { "code": "ELD", "name": "老年/助行器" }
+  ],
+  "categories": [
+    { "code": "A", "name": "盲道类" },
+    { "code": "B", "name": "坡道与高差类" },
+    { "code": "C", "name": "通行空间类" },
+    { "code": "D", "name": "设施状态类" },
+    { "code": "E", "name": "其他" }
+  ],
+  "types": [
+    {
+      "code": "A01",
+      "category": "A",
+      "name": "盲道被车辆占压",
+      "example": "共享单车、电动车停在盲道上",
+      "defaultSeverity": 3,
+      "halfLifeHours": 2,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1.5, "WC_E": 1.5, "STR": 1.3, "LUG": 1.2, "VI": 3, "ELD": 1.2 }
+    },
+    {
+      "code": "A02",
+      "category": "A",
+      "name": "盲道被摊位或杂物占用",
+      "example": "摊位、垃圾桶、快递堆放",
+      "defaultSeverity": 3,
+      "halfLifeHours": 12,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1.5, "WC_E": 1.5, "STR": 1.3, "LUG": 1.2, "VI": 3, "ELD": 1.2 }
+    },
+    {
+      "code": "A03",
+      "category": "A",
+      "name": "盲道中断或缺失",
+      "example": "断头盲道、路口不衔接",
+      "defaultSeverity": 3,
+      "halfLifeHours": null,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1, "WC_E": 1, "STR": 1, "LUG": 1, "VI": 2.5, "ELD": 1 }
+    },
+    {
+      "code": "A04",
+      "category": "A",
+      "name": "盲道破损或松动",
+      "example": "砖块缺失、翘起",
+      "defaultSeverity": 2,
+      "halfLifeHours": 720,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1.2, "WC_E": 1.1, "STR": 1.2, "LUG": 1.2, "VI": 2, "ELD": 1.5 }
+    },
+    {
+      "code": "A05",
+      "category": "A",
+      "name": "盲道导向错误",
+      "example": "通向树池、电线杆、墙体",
+      "defaultSeverity": 4,
+      "halfLifeHours": null,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1, "WC_E": 1, "STR": 1, "LUG": 1, "VI": 4, "ELD": 1 }
+    },
+    {
+      "code": "B01",
+      "category": "B",
+      "name": "缘石坡道缺失",
+      "example": "路口只有路缘石台阶",
+      "defaultSeverity": 4,
+      "halfLifeHours": null,
+      "affectsRouting": true,
+      "effects": { "WC_M": "BLOCK", "WC_E": "BLOCK", "STR": 3, "LUG": 2, "VI": 1, "ELD": 2 }
+    },
+    {
+      "code": "B02",
+      "category": "B",
+      "name": "坡道坡度超标",
+      "example": "实测陡于 1:12",
+      "defaultSeverity": 3,
+      "halfLifeHours": null,
+      "affectsRouting": true,
+      "effects": { "WC_M": "SLOPE_RULE", "WC_E": 1.5, "STR": 1.5, "LUG": 1.3, "VI": 1, "ELD": 1.5 }
+    },
+    {
+      "code": "B03",
+      "category": "B",
+      "name": "坡口高差过大",
+      "example": "坡道与车行道之间有明显台阶",
+      "defaultSeverity": 3,
+      "halfLifeHours": null,
+      "affectsRouting": true,
+      "effects": { "WC_M": 3, "WC_E": 2, "STR": 1.5, "LUG": 1.5, "VI": 1, "ELD": 1.5 }
+    },
+    {
+      "code": "B04",
+      "category": "B",
+      "name": "坡道被阻挡",
+      "example": "车辆或杂物堵住坡道口",
+      "defaultSeverity": 4,
+      "halfLifeHours": 3,
+      "affectsRouting": true,
+      "effects": { "WC_M": "BLOCK", "WC_E": "BLOCK", "STR": 3, "LUG": 2, "VI": 1.5, "ELD": 1.5 }
+    },
+    {
+      "code": "B05",
+      "category": "B",
+      "name": "台阶无替代坡道",
+      "example": "只有台阶，没有坡道或电梯",
+      "defaultSeverity": 4,
+      "halfLifeHours": null,
+      "affectsRouting": true,
+      "effects": { "WC_M": "BLOCK", "WC_E": "BLOCK", "STR": 3, "LUG": 2.5, "VI": 1.2, "ELD": 2 }
+    },
+    {
+      "code": "C01",
+      "category": "C",
+      "name": "人行道被占、净宽不足",
+      "example": "机动车违停、店铺外摆占道",
+      "defaultSeverity": 3,
+      "halfLifeHours": 6,
+      "affectsRouting": true,
+      "effects": { "WC_M": 2, "WC_E": 2, "STR": 1.8, "LUG": 1.5, "VI": 2, "ELD": 1.5 }
+    },
+    {
+      "code": "C02",
+      "category": "C",
+      "name": "施工围挡或临时封闭",
+      "example": "道路施工",
+      "defaultSeverity": 4,
+      "halfLifeHours": 168,
+      "affectsRouting": true,
+      "effects": { "WC_M": "BLOCK", "WC_E": "BLOCK", "STR": "BLOCK", "LUG": "BLOCK", "VI": "BLOCK", "ELD": "BLOCK" }
+    },
+    {
+      "code": "C03",
+      "category": "C",
+      "name": "路面坑洼、井盖缺失或松动",
+      "example": "坑洞、井盖",
+      "defaultSeverity": 5,
+      "halfLifeHours": 168,
+      "affectsRouting": true,
+      "effects": { "WC_M": 3, "WC_E": 2, "STR": 2, "LUG": 1.5, "VI": 3, "ELD": 2 }
+    },
+    {
+      "code": "C04",
+      "category": "C",
+      "name": "积水、结冰、湿滑",
+      "example": "雨后、冬季",
+      "defaultSeverity": 3,
+      "halfLifeHours": 3,
+      "affectsRouting": true,
+      "effects": { "WC_M": 2, "WC_E": 1.5, "STR": 1.5, "LUG": 1.3, "VI": 2, "ELD": 2.5 }
+    },
+    {
+      "code": "C05",
+      "category": "C",
+      "name": "悬空或低矮障碍",
+      "example": "树枝、广告牌下沿低于 2 m",
+      "defaultSeverity": 4,
+      "halfLifeHours": 168,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1, "WC_E": 1, "STR": 1, "LUG": 1, "VI": 4, "ELD": 1.2 }
+    },
+    {
+      "code": "D01",
+      "category": "D",
+      "name": "无障碍电梯停用或检修",
+      "example": "地铁站、天桥电梯",
+      "defaultSeverity": 4,
+      "halfLifeHours": 24,
+      "affectsRouting": true,
+      "effects": { "WC_M": "BLOCK", "WC_E": "BLOCK", "STR": 5, "LUG": 4, "VI": 1, "ELD": 3 }
+    },
+    {
+      "code": "D02",
+      "category": "D",
+      "name": "无障碍卫生间不可用",
+      "example": "锁闭、挪作他用",
+      "defaultSeverity": 2,
+      "halfLifeHours": 168,
+      "affectsRouting": false,
+      "effects": { "WC_M": 1, "WC_E": 1, "STR": 1, "LUG": 1, "VI": 1, "ELD": 1 }
+    },
+    {
+      "code": "D03",
+      "category": "D",
+      "name": "过街提示音装置故障",
+      "example": "盲人过街提示音不响",
+      "defaultSeverity": 3,
+      "halfLifeHours": 336,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1, "WC_E": 1, "STR": 1, "LUG": 1, "VI": 2, "ELD": 1 }
+    },
+    {
+      "code": "D04",
+      "category": "D",
+      "name": "扶手缺失或损坏",
+      "example": "坡道、台阶扶手",
+      "defaultSeverity": 2,
+      "halfLifeHours": 720,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1.2, "WC_E": 1, "STR": 1, "LUG": 1, "VI": 1.5, "ELD": 2 }
+    },
+    {
+      "code": "E99",
+      "category": "E",
+      "name": "其他（需人工判定）",
+      "example": "—",
+      "defaultSeverity": 2,
+      "halfLifeHours": 72,
+      "affectsRouting": true,
+      "effects": { "WC_M": 1.2, "WC_E": 1.2, "STR": 1.2, "LUG": 1.2, "VI": 1.2, "ELD": 1.2 }
+    }
+  ]
+}

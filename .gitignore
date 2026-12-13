@@ -16,6 +16,8 @@ desktop.ini
 
 # ===== Java（backend） =====
 target/
+# jqwik 记录失败样本的本地文件
+.jqwik-database
 *.class
 hs_err_pid*
 
@@ -54,6 +56,7 @@ ml/**/weights/
 ml/**/datasets/
 data/raw/
 data/videos/
+data/pilot/osm/
 *.pt
 *.pth
 *.onnx
@@ -62,6 +65,11 @@ data/videos/
 *.safetensors
 *.mp4
 *.mov
+# 实拍视频抽出的帧、缓存和中间结果（ml/tactile/eval_field.py 生成，只在本机）
+/build/
+harmony/entry/src/main/resources/rawfile/tactile/
+# 红绿灯回放片段（PTL 数据集的照片，只在本机测试，ml/traffic/make_clip.py 生成）
+harmony/entry/src/main/resources/rawfile/traffic/
 
 # ===== 日志 =====
 *.log

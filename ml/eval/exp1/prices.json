@@ -1,0 +1,28 @@
+{
+  "currency": "CNY",
+  "unit": "元/百万 token",
+  "note": "按量付费的公开单价，只取本实验用得到的那一档（单次输入两千 token 左右）；实际花费以各平台账单为准",
+  "models": {
+    "qwen3.5-flash": {
+      "input": 0.2,
+      "output": 2.0,
+      "tier": "单次输入 ≤ 128K",
+      "source": "阿里云百炼模型价格页 help.aliyun.com/zh/model-studio/model-pricing（华北2 北京，页面更新时间 2026-12-11）",
+      "checked": "2026-12-11"
+    },
+    "glm-4.6v": {
+      "input": 1.0,
+      "output": 3.0,
+      "tier": "输入 [0, 32K)",
+      "source": "智谱开放平台价格页 bigmodel.cn/pricing（同页写明 glm-4.6v-flash 免费）",
+      "checked": "2026-12-11"
+    },
+    "doubao-seed-2-0-lite-260428": {
+      "input": 0.6,
+      "output": 3.6,
+      "tier": "2.0 系列价格是区间，按最低一档",
+      "source": "火山方舟模型广场（负责人 2026-12-06 截图，见 docs/spikes/S5-大模型接入.md）",
+      "checked": "2026-12-06"
+    }
+  }
+}
