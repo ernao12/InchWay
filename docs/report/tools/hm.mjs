@@ -70,7 +70,9 @@ async function input(label, value, { secret = false } = {}) {
   const n = Math.max(field.text.length, 1) + 2;
   for (let i = 0; i < n; i++) shell('uitest uiInput keyEvent 2055'); // 2055 = 退格
   for (let i = 0; i < n; i++) shell('uitest uiInput keyEvent 2071'); // 2071 = 向后删除
-  shell(`uitest uiInput inputText ${field.cx} ${field.cy} ${value}`);
+  // 往已经获得焦点的输入框里输入，不按坐标输入：输入框靠下时弹出的键盘会盖住它，
+  // 按坐标输入会先点到键盘上的键（数字键盘点到“5”，号码前面多了一位）
+  shell(`uitest uiInput text ${value}`);
   await sleep(500);
   if (!secret) console.log(`  已填 ${label}`);
 }

@@ -133,6 +133,32 @@ export default function replayAlertTest() {
       expect(distanceOf(first, 4) > FAR_M_WC - STEP_M).assertTrue();
     });
 
+    it('demoTrackMatchesEmulatorRun', 0, () => {
+      // FR-H09 的验收“回放轨迹能驱动预警，结果与同轨迹的单元测试一致”，也是 TC-M11-15“改了第一次提醒距离，
+      // 下一条播报就按新距离”：12-12 在模拟器上用同一条演示轨迹、测试库里东经 116.3972 处的 A01（严重度 3，ACTIVE）、
+      // 第一次提醒距离 45 米回放，出行页先后显示下面两句。这里用同样的输入，逐字比对
+      const h: Hazard = {
+        id: 1, typeCode: 'A01', typeName: '盲道被车辆占压', severity: 3, status: 'ACTIVE', lng: 116.3972, lat: LAT0
+      };
+      const engine: AlertEngine = new AlertEngine('VI', { effects: viEffects(), farRangeM: 45 });
+      const tracker: HeadingTracker = new HeadingTracker();
+      const points: TrackPoint[] = demoTrack();
+      const texts: string[] = [];
+      for (let t: number = 0; ; t++) {
+        const raw: Fix | null = interpolate(points, t);
+        if (raw === null) {
+          break;
+        }
+        const alert: Alert | null = engine.onFix(tracker.track(raw), [h]);
+        if (alert !== null) {
+          texts.push(alert.text);
+        }
+      }
+      expect(texts.length).assertEqual(2);
+      expect(texts[0]).assertEqual('盲道被车辆占压，前方约 45 米');
+      expect(texts[1]).assertEqual('注意，盲道被车辆占压，9 米');
+    });
+
     it('turnTrackVisuallyImpaired', 0, () => {
       const hazards: Hazard[] = [
         hazard(11, 'A01', '盲道被车辆占压', 3, 'ACTIVE', 120, 60),
