@@ -3132,7 +3132,7 @@
           },
           "avoidedEvents": {
             "type": "array",
-            "description": "最短路上会遇到、画像路线避开了的障碍",
+            "description": "最短路上会遇到、画像路线避开了的障碍；画像路线走不通时为空（最短路上的障碍见 shortest.events）",
             "items": {
               "$ref": "#/components/schemas/RouteEvent"
             }
