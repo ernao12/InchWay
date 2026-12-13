@@ -487,7 +487,9 @@ public class FusionSim {
 
     /**
      * B1 计数阈值：最近 TTL 内 ≥ k 个不同的人上报或确认就生效；B2 多数投票：最近 TTL 内上报和确认多于否认就生效；
-     * B3 只看 AI：最近 TTL 内有一条上报的（校准后）AI 概率 ≥ θ 就生效。都不看信誉，到期即失效（固定存活时间）。
+     * B3 只看 AI：最近 TTL 内有一条上报的 AI 自报概率（不校准）≥ θ 就生效，相当于“模型说有障碍就算”：
+     * 校准后的 a 去掉了校准集的基准率，是给融合当似然比用的，不能直接拿阈值判断（千问校准后最高只有 0.62）。
+     * 都不看信誉，到期即失效（固定存活时间）。
      */
     static final class Baseline implements Method {
         final Stats stats = new Stats();
@@ -577,7 +579,7 @@ public class FusionSim {
             if (!live(site)) {
                 stats.events++;
             }
-            vote(t, site, 1, aiCal, user);
+            vote(t, site, 1, aiRaw, user);
         }
 
         @Override

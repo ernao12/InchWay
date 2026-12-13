@@ -17,7 +17,8 @@
       一半用别处真实障碍的照片（AI 概率从正样本里抽），一半用普通路面照片（从负样本里抽）；
       路过真实障碍时否认，路过假的或已经消失的障碍时确认。
     - AI 概率从实验一测试集里该模型的预测抽样（--ai 指定 exp1_report.py 输出的 exp1-predictions.csv）：
-      真实障碍的照片从人工标为有效的图里抽，路面照片从人工标为无效的图里抽，校准前、校准后成对抽；
+      真实障碍的照片从人工标为有效的图里抽，路面照片从人工标为无效的图里抽，校准前（prob_raw）和
+      给融合用的校准值（prob_fuse，去掉了校准集的基准率，和后端校准表的 y 一致）成对抽；
       调用失败的不抽（线上识别失败的上报先进复核队列，不参与自动融合）。
     - 女巫攻击（--sybil-per-day）：一个人每次新注册 8 个账号，1 小时内用同一张真实障碍照片在同一处各报一次
       （每次都是新账号，信誉学不到）。
@@ -87,7 +88,7 @@ def ai_pools(path: str, model: str) -> dict[str, np.ndarray]:
             if r["model"] != model or r["split"] != "test":
                 continue
             if r["prob_raw"]:
-                (neg if r["gt_code"] == "INVALID" else pos).append((float(r["prob_raw"]), float(r["prob_cal"])))
+                (neg if r["gt_code"] == "INVALID" else pos).append((float(r["prob_raw"]), float(r["prob_fuse"])))
     if not pos or not neg:
         raise SystemExit(f"{path} 里没有 {model} 在测试集上的正负样本")
     return {"pos": np.array(pos), "neg": np.array(neg)}

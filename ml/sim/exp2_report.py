@@ -178,11 +178,14 @@ def run_world(out_dir: Path, seed: int, m: float, sybil: float, ai: Path, model:
         check=True,
         stdout=subprocess.DEVNULL,
     )
-    methods = ",".join(COMPARE + (() if sybil else ABLATIONS))
-    subprocess.run(["java", "-cp", str(JAR), str(HERE / "FusionSim.java"), str(world), str(out), methods], check=True)
+    methods = COMPARE + (() if sybil else ABLATIONS)
+    subprocess.run(
+        ["java", "-cp", str(JAR), str(HERE / "FusionSim.java"), str(world), str(out), ",".join(methods)], check=True
+    )
     header, truth = read_world(world)
     toggles, stats = read_out(out)
-    res = {name: {**metrics(header, truth, toggles[name]), "stats": stats.get(name)} for name in toggles}
+    # 从没生效过的方法在回放记录里没有行，也要算（召回为 0），不能漏掉
+    res = {name: {**metrics(header, truth, toggles[name]), "stats": stats.get(name)} for name in methods}
     for p in (world, out):
         p.unlink()  # 世界和回放记录可以由种子重新生成，不留
     return res
@@ -261,13 +264,26 @@ def plot_malicious(by_m: dict, path: Path, stamp: str) -> None:
     plt = setup_plot()
     fig, ax = plt.subplots(figsize=(4.6, 2.9))
     xs = [round(m * 100) for m in MALICIOUS]
+    ends = {}
     for n in COMPARE:
         ys = [by_m[m][n]["f1"]["mean"] for m in MALICIOUS]
         lo = [by_m[m][n]["f1"]["min"] for m in MALICIOUS]
         hi = [by_m[m][n]["f1"]["max"] for m in MALICIOUS]
         ax.fill_between(xs, lo, hi, color=COLORS[n], alpha=0.12, lw=0)
         ax.plot(xs, ys, color=COLORS[n], lw=1.8, marker="o", ms=4.5, mec="white", mew=0.8, label=NAMES[n])
-        ax.text(xs[-1] + 1.2, ys[-1], NAMES[n], va="center", fontsize=7, color=TEXT)
+        ends[n] = ys[-1]
+    # 线尾标注：末端的值挨得太近时（如 B1、B2 在 40% 处只差 0.005）向上下两边对称错开，免得字叠在一起
+    order = sorted(ends, key=ends.get)
+    pos = [ends[n] for n in order]
+    gap = 0.055
+    for _ in range(50):
+        for i in range(1, len(pos)):
+            short = gap - (pos[i] - pos[i - 1])
+            if short > 0:
+                pos[i - 1] -= short / 2
+                pos[i] += short / 2
+    for n, y in zip(order, pos, strict=True):
+        ax.text(xs[-1] + 1.2, y, NAMES[n], va="center", fontsize=7, color=TEXT)
     ax.set_xlim(-2, xs[-1] + 16)
     ax.set_ylim(0, 1)
     ax.set_xticks(xs, [f"{x}%" for x in xs])
@@ -290,8 +306,17 @@ def plot_ablation(summary: dict, path: Path, stamp: str) -> None:
     y = np.arange(len(names))[::-1]
     ax.barh(y, vals, height=0.6, color=[COLORS["FULL"] if n == "FULL" else NEUTRAL for n in names], edgecolor="white")
     for yi, v in zip(y, vals, strict=True):
-        ax.text(v + 0.01, yi, f"{v:.3f}", va="center", fontsize=7, color=TEXT)
-    ax.axvline(vals[0], color=COLORS["FULL"], lw=0.8, ls=(0, (3, 2)))
+        ax.text(
+            v + 0.01,
+            yi,
+            f"{v:.3f}",
+            va="center",
+            fontsize=7,
+            color=TEXT,
+            zorder=3,
+            bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.6},
+        )
+    ax.axvline(vals[0], color=COLORS["FULL"], lw=0.8, ls=(0, (3, 2)), zorder=1)
     ax.set_yticks(y, [NAMES[n] for n in names])
     ax.set_xlim(0, 1)
     ax.set_xlabel(f"时间平均 F1（恶意用户 {round(DEFAULT_M * 100)}%，3 个种子平均）")

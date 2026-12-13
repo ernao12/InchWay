@@ -23,6 +23,10 @@
     - JSON 合规率按 S5 的严格检查（s5_probe.strict_problems，跑的时候已记下）；解析成功率按线上的宽松解析。
     - 校准：在校准集上拟合保序回归，在测试集上算 ECE（10 个等宽区间）；
       校准后的概率截到 [0.01, 0.99]（对数几率不能取 0 和 1）。
+    - 给融合用的值（calibration.json 的 y、预测表的 prob_fuse）：融合引擎把 AI 项 logit a 当似然比用
+      （a = 0.5 表示没有信息，类型先验另算）。保序回归给的是校准集上的后验，含校准集里有障碍的比例 π_c
+      （由候选图怎么抽决定，不是线上的比例），所以减掉：a = σ(logit 后验 − logit π_c)，先验只算一次。
+      ECE 和可靠性曲线仍按后验（prob_cal）算。
     - 置信区间：测试集按图有放回抽样 2000 次（三个模型用同一批抽样，可以直接比差值），取 2.5% 和 97.5% 分位。
 
 在 test 环境运行（仓库根目录）：
@@ -38,6 +42,7 @@ import csv
 import json
 import os
 from collections import Counter, defaultdict
+from decimal import ROUND_HALF_UP, Decimal
 from itertools import combinations
 from pathlib import Path
 
@@ -187,9 +192,19 @@ def evaluate(
 
     x_cal, y_cal = xy("calib")
     iso = IsotonicRegression(y_min=0.0, y_max=1.0, increasing=True, out_of_bounds="clip").fit(x_cal, y_cal)
+    base = float(np.mean(y_cal))
+    prior_shift = float(np.log(base / (1 - base)))
+
+    def to_fuse(q: float) -> float:
+        q = float(np.clip(q, *CLIP))
+        return float(np.clip(1 / (1 + np.exp(prior_shift - np.log(q / (1 - q)))), *CLIP))
+
+    posterior = np.clip(iso.y_thresholds_, *CLIP)
     table = {
         "x": [round(float(v), 4) for v in iso.X_thresholds_],
-        "y": [round(float(v), 4) for v in np.clip(iso.y_thresholds_, *CLIP)],
+        "y": [round(to_fuse(v), 4) for v in posterior],
+        "y_posterior": [round(float(v), 4) for v in posterior],
+        "base_rate": round(base, 4),
         "n_calib": len(x_cal),
     }
 
@@ -319,6 +334,7 @@ def evaluate(
                 "pred_severity": "" if severity is None else severity,
                 "prob_raw": "" if prob is None else round(prob, 4),
                 "prob_cal": "" if prob is None else round(calibrate(prob), 4),
+                "prob_fuse": "" if prob is None else round(to_fuse(calibrate(prob)), 4),
                 "correct": int(code == gt[it["id"]]["code"]),
             }
         )
@@ -459,7 +475,10 @@ def plot_confusion(results: list[dict], preds: list[dict], classes: list[str], p
 
 
 def pct(v: float | None) -> str:
-    return "—" if v is None else f"{v:.1%}"
+    # 存的值已四舍五入到 4 位小数，再用二进制浮点格式化会把 0.8235（42/51）显示成 82.3%：按十进制四舍五入
+    if v is None:
+        return "—"
+    return f"{(Decimal(str(v)) * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%"
 
 
 def summary_md(results: list[dict], meta: dict) -> str:
@@ -579,7 +598,12 @@ def main() -> None:
         f.write("\n")
     with open(out / "calibration.json", "w", encoding="utf-8", newline="\n") as f:
         json.dump(
-            {"method": "保序回归（校准集拟合），表外的值取两端，表内线性插值", "clip": CLIP, "models": tables},
+            {
+                "method": "保序回归（校准集拟合），表外的值取两端，表内线性插值；y 是给融合用的值："
+                "去掉校准集里有障碍的比例 base_rate 后的校准概率，a = σ(logit y_posterior − logit base_rate)",
+                "clip": CLIP,
+                "models": tables,
+            },
             f,
             ensure_ascii=False,
             indent=2,

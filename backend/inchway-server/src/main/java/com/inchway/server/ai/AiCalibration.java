@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 /**
  * 置信度校准（规划 §6.1.1 第 4 步，FR-S01）：模型自报的“有障碍”概率普遍偏高，按实验一在校准集上拟合的
  * 保序回归表换成校准概率 a，再写进 obstacle_report.ai_prob、交给融合引擎；ai_result 里仍保留模型的原始值。
+ * 表里的 y 已去掉校准集里有障碍的比例（base_rate）：融合引擎把 logit a 当似然比用，类型先验另算，
+ * 校准集的比例由候选图怎么抽决定，不能带进线上。
  *
  * <p>表在 classpath 的 {@code ai/calibration.json}，格式同 {@code ml/eval/exp1_report.py} 输出的
  * {@code ml/reports/exp1/calibration.json}：每个模型一张表（x 升序、y 单调不减），表内线性插值，表外取两端的值，

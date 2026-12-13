@@ -39,10 +39,18 @@ class AiCalibrationTest {
     }
 
     @Test
-    @DisplayName("仓库里的校准表能读，模型表为空时不校准")
+    @DisplayName("仓库里的校准表能读：实验一评测过的三个模型都有表，模拟 AI 原样返回")
     void bundledTableLoads() {
         AiCalibration c = new AiCalibration(MAPPER);
-        assertEquals(0.42, c.apply("qwen3.5-flash", 0.42), 1e-12);
+        assertTrue(c.covers("qwen3.5-flash"));
+        assertTrue(c.covers("glm-4.6v"));
+        assertTrue(c.covers("doubao-seed-2-0-lite-260428"));
+        // 千问说没有障碍（自报有障碍的概率 0.05）时，校准集上这类图几乎都没有障碍
+        assertTrue(c.apply("qwen3.5-flash", 0.05) < 0.05);
+        // 说有障碍、自报 0.95 时，校准集上这类图约一半真有障碍：校准后远低于 0.95，但仍是正向证据
+        double yes = c.apply("qwen3.5-flash", 0.95);
+        assertTrue(yes > 0.5 && yes < 0.8, "校准后 " + yes);
+        assertEquals(0.42, c.apply("mock", 0.42), 1e-12);
     }
 
     @Test
