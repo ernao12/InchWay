@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 REPO = Path(__file__).resolve().parents[3]
 SHOTS = REPO / "build" / "report-demo" / "shots"
@@ -24,7 +24,9 @@ MARGIN = 24
 LABEL_H = 56
 BORDER = (213, 217, 224)
 
-# 名字 → 拼法。phones：(原图, (上, 下) 裁剪的纵向范围，None 表示整张, 小标题)；stack：上下拼；single：原样
+# 名字 → 拼法。phones：(原图, (上, 下) 裁剪的纵向范围，None 表示整张, 小标题[, 要模糊的区域])；
+# stack：上下拼；single：原样。
+# 模糊区域按原图像素给 (左, 上, 右, 下)，用来盖住经纬度这类不该出现在报告里的内容
 FIGS: dict[str, dict] = {
     "fig-web-map": {"single": "web-map"},
     "fig-web-event": {"single": "web-event"},
@@ -61,24 +63,28 @@ FIGS: dict[str, dict] = {
         ]
     },
     "fig-h5-volunteer": {"phones": [("h5-volunteer", (0, 1200), "志愿者模式：收到附近的求助")]},
-    # 鸿蒙端（模拟器截图 1320×2856）
+    # 鸿蒙端（模拟器截图 1320×2856）：去掉顶部 140 像素的状态栏；设置页顶部还有半截登录按钮，多裁一些
     "fig-hm-home": {
         "phones": [
-            ("hm-index", None, "(a) 首页"),
-            ("hm-settings", None, "(b) 设置"),
+            ("hm-index", (140, 2856), "(a) 首页"),
+            ("hm-settings", (330, 2856), "(b) 设置：出行画像、播报与振动"),
         ]
     },
-    "fig-hm-travel": {"phones": [("hm-travel", None, "出行模式：接近前方障碍时的提醒")]},
+    "fig-hm-travel": {
+        "phones": [
+            ("hm-travel", (140, 2500), "出行模式：接近前方障碍时的提醒", [(225, 2040, 750, 2112)]),
+        ]
+    },
     "fig-hm-vision": {
         "phones": [
-            ("hm-tactile", None, "(a) 盲道引导"),
-            ("hm-traffic", None, "(b) 红绿灯辅助：使用前确认"),
+            ("hm-tactile", (140, 2650), "(a) 盲道引导：开始前选画面来源和识别方式"),
+            ("hm-traffic", (140, 2650), "(b) 红绿灯辅助：只报灯色，不给通行建议"),
         ]
     },
     "fig-hm-help": {
         "phones": [
-            ("hm-help", None, "(a) 选择求助类型"),
-            ("hm-help-matched", None, "(b) 志愿者已接单"),
+            ("hm-help", (140, 2400), "(a) 选择求助类型"),
+            ("hm-help-matched", (140, 2400), "(b) 志愿者已接单"),
         ]
     },
 }
@@ -102,10 +108,12 @@ def label(draw: ImageDraw.ImageDraw, text: str, cx: int, top: int) -> None:
     draw.text((cx - w / 2, top + 14), text, fill=(40, 44, 52), font=f)
 
 
-def phones(spec: list[tuple[str, tuple[int, int] | None, str]]) -> Image.Image:
+def phones(spec: list[tuple]) -> Image.Image:
     panels = []
-    for name, rng, text in spec:
+    for name, rng, text, *rest in spec:
         im = Image.open(source(name)).convert("RGB")
+        for box in rest[0] if rest else []:
+            im.paste(im.crop(box).filter(ImageFilter.GaussianBlur(16)), box[:2])
         if rng:
             im = im.crop((0, rng[0], im.width, min(rng[1], im.height)))
         scale = PANEL_W / im.width

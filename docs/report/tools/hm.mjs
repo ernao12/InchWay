@@ -45,7 +45,10 @@ function layout() {
 }
 
 function find(text) {
-  const hits = layout().filter((n) => n.area > 0 && (n.text.includes(text) || n.desc.includes(text) || n.hint.includes(text)));
+  const nodes = layout().filter((n) => n.area > 0);
+  // 先找文字完全相同的（否则“登录”会点到“登录失败：……”的提示），没有再找包含这段文字的
+  const exact = nodes.filter((n) => n.text === text || n.desc === text);
+  const hits = exact.length ? exact : nodes.filter((n) => n.text.includes(text) || n.desc.includes(text) || n.hint.includes(text));
   if (!hits.length) throw new Error(`页面上没有“${text}”`);
   return hits.reduce((a, b) => (a.area <= b.area ? a : b));
 }
@@ -61,10 +64,12 @@ async function input(label, value, { secret = false } = {}) {
   const field = nodes.filter((n) => n.type === 'TextInput' && n.area > 0)
     .find((n) => n.hint.includes(label) || n.desc.includes(label) || n.text.includes(label));
   if (!field) throw new Error(`没有找到输入框“${label}”`);
-  // 先清空：点进去全选删除（uitest 没有清空命令，用键盘删）
+  // 先清空（uitest 没有清空命令，用键盘删）：点进去后光标可能停在文字中间，所以向前删、向后删各按一遍
   shell(`uitest uiInput click ${field.cx} ${field.cy}`);
   await sleep(300);
-  for (let i = 0; i < Math.max(field.text.length, 1) + 2; i++) shell('uitest uiInput keyEvent 2055'); // 2055 = 删除键
+  const n = Math.max(field.text.length, 1) + 2;
+  for (let i = 0; i < n; i++) shell('uitest uiInput keyEvent 2055'); // 2055 = 退格
+  for (let i = 0; i < n; i++) shell('uitest uiInput keyEvent 2071'); // 2071 = 向后删除
   shell(`uitest uiInput inputText ${field.cx} ${field.cy} ${value}`);
   await sleep(500);
   if (!secret) console.log(`  已填 ${label}`);
@@ -89,6 +94,8 @@ switch (cmd) {
   case 'login':
     await input('用户名', rest[0]);
     await input('密码', fixturePassword(), { secret: true });
+    // 密码框弹出的安全键盘会盖住登录按钮，点别处收不起来，按一次返回键收起
+    if (layout().some((n) => n.text.includes('安全键盘'))) { shell('uitest uiInput keyEvent Back'); await sleep(800); }
     await tap('登录');
     await sleep(1500);
     console.log('  已提交登录');
