@@ -16,7 +16,8 @@ import { Speaker } from '../feedback/Speaker';
 import { ApiError, cancelHelp, createHelp, CreatedHelp, currentHelp, finishHelp, HelpInfo,
   shareHelpLocation } from '../net/ApiClient';
 import { HelpSocket, PushMessage } from '../net/HelpSocket';
-import { loadTrack, TrackPoint } from '../sensors/LocationSource';
+import { loadTrack } from '../sensors/LocationSource';
+import { TrackPoint } from '../sensors/Track';
 
 const COUNTDOWN_S: number = 3;
 const SHARE_MS: number = 5000;

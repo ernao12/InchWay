@@ -17,7 +17,8 @@ import { Waveform } from '../components/Waveform';
 import { Haptics } from '../feedback/Haptics';
 import { Speaker } from '../feedback/Speaker';
 import { ApiError, nearbyHazards, obstacleEffects } from '../net/ApiClient';
-import { GnssLocationSource, loadTrack, LocationSource, ReplayLocationSource, TrackPoint } from '../sensors/LocationSource';
+import { GnssLocationSource, loadTrack, LocationSource, ReplayLocationSource } from '../sensors/LocationSource';
+import { TrackPoint } from '../sensors/Track';
 import { AlertPresenter, choosePresenter, InAppPresenter } from '../presenter/AlertPresenter';
 import { startLocationTask, stopLocationTask } from '../sensors/BackgroundTask';
 

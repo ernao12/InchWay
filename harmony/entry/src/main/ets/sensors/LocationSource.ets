@@ -2,8 +2,9 @@
 import { common } from '@kit.AbilityKit';
 import { geoLocationManager } from '@kit.LocationKit';
 import { util } from '@kit.ArkTS';
-import { bearingDeg, distanceM } from '../alert/Geo';
 import { Fix } from '../common/Models';
+// 回放轨迹的数据和插值在 Track.ets（不依赖系统能力，本地单测能直接用）
+import { interpolate, TrackPoint } from './Track';
 
 export type FixListener = (fix: Fix) => void;
 
@@ -12,13 +13,6 @@ export interface LocationSource {
   label(): string;
   start(onFix: FixListener, onEnd: () => void): void;
   stop(): void;
-}
-
-/** 回放轨迹里的一个点：t 为相对起点的秒数。 */
-export interface TrackPoint {
-  lng: number;
-  lat: number;
-  t: number;
 }
 
 interface TrackFile {
@@ -36,29 +30,6 @@ export async function loadTrack(context: common.Context, path: string): Promise<
   } catch (e) {
     throw new Error('读取回放轨迹失败：' + path);
   }
-}
-
-/** 按时间线性插值出 t 秒时的位置；航向取所在线段的方位角。超出轨迹末尾时返回 null。 */
-export function interpolate(points: TrackPoint[], t: number): Fix | null {
-  if (points.length < 2 || t > points[points.length - 1].t) {
-    return null;
-  }
-  let i: number = 0;
-  while (i < points.length - 2 && points[i + 1].t < t) {
-    i++;
-  }
-  const a: TrackPoint = points[i];
-  const b: TrackPoint = points[i + 1];
-  const span: number = Math.max(1e-6, b.t - a.t);
-  const k: number = Math.min(1, Math.max(0, (t - a.t) / span));
-  const fix: Fix = {
-    lng: a.lng + (b.lng - a.lng) * k,
-    lat: a.lat + (b.lat - a.lat) * k,
-    headingDeg: bearingDeg(a.lng, a.lat, b.lng, b.lat),
-    speedMps: distanceM(a.lng, a.lat, b.lng, b.lat) / span,
-    timeMs: Math.round(t * 1000)
-  };
-  return fix;
 }
 
 /** 轨迹回放：每秒给一个点（可以加速），播完调用 onEnd。 */
