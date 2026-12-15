@@ -451,13 +451,13 @@ def build() -> Presentation:
     text(
         s,
         0.8,
-        6.35,
-        7.9,
-        0.5,
+        6.3,
+        8.6,
+        0.55,
         [
             {
-                "text": "24 级软件工程期末大作业答辩　·　〔待补：团队成员、指导教师〕　·　2026 年 12 月",
-                "size": 14,
+                "text": "24 级软件工程期末大作业答辩 · 组长 张千硕（组员待补） · 指导教师 邵秀凤 · 2026 年 12 月",
+                "size": 13,
                 "color": "accent6",
             }
         ],
@@ -467,7 +467,7 @@ def build() -> Presentation:
     notes(
         s,
         "开场 20 秒：项目名、口号。“寸步无碍”把城市“最后一米”的动态障碍变成可感知、可信、可绕行、可治理的数据。"
-        "封面上的成员和指导教师待补。",
+        "封面上的组员姓名待补。",
     )
 
     # 2 典型场景
@@ -1416,14 +1416,14 @@ def build() -> Presentation:
         7.8,
         1.6,
         [
-            {"text": "指导教师：〔待补〕", "size": 16, "color": "bg2", "after": 6},
+            {"text": "指导教师：邵秀凤", "size": 16, "color": "bg2", "after": 6},
             {"text": "公开数据：WOTR、TP-Dataset、PTL、OpenStreetMap", "size": 16, "color": "bg2", "after": 6},
             {"text": "协作工具：Claude Code、Antigravity", "size": 16, "color": "bg2"},
         ],
         name="致谢",
     )
     paving_tile(s, "结尾点阵")
-    notes(s, "致谢：指导教师（待补）、公开数据集的作者、协作工具。然后进入提问环节，高频问题预案见规划 §13.4。")
+    notes(s, "致谢：指导教师邵秀凤、公开数据集的作者、协作工具。然后进入提问环节，高频问题预案见规划 §13.4。")
 
     add_sections(prs, sections)
     return prs
