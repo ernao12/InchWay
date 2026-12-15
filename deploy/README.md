@@ -54,6 +54,11 @@ done
 # 停止（保留数据）
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env down
 
+# 局域网一键演示（BL-11，含 backend 与 Nginx：18081 管理端、18082 H5，先打包 backend jar 与前端 dist）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile lan up -d --build
+# 停掉局域网演示容器（恢复单机开发模式）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile lan stop backend nginx
+
 # 清空全部数据重来（会删除数据库、Redis、对象存储的数据卷，不可恢复）
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env down -v
 

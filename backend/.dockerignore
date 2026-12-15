@@ -1,0 +1,4 @@
+*
+!inchway-server/
+!inchway-server/target/
+!inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar

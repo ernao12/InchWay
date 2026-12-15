@@ -42,7 +42,7 @@ public class StorageConfig {
     @Bean(destroyMethod = "close")
     public S3Presigner s3Presigner(StorageProperties p) {
         return S3Presigner.builder()
-                .endpointOverride(URI.create(p.endpoint()))
+                .endpointOverride(URI.create(p.presignEndpoint()))
                 .region(Region.of(p.region()))
                 .credentialsProvider(credentials(p))
                 .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
