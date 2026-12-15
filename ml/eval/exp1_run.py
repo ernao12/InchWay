@@ -17,6 +17,13 @@
         --prompts /repo/prompts --prompt-version v2 --out /repo/ml/reports/exp1/v2
 每行记下提示词版本和模板 SHA-256 的前 12 位（prompt_sha），调参时同一个版本号改过几稿也分得清；
 严格 JSON 检查的字段按模板里的 JSON 样例来（s5_probe.expected_fields）。
+
+深度思考实验（ml/eval/exp1/thinking.md）：--thinking 打开深度思考（千问 enable_thinking=true），每行记下
+thinking、思考用的 token（reasoning_tokens，已含在 completion_tokens 里）和平台返回的思考过程（reasoning）；
+思考慢，--workers 让同一家并发调用几张，--timeout 放宽：
+    docker run --rm --user 0 --env-file deploy/.env -v D:/d/InchWay:/repo inchway-ai-service:latest \\
+        python /repo/ml/eval/exp1_run.py --targets qwen --thinking --workers 6 --timeout 180 \\
+        --prompts /repo/prompts --prompt-version v1 --out /repo/ml/reports/exp1/thinking/v1
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ import re
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, "/app")  # ai-service 镜像里的代码目录
@@ -81,27 +89,32 @@ def run_target(
     out_dir: Path,
     timeout_s: float,
     lock: threading.Lock,
+    thinking: bool = False,
+    workers: int = 1,
 ) -> None:
     provider, _, model = target.partition("=")
     model = model or os.getenv(f"{provider.upper()}_MODEL", "").strip()
     out = out_dir / f"raw-{provider}.jsonl"
     done = finished(out, model)
     todo = [it for it in items if it["id"] not in done]
-    errors = 0
-    limited_in_a_row = 0
-    for it in todo:
-        if limited_in_a_row >= GIVE_UP_AFTER:
-            with lock:
+    state = {"errors": 0, "limited_in_a_row": 0, "stopped": False}
+
+    def one(it: dict) -> None:
+        with lock:
+            if not state["stopped"] and state["limited_in_a_row"] >= GIVE_UP_AFTER:
+                state["stopped"] = True
                 print(f"{provider}（{model}）连续 {GIVE_UP_AFTER} 张都被限流，先停下，过一阵重跑会接着做", flush=True)
-            break
+            if state["stopped"]:
+                return
         jpeg, faces = jpegs[it["id"]]
         for attempt in range(RETRIES):
-            row = call(provider, model, prompt, jpeg, timeout_s, no_thinking=True)
+            row = call(provider, model, prompt, jpeg, timeout_s, no_thinking=not thinking, thinking=thinking)
             limited = "error" in row and ("429" in row["error"] or "RateLimit" in row["error"])
             if not limited or attempt == RETRIES - 1:
                 break
             time.sleep(min(60, 5 * 2**attempt))
-        limited_in_a_row = limited_in_a_row + 1 if limited else 0
+        with lock:
+            state["limited_in_a_row"] = state["limited_in_a_row"] + 1 if limited else 0
         if provider == "glm":
             time.sleep(1)  # 智谱限流严，请求之间隔一下
         if "error" in row:
@@ -116,18 +129,23 @@ def run_target(
                 "attempts": attempt + 1,
             }
         )
+        if thinking:
+            row["thinking"] = True
         if "content" in row:
             row["strict_problems"] = strict_problems(row["content"], codes, fields)
             try:
                 row["parsed"] = parse(row["content"], codes).model_dump()
             except ParseError as e:
                 row["parse_error"] = str(e)
-        else:
-            errors += 1
         with lock, open(out, "a", encoding="utf-8", newline="\n") as f:
+            if "content" not in row:
+                state["errors"] += 1
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        list(pool.map(one, todo))
     with lock:
-        summary = f"本次调用 {len(todo)} 张，失败 {errors} 张，之前已完成 {len(done)} 张"
+        summary = f"本次调用 {len(todo)} 张，失败 {state['errors']} 张，之前已完成 {len(done)} 张"
         print(f"{provider}（{model}）：{summary}", flush=True)
 
 
@@ -143,6 +161,8 @@ def main() -> None:
     ap.add_argument("--prompts", default="/app/prompts", help="提示词模板目录，默认镜像里打包的那份")
     ap.add_argument("--prompt-version", default=PROMPT_VERSION, help="读 recognize-<版本>.txt")
     ap.add_argument("--split", choices=("all", "calib", "test"), default="all", help="只跑校准集或测试集")
+    ap.add_argument("--thinking", action="store_true", help="打开深度思考（默认按线上关闭）")
+    ap.add_argument("--workers", type=int, default=1, help="同一家同时调用几张（默认 1，按顺序）")
     args = ap.parse_args()
 
     with open(args.candidates, encoding="utf-8") as f:
@@ -160,14 +180,16 @@ def main() -> None:
     jpegs = {it["id"]: prepare(Path(args.images) / f"{it['id']}.jpg", redactor) for it in items}
     faces = sum(v[1] for v in jpegs.values())
     print(f"评测集 {len(items)} 张（{args.split}），提示词 {version[0]}（{version[1]}），", end="")
-    print(f"打码人脸共 {faces} 张", flush=True)
+    print(f"打码人脸共 {faces} 张" + ("，深度思考打开" if args.thinking else ""), flush=True)
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
     threads = [
         threading.Thread(
-            target=run_target, args=(t, items, jpegs, prompt, codes, fields, version, out_dir, args.timeout, lock)
+            target=run_target,
+            args=(t, items, jpegs, prompt, codes, fields, version, out_dir, args.timeout, lock),
+            kwargs={"thinking": args.thinking, "workers": args.workers},
         )
         for t in args.targets.split(",")
     ]

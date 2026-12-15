@@ -117,8 +117,13 @@ def thinking_off(provider: str) -> dict:
     return {"enable_thinking": False} if provider == "qwen" else {"thinking": {"type": "disabled"}}
 
 
+def thinking_on(provider: str) -> dict:
+    """打开深度思考（实验一补充，ml/eval/exp1/thinking.md）：参数同 thinking_off，取值相反。"""
+    return {"enable_thinking": True} if provider == "qwen" else {"thinking": {"type": "enabled"}}
+
+
 def call(provider: str, model: str, prompt: str | None, jpeg: bytes, timeout_s: float, text: str = USER_TEXT,
-         no_thinking: bool = False) -> dict:
+         no_thinking: bool = False, thinking: bool = False) -> dict:
     import base64
 
     from openai import OpenAI
@@ -138,7 +143,7 @@ def call(provider: str, model: str, prompt: str | None, jpeg: bytes, timeout_s: 
             {"type": "text", "text": text},
         ]},
     ]
-    extra = thinking_off(provider) if no_thinking else None
+    extra = thinking_off(provider) if no_thinking else thinking_on(provider) if thinking else None
     temperature = 0.1
     started = time.perf_counter()
     for attempt in range(2):
@@ -163,7 +168,14 @@ def call(provider: str, model: str, prompt: str | None, jpeg: bytes, timeout_s: 
     if usage is not None:
         row["prompt_tokens"] = getattr(usage, "prompt_tokens", None)
         row["completion_tokens"] = getattr(usage, "completion_tokens", None)
-    row["content"] = resp.choices[0].message.content or ""
+        reasoning_tokens = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None)
+        if reasoning_tokens:  # 已含在 completion_tokens 里，按输出计费
+            row["reasoning_tokens"] = reasoning_tokens
+    message = resp.choices[0].message
+    row["content"] = message.content or ""
+    reasoning = getattr(message, "reasoning_content", None)  # 开了深度思考时平台另给的思考过程
+    if reasoning:
+        row["reasoning"] = reasoning
     return row
 
 
