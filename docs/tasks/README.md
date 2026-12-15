@@ -18,3 +18,5 @@
 | [T-002](T-002-survey-v1.md) | 需求调研问卷 v1 | Antigravity | 已通过 |
 | [T-003](T-003-taxonomy-json.md) | 障碍分类体系转为 JSON | Antigravity | 已通过 |
 | [T-004](T-004-srs-ambiguity-review.md) | SRS v0.9.9 歧义评审（只评不改，结果见 `docs/reviews/`） | Antigravity | 已通过 |
+| [T-005](T-005-exp1-prelabel.md) | 实验一评测集逐张预标注（只给负责人标注作参考） | Antigravity | 已通过 |
+| [T-006](T-006-exp1-bigger-model-and-voting.md) | 实验一补充：换更大的模型、多次采样投票（大模型实验交接） | Antigravity | 执行中 |
