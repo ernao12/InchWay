@@ -44,7 +44,23 @@ FIELDS: dict[str, tuple[type, ...]] = {
 }
 
 
-def strict_problems(content: str, valid_codes: set[str]) -> list[str]:
+def expected_fields(template: str) -> dict[str, tuple[type, ...]]:
+    """模板里输出格式那行 JSON 样例的字段和类型，严格检查按它来：v1 就是 FIELDS，v2 在结论前多了几个观察字段。"""
+    kinds = {bool: (bool,), int: (int,), float: (int, float), str: (str,)}
+    for line in reversed(template.splitlines()):
+        line = line.strip()
+        if not (line.startswith("{") and line.endswith("}")):
+            continue
+        try:
+            sample = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # 比如 {{TYPES}} 占位符
+        if isinstance(sample, dict) and sample:
+            return {k: kinds.get(type(v), (type(v),)) for k, v in sample.items()}
+    return FIELDS
+
+
+def strict_problems(content: str, valid_codes: set[str], fields: dict[str, tuple[type, ...]] = FIELDS) -> list[str]:
     """比线上解析更严的检查：线上会容忍代码块、截断越界值，这里把这些都记下来，作为选模型的依据。"""
     problems: list[str] = []
     text = content.strip()
@@ -59,12 +75,12 @@ def strict_problems(content: str, valid_codes: set[str]) -> list[str]:
         return problems + ["JSON 不合法"]
     if not isinstance(data, dict):
         return problems + ["不是 JSON 对象"]
-    for key, types in FIELDS.items():
+    for key, types in fields.items():
         if key not in data:
             problems.append(f"缺少 {key}")
         elif not isinstance(data[key], types) or (types == (int,) and isinstance(data[key], bool)):
             problems.append(f"{key} 类型不对")
-    extra = sorted(set(data) - set(FIELDS))
+    extra = sorted(set(data) - set(fields))
     if extra:
         problems.append("多了字段 " + "、".join(extra))
     conf = data.get("confidence")

@@ -9,12 +9,21 @@
         python /repo/ml/eval/exp1_run.py --targets qwen,glm=glm-4.6v,doubao
 输出 ml/reports/exp1/raw-<平台>.jsonl（镜像默认用户不能写挂载目录，所以加 --user 0）。
 智谱用付费的 glm-4.6v：免费的 glm-4.6v-flash 从 S5 到 12-12 凌晨一直返回 429（该模型当前访问量过大）。
+
+提示词 v2 实验（ml/eval/exp1/prompt-v2.md）：镜像里只打包了线上用的模板，--prompts 改读仓库里的 prompts/，
+--prompt-version 选版本，--split calib 只跑校准集（调提示词时用），--out 换个目录，免得和 v1 的结果混在一起：
+    docker run --rm --user 0 --env-file deploy/.env -v D:/d/InchWay:/repo inchway-ai-service:latest \\
+        python /repo/ml/eval/exp1_run.py --targets qwen,glm=glm-4.6v,doubao \\
+        --prompts /repo/prompts --prompt-version v2 --out /repo/ml/reports/exp1/v2
+每行记下提示词版本和模板 SHA-256 的前 12 位（prompt_sha），调参时同一个版本号改过几稿也分得清；
+严格 JSON 检查的字段按模板里的 JSON 样例来（s5_probe.expected_fields）。
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import re
@@ -30,7 +39,7 @@ from app.parser import ParseError, parse  # noqa: E402
 from app.privacy import FaceRedactor, open_upright, to_jpeg  # noqa: E402
 from app.prompt import PROMPT_VERSION, load_template, system_prompt  # noqa: E402
 from app.schemas import TypeOption  # noqa: E402
-from s5_probe import call, strict_problems  # noqa: E402
+from s5_probe import call, expected_fields, strict_problems  # noqa: E402
 
 MAX_SIDE = 1280
 # 限流（429，免费模型高峰期常见）时的重试次数；每次等 5、10、20、40、60 秒
@@ -67,6 +76,8 @@ def run_target(
     jpegs: dict,
     prompt: str,
     codes: set[str],
+    fields: dict,
+    version: tuple[str, str],
     out_dir: Path,
     timeout_s: float,
     lock: threading.Lock,
@@ -100,12 +111,13 @@ def run_target(
                 "id": it["id"],
                 "split": it["split"],
                 "faces_blurred": faces,
-                "prompt_version": PROMPT_VERSION,
+                "prompt_version": version[0],
+                "prompt_sha": version[1],
                 "attempts": attempt + 1,
             }
         )
         if "content" in row:
-            row["strict_problems"] = strict_problems(row["content"], codes)
+            row["strict_problems"] = strict_problems(row["content"], codes, fields)
             try:
                 row["parsed"] = parse(row["content"], codes).model_dump()
             except ParseError as e:
@@ -128,26 +140,35 @@ def main() -> None:
     ap.add_argument("--out", default="/repo/ml/reports/exp1")
     ap.add_argument("--timeout", type=float, default=60.0)
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 张（试跑用）")
+    ap.add_argument("--prompts", default="/app/prompts", help="提示词模板目录，默认镜像里打包的那份")
+    ap.add_argument("--prompt-version", default=PROMPT_VERSION, help="读 recognize-<版本>.txt")
+    ap.add_argument("--split", choices=("all", "calib", "test"), default="all", help="只跑校准集或测试集")
     args = ap.parse_args()
 
     with open(args.candidates, encoding="utf-8") as f:
-        items = list(csv.DictReader(f))
+        items = [it for it in csv.DictReader(f) if args.split in ("all", it["split"])]
     if args.limit:
         items = items[: args.limit]
     with open(args.taxonomy, encoding="utf-8") as f:
         types = [TypeOption(code=t["code"], name=t["name"], example=t.get("example")) for t in json.load(f)["types"]]
     codes = {t.code for t in types}
-    prompt = system_prompt(load_template(Path("/app/prompts")), types)
+    template = load_template(Path(args.prompts), args.prompt_version)
+    prompt = system_prompt(template, types)
+    version = (args.prompt_version, hashlib.sha256(template.encode("utf-8")).hexdigest()[:12])
+    fields = expected_fields(template)
     redactor = FaceRedactor(Path(os.getenv("FACE_MODEL", "/app/models/face_detection_yunet_2023mar.onnx")))
     jpegs = {it["id"]: prepare(Path(args.images) / f"{it['id']}.jpg", redactor) for it in items}
     faces = sum(v[1] for v in jpegs.values())
-    print(f"评测集 {len(items)} 张，提示词 {PROMPT_VERSION}，打码人脸共 {faces} 张", flush=True)
+    print(f"评测集 {len(items)} 张（{args.split}），提示词 {version[0]}（{version[1]}），", end="")
+    print(f"打码人脸共 {faces} 张", flush=True)
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
     threads = [
-        threading.Thread(target=run_target, args=(t, items, jpegs, prompt, codes, out_dir, args.timeout, lock))
+        threading.Thread(
+            target=run_target, args=(t, items, jpegs, prompt, codes, fields, version, out_dir, args.timeout, lock)
+        )
         for t in args.targets.split(",")
     ]
     for t in threads:
