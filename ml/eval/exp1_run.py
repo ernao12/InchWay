@@ -24,6 +24,12 @@ thinking、思考用的 token（reasoning_tokens，已含在 completion_tokens �
     docker run --rm --user 0 --env-file deploy/.env -v D:/d/InchWay:/repo inchway-ai-service:latest \\
         python /repo/ml/eval/exp1_run.py --targets qwen --thinking --workers 6 --timeout 180 \\
         --prompts /repo/prompts --prompt-version v1 --out /repo/ml/reports/exp1/thinking/v1
+
+多次采样投票实验（ml/eval/exp1/self-consistency.md）：--temperature 指定采样温度（默认 0.1，和线上一致），
+每行记下 temperature；同一张图采样多次后用 exp1_vote.py 投票合成：
+    docker run --rm --user 0 --env-file deploy/.env -v D:/d/InchWay:/repo inchway-ai-service:latest \\
+        python /repo/ml/eval/exp1_run.py --targets qwen --prompts /repo/prompts --prompt-version v1 \\
+        --temperature 0.7 --workers 4 --out /repo/ml/reports/exp1/self-consistency/sample-1
 """
 
 from __future__ import annotations
@@ -91,6 +97,7 @@ def run_target(
     lock: threading.Lock,
     thinking: bool = False,
     workers: int = 1,
+    temperature: float = 0.1,
 ) -> None:
     provider, _, model = target.partition("=")
     model = model or os.getenv(f"{provider.upper()}_MODEL", "").strip()
@@ -108,7 +115,16 @@ def run_target(
                 return
         jpeg, faces = jpegs[it["id"]]
         for attempt in range(RETRIES):
-            row = call(provider, model, prompt, jpeg, timeout_s, no_thinking=not thinking, thinking=thinking)
+            row = call(
+                provider,
+                model,
+                prompt,
+                jpeg,
+                timeout_s,
+                no_thinking=not thinking,
+                thinking=thinking,
+                temperature=temperature,
+            )
             limited = "error" in row and ("429" in row["error"] or "RateLimit" in row["error"])
             if not limited or attempt == RETRIES - 1:
                 break
@@ -126,6 +142,7 @@ def run_target(
                 "faces_blurred": faces,
                 "prompt_version": version[0],
                 "prompt_sha": version[1],
+                "temperature": temperature,
                 "attempts": attempt + 1,
             }
         )
@@ -163,6 +180,7 @@ def main() -> None:
     ap.add_argument("--split", choices=("all", "calib", "test"), default="all", help="只跑校准集或测试集")
     ap.add_argument("--thinking", action="store_true", help="打开深度思考（默认按线上关闭）")
     ap.add_argument("--workers", type=int, default=1, help="同一家同时调用几张（默认 1，按顺序）")
+    ap.add_argument("--temperature", type=float, default=0.1, help="采样温度（默认 0.1，和线上一致）")
     args = ap.parse_args()
 
     with open(args.candidates, encoding="utf-8") as f:
@@ -189,7 +207,7 @@ def main() -> None:
         threading.Thread(
             target=run_target,
             args=(t, items, jpegs, prompt, codes, fields, version, out_dir, args.timeout, lock),
-            kwargs={"thinking": args.thinking, "workers": args.workers},
+            kwargs={"thinking": args.thinking, "workers": args.workers, "temperature": args.temperature},
         )
         for t in args.targets.split(",")
     ]

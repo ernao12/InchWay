@@ -123,7 +123,7 @@ def thinking_on(provider: str) -> dict:
 
 
 def call(provider: str, model: str, prompt: str | None, jpeg: bytes, timeout_s: float, text: str = USER_TEXT,
-         no_thinking: bool = False, thinking: bool = False) -> dict:
+         no_thinking: bool = False, thinking: bool = False, temperature: float = 0.1) -> dict:
     import base64
 
     from openai import OpenAI
@@ -144,7 +144,6 @@ def call(provider: str, model: str, prompt: str | None, jpeg: bytes, timeout_s: 
         ]},
     ]
     extra = thinking_off(provider) if no_thinking else thinking_on(provider) if thinking else None
-    temperature = 0.1
     started = time.perf_counter()
     for attempt in range(2):
         try:

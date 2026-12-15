@@ -192,3 +192,64 @@ for f in files:
 
 ## 执行记录（完成后由执行者在下方追加）
 
+### 2026-12-14 执行记录（Antigravity）
+
+1. **环境与模型选型、单价来源**
+   - 镜像核对：`inchway-ai-service:latest` 与 `inchway-ai-service:test` 均在本地就绪，未构建或下载镜像。
+   - 实验 A 模型选型：按第 5.1 节第 2 步规则，先用 1 张校准集图试跑 `qwen3.5-plus`（`build/t006/probe-plus`），百炼返回 `NotFoundError: Error code: 404 - Model not exist.`；随后按规则改试 `qwen3-vl-plus`（`build/t006/probe-vl-plus`），正常返回（3.81 秒，严格 JSON 合规），选定 `qwen3-vl-plus`。
+   - 单价来源：2026-12-14 打开阿里云百炼官方价格页 `https://help.aliyun.com/zh/model-studio/model-pricing`（地域：`华北2（北京）`，页面更新时间：`2026-12-14 17:57:08`），核得 `qwen3-vl-plus` 在 `0 < Token ≤ 32K` 一档为输入 `1.0` 元/百万 token、输出 `10.0` 元/百万 token（非思考和思考模式同价），已按格式写入 `ml/eval/exp1/prices.json`。
+
+2. **运行情况与补跑记录（全部于 2026-12-14 当天完成）**
+   - 实验 A 先跑（未改动任何脚本）：
+     - A1 `ml/reports/exp1/bigger/flash-v1`：243/243 一次成功，无补跑。
+     - A2 `ml/reports/exp1/bigger/plus-v1`：首次 242/243 成功，1 张（`20005281`）报 `APIConnectionError`，同命令补跑 1 张成功（最终 243/243）。
+     - A3 `ml/reports/exp1/bigger/plus-v2`：243/243 一次成功，无补跑。
+   - 按白名单改造 `ml/eval/s5_probe.py`、`ml/eval/exp1_run.py`（增加 `--temperature`，默认 0.1）并新增 `ml/eval/exp1_vote.py` 后运行实验 B：
+     - `sample-1`、`sample-3`、`sample-4`、`sample-5`：均 243/243 一次成功，无补跑。
+     - `sample-2`：首次 237/243 成功，6 张失败（4 次 `APIConnectionError`、2 次 `APITimeoutError`），同命令补跑 6 张全部成功（最终 243/243）。
+     - `vote`：`exp1_vote.py` 合成 243/243 有效投票，0 张失败。
+
+3. **各目录花费（`run_total_yuan`）与合计**
+   - `bigger/flash-v1`：0.111 元（每千张 0.46 元）
+   - `bigger/plus-v1`：0.548 元（每千张 2.25 元）
+   - `bigger/plus-v2`：1.100 元（每千张 4.53 元）
+   - `self-consistency/sample-1`：0.111 元（每千张 0.46 元）
+   - `self-consistency/sample-2`：0.110 元（每千张 0.45 元）
+   - `self-consistency/sample-3`：0.110 元（每千张 0.45 元）
+   - `self-consistency/sample-4`：0.110 元（每千张 0.45 元）
+   - `self-consistency/sample-5`：0.110 元（每千张 0.45 元）
+   - `self-consistency/vote`：0.552 元（每千张 2.27 元；为 `sample-1`～`5` 合并统计，不产生额外接口花费）
+   - **实际接口花费合计**（A1 + A2 + A3 + sample-1～5，按各目录 `run_total_yuan` 累加）：**2.310 元**（按 `A1 + A2 + A3 + vote` 计为 2.311 元，含 1 张 `qwen3-vl-plus` 试跑约 0.0014 元，远低于 10 元上限）。
+
+4. **结论摘要**
+   - 实验 A（`bigger-model.md`）：`qwen3-vl-plus` 在 v1 测试集上平衡准确率 59.8%（对照 65.5%，差 −5.7 个百分点，95% CI −11.5～+0.0）、漏报 3 张（对照 2 张）、Top-1 33.8%（对照 37.8%）；第 1、3 条不满足，**不采用**。P95 6.45 秒、每千张 2.25 元。
+   - 实验 B（`self-consistency.md`）：5 次采样投票（温度 0.7）在 v1 测试集上平衡准确率 63.9%（对照 65.5%，差 −1.6 个百分点，95% CI −5.2～+2.0）、漏报 2 张（对照 2 张）、Top-1 35.8%（对照 37.8%）；第 1、3 条不满足，**不采用**。并发 P95 8.49 秒（超 8 秒）、每千张 2.27 元；校准后 ECE 0.114（对照 0.067），未改善。
+
+5. **验收脚本输出**
+
+   `PY -I -X utf8 build/t006/check.py`：
+   ```text
+   ml/reports/exp1/bigger\flash-v1 243 {'3eaff1f3d9d1': 243} {None: 243} {'qwen3.5-flash': 243}
+   ml/reports/exp1/bigger\plus-v1 243 {'3eaff1f3d9d1': 243} {None: 243} {'qwen3-vl-plus': 243}
+   ml/reports/exp1/bigger\plus-v2 243 {'a98286c50f18': 243} {None: 243} {'qwen3-vl-plus': 243}
+   ml/reports/exp1/self-consistency\sample-1 243 {'3eaff1f3d9d1': 243} {0.7: 243} {'qwen3.5-flash': 243}
+   ml/reports/exp1/self-consistency\sample-2 243 {'3eaff1f3d9d1': 243} {0.7: 243} {'qwen3.5-flash': 243}
+   ml/reports/exp1/self-consistency\sample-3 243 {'3eaff1f3d9d1': 243} {0.7: 243} {'qwen3.5-flash': 243}
+   ml/reports/exp1/self-consistency\sample-4 243 {'3eaff1f3d9d1': 243} {0.7: 243} {'qwen3.5-flash': 243}
+   ml/reports/exp1/self-consistency\sample-5 243 {'3eaff1f3d9d1': 243} {0.7: 243} {'qwen3.5-flash': 243}
+   ml/reports/exp1/self-consistency\vote 243 {'3eaff1f3d9d1': 243} {0.7: 243} {'qwen3.5-flash': 243}
+   ```
+
+   ruff 检查结果：
+   - `ruff check`（`s5_probe.py`、`exp1_run.py`、`exp1_vote.py`）：`All checks passed!`
+   - `ruff format --check`（`exp1_vote.py`）：`1 file already formatted`
+
+   6 组比较文件确认均已生成：
+   - `ml/reports/exp1/bigger/compare-plus-v1-{calib,test}.{md,json}`
+   - `ml/reports/exp1/bigger/compare-plus-v2-{calib,test}.{md,json}`
+   - `ml/reports/exp1/self-consistency/compare-vote-{calib,test}.{md,json}`
+
+6. **和本卡不一致的地方**
+   - 无。全部步骤严格按本卡白名单、判定标准、投票规则与禁令执行，未执行任何 git 命令。
+
+
