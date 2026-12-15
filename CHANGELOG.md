@@ -25,6 +25,8 @@
 
 **文档**
 
+- report：按组长确认补齐封面、指导教师、AI 费用与分支安排并重建 Word 与 PPT（`981f210`）
+- 重新生成 CHANGELOG.md（`894dfa0`）
 - 重新生成 CHANGELOG.md（`1dd0fd6`）
 - report：完成 BL-19 期末报告 Word 导出、答辩 PPT 与 W51 日志同步（`4fc30fb`）
 - 答辩 PPT 初稿（16 页，脚本生成）；W51 记 T-007 派单，报告 v1.15、规划 v1.61（`8aaa935`）
