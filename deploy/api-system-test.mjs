@@ -124,6 +124,14 @@ for (const u of accounts) {
   tk[u] = r.data.token; me[u] = r.data.user;
 }
 
+// 单独同意（SEC-05）：为涉及求助与画像路线的测试账号授予 HELP 和 PROFILE
+for (const u of ['public1', 'assisted1', 'volunteer1', 'volunteer2']) {
+  for (const scope of ['HELP', 'PROFILE']) {
+    const r = await api('PUT', `/me/consents/${scope}`, { token: tk[u], json: { policyVersion: 'v1' } });
+    if (r.status !== 200) { console.error(`演示账号 ${u} 授予 ${scope} 同意失败：${brief(r)}`); process.exit(2); }
+  }
+}
+
 const zones = (await api('GET', '/routes/zones', { token: tk.public1, query: { crs: 'GCJ02' } })).data;
 const campus = zones.find((z) => z.name.includes('校园')) || zones[0];
 const huazhuang = zones.find((z) => z !== campus);
@@ -435,6 +443,37 @@ await check('TC-M07-14', '画像取值不认识被拒', 'profile=FLY：400 A0400
   const r = await api('POST', '/routes/plan', { token: tk.public1, json: { from: A, to: B, profile: 'FLY', crs: 'GCJ02' } });
   return { pass: is(r, 400, 'A0400'), actual: brief(r) };
 });
+
+// 用 public2 走一遍“未同意 → 同意 → 撤回”。测试库里可能留着以前的同意（后端数据库测试也用这个账号）
+// 或进行中的求助，先取消求助、撤回两项同意，回到未同意的状态
+await check('TC-NF-18', '敏感个人信息的单独同意（SEC-05）：未同意被拒，同意后可用，撤回后再被拒',
+  '两项都是未同意；视障画像规划 403 A0314，婴儿车 200；发起求助 403 A0313；版本号不对 400 A0400；同意后视障 200；撤回后视障 403 A0314', async () => {
+    const t = tk.public2;
+    const cur = await api('GET', '/help-requests/current', { token: t, query: { crs: 'GCJ02' } });
+    if (cur.status === 200 && cur.data?.id) await api('POST', `/help-requests/${cur.data.id}/cancel`, { token: t });
+    for (const scope of ['HELP', 'PROFILE']) await api('DELETE', `/me/consents/${scope}`, { token: t });
+    const plan = (profile) => api('POST', '/routes/plan', { token: t, json: { from: A, to: B, profile, crs: 'GCJ02' } });
+    const list = await api('GET', '/me/consents', { token: t });
+    const none = is(list, 200) && list.data.length === 2 && list.data.every((c) => !c.granted);
+    const vi1 = await plan('VI');
+    const str = await plan('STR');
+    const help = await api('POST', '/help-requests', {
+      token: t, headers: { 'Idempotency-Key': randomUUID() }, json: { ...A, crs: 'GCJ02', needType: 'GUIDE_CROSSING' },
+    });
+    const bad = await api('PUT', '/me/consents/PROFILE', { token: t, json: { policyVersion: 'v0' } });
+    const grant = await api('PUT', '/me/consents/PROFILE', { token: t, json: { policyVersion: 'v1' } });
+    const vi2 = await plan('VI');
+    const revoke = await api('DELETE', '/me/consents/PROFILE', { token: t });
+    const vi3 = await plan('VI');
+    const pass = none && is(vi1, 403, 'A0314') && is(str, 200) && is(help, 403, 'A0313') && is(bad, 400, 'A0400')
+      && is(grant, 200) && grant.data.granted === true && is(vi2, 200)
+      && is(revoke, 200) && revoke.data.granted === false && is(vi3, 403, 'A0314');
+    return {
+      pass,
+      actual: `查询 ${brief(list)}，${list.data?.filter((c) => c.granted).length ?? '?'} 项已同意；视障 ${brief(vi1)}；婴儿车 ${brief(str)}；`
+        + `求助 ${brief(help)}；版本 v0 ${brief(bad)}；同意 ${brief(grant)}；视障 ${brief(vi2)}；撤回 ${brief(revoke)}；视障 ${brief(vi3)}`,
+    };
+  });
 
 // ---------- M09 志愿者与求助 ----------
 

@@ -37,6 +37,10 @@
       "description": "自动建单、派单、接单、处置、整改、验收"
     },
     {
+      "name": "隐私与授权",
+      "description": "敏感个人信息的单独同意查询、授权与撤回"
+    },
+    {
       "name": "试点路网",
       "description": "管理端的路网图层：片区、边、地铁出入口"
     },
@@ -78,6 +82,88 @@
     }
   ],
   "paths": {
+    "/api/v1/me/consents/{scope}": {
+      "put": {
+        "tags": [
+          "隐私与授权"
+        ],
+        "summary": "授予单独同意",
+        "description": "提交当前同意文本版本号（v1）；版本不匹配返回 400，可重复调用并记审计日志",
+        "operationId": "grant",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "path",
+            "description": "授权范围：HELP 或 PROFILE",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "HELP",
+                "PROFILE"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseConsentView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "隐私与授权"
+        ],
+        "summary": "撤回单独同意",
+        "description": "本来未同意时原样返回；撤回 HELP 时若有进行中的求助返回 409，否则抹去历史求助备注、粗化位置并将在线志愿者下线",
+        "operationId": "revoke",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "path",
+            "description": "授权范围：HELP 或 PROFILE",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "HELP",
+                "PROFILE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseConsentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{id}/role": {
       "put": {
         "tags": [
@@ -127,7 +213,7 @@
           "求助"
         ],
         "summary": "志愿者上线 / 心跳",
-        "description": "每 10 秒上报一次位置；60 秒没有心跳自动算下线",
+        "description": "每 10 秒上报一次位置；60 秒没有心跳自动算下线；要先同意“求助与位置共享”（HELP），否则 403 A0313",
         "operationId": "online",
         "requestBody": {
           "content": {
@@ -232,7 +318,7 @@
           "路线"
         ],
         "summary": "路线规划",
-        "description": "起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚。同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）",
+        "description": "起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚。同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）。轮椅（WC_M、WC_E）、视障（VI）、老年（ELD）画像要先同意“残障状况与出行画像”（PROFILE），否则 403 A0314",
         "operationId": "plan",
         "requestBody": {
           "content": {
@@ -407,7 +493,7 @@
           "求助"
         ],
         "summary": "发起求助",
-        "description": "必须带请求头 Idempotency-Key；向 1 公里内在线、空闲的志愿者推送，60 秒无人接单扩大到 3 公里，仍无人接单结束广播（HELP_ESCALATED）。一个人同时只能有一个进行中的求助",
+        "description": "必须带请求头 Idempotency-Key；向 1 公里内在线、空闲的志愿者推送，60 秒无人接单扩大到 3 公里，仍无人接单结束广播（HELP_ESCALATED）。一个人同时只能有一个进行中的求助。要先同意“求助与位置共享”（HELP），否则 403 A0313",
         "operationId": "create",
         "parameters": [
           {
@@ -618,7 +704,7 @@
           "求助"
         ],
         "summary": "志愿者接单",
-        "description": "先到先得；要先上线，且在求助的广播范围内",
+        "description": "先到先得；要先上线，且在求助的广播范围内；要先同意“求助与位置共享”（HELP），否则 403 A0313",
         "operationId": "accept",
         "parameters": [
           {
@@ -1606,6 +1692,28 @@
         }
       }
     },
+    "/api/v1/me/consents": {
+      "get": {
+        "tags": [
+          "隐私与授权"
+        ],
+        "summary": "查询我的单独同意状态",
+        "description": "返回 HELP（求助与位置共享）、PROFILE（残障状况与出行画像）两项的授权状态与说明文字",
+        "operationId": "list_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListConsentView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/help-requests/{id}": {
       "get": {
         "tags": [
@@ -1654,7 +1762,7 @@
           "求助"
         ],
         "summary": "附近正在广播的求助",
-        "description": "志愿者用：半径覆盖到自己位置的求助，按距离排序（推送断线时轮询）",
+        "description": "志愿者用：半径覆盖到自己位置的求助，按距离排序（推送断线时轮询）；要先同意“求助与位置共享”（HELP），否则 403 A0313",
         "operationId": "nearby",
         "parameters": [
           {
@@ -1811,7 +1919,7 @@
             "schema": {
               "type": "number",
               "format": "double",
-              "default": 500
+              "default": 500.0
             }
           },
           {
@@ -1866,7 +1974,7 @@
         ],
         "summary": "工单列表",
         "description": "超时的排前面，其余按时限由近到远；处置单位只看到本单位的",
-        "operationId": "list_1",
+        "operationId": "list_2",
         "parameters": [
           {
             "name": "status",
@@ -1990,7 +2098,7 @@
         ],
         "summary": "志愿者申请列表",
         "description": "运营和超级管理员；按申请时间倒序",
-        "operationId": "list_2",
+        "operationId": "list_3",
         "parameters": [
           {
             "name": "status",
@@ -2049,7 +2157,7 @@
         ],
         "summary": "分页列出用户",
         "description": "运营和超级管理员；按角色、用户名或显示名筛选",
-        "operationId": "list_3",
+        "operationId": "list_4",
         "parameters": [
           {
             "name": "role",
@@ -2309,7 +2417,7 @@
             "schema": {
               "type": "number",
               "format": "double",
-              "default": 200
+              "default": 200.0
             }
           },
           {
@@ -2497,7 +2605,7 @@
         ],
         "summary": "组织列表",
         "description": "派单时选择处置单位用",
-        "operationId": "list_4",
+        "operationId": "list_5",
         "responses": {
           "200": {
             "description": "OK",
@@ -2675,6 +2783,101 @@
   },
   "components": {
     "schemas": {
+      "GrantRequest": {
+        "type": "object",
+        "description": "授予单独同意",
+        "properties": {
+          "policyVersion": {
+            "type": "string",
+            "description": "同意文本的版本号，当前为 v1",
+            "example": "v1",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "policyVersion"
+        ]
+      },
+      "ApiResponseConsentView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConsentView"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConsentView": {
+        "type": "object",
+        "description": "一项敏感个人信息的单独同意状态和说明",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "授权范围：HELP 或 PROFILE",
+            "enum": [
+              "HELP",
+              "PROFILE"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "标题"
+          },
+          "purpose": {
+            "type": "string",
+            "description": "用途说明"
+          },
+          "dataItems": {
+            "type": "array",
+            "description": "涉及的信息",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revokeEffect": {
+            "type": "string",
+            "description": "撤回同意的后果"
+          },
+          "granted": {
+            "type": "boolean",
+            "description": "当前是否有效同意"
+          },
+          "policyVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "已记录的同意文本版本号；从未同意时为 null"
+          },
+          "grantedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "同意时间；从未同意时为 null"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "撤回时间；有效同意或从未同意时为 null"
+          }
+        }
+      },
       "ChangeRoleRequest": {
         "type": "object",
         "description": "改角色",
@@ -4947,6 +5150,29 @@
             "type": "object",
             "additionalProperties": {},
             "description": "各出行画像的影响，按 WC_M、WC_E、STR、LUG、VI、ELD 排列：数字为代价倍率，BLOCK 为不可通行，SLOPE_RULE 为按坡度规则（附录 A）"
+          }
+        }
+      },
+      "ApiResponseListConsentView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentView"
+            }
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
           }
         }
       },

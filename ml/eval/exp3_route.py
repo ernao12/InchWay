@@ -475,6 +475,7 @@ def main() -> None:
     api = Api(args.base)
     password = fixture_password()
     tok_public, tok_reviewer = login(api, "public1", password), login(api, "reviewer", password)
+    api.must("PUT", "/me/consents/PROFILE", tok_public, json={"policyVersion": "v1"})
     png = photo()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

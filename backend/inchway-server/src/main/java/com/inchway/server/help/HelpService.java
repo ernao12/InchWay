@@ -15,6 +15,8 @@ import com.inchway.server.help.HelpDtos.PresenceView;
 import com.inchway.server.help.HelpRepository.HelpRow;
 import com.inchway.server.help.HelpTypes.Party;
 import com.inchway.server.help.HelpTypes.Status;
+import com.inchway.server.privacy.ConsentScope;
+import com.inchway.server.privacy.ConsentService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,20 +56,24 @@ public class HelpService {
     private final HelpRepository helps;
     private final HelpRedis redis;
     private final HelpNotifier notifier;
+    private final ConsentService consents;
     private final Clock clock;
 
-    public HelpService(HelpRepository helps, HelpRedis redis, HelpNotifier notifier, Clock clock) {
+    public HelpService(HelpRepository helps, HelpRedis redis, HelpNotifier notifier, ConsentService consents,
+                       Clock clock) {
         this.helps = helps;
         this.redis = redis;
         this.notifier = notifier;
+        this.consents = consents;
         this.clock = clock;
     }
 
     // ---------------------------------------------------------------- 志愿者在线
 
     public PresenceView online(Caller c, LocationRequest loc) {
-        requireVolunteer(c);
         LngLat w = wgs(loc.lng(), loc.lat(), Crs.parse(loc.crs()));
+        requireVolunteer(c);
+        consents.require(c.userId(), ConsentScope.HELP);
         redis.online(c.userId(), w.lng(), w.lat());
         return new PresenceView(true, HEARTBEAT_SECONDS);
     }
@@ -100,6 +106,8 @@ public class HelpService {
             throw new BizException(ErrorCode.PARAM_INVALID, "请求头 Idempotency-Key 必填，最长 64 个字符");
         }
         Crs crs = Crs.parse(req.crs());
+        LngLat w = wgs(req.lng(), req.lat(), crs);
+        consents.require(c.userId(), ConsentScope.HELP);
         Optional<CreateResult> replay = replay(c, key, crs);
         if (replay.isPresent()) {
             return replay.get();
@@ -107,7 +115,6 @@ public class HelpService {
         helps.findOpenByRequester(c.userId()).ifPresent(h -> {
             throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT, "你已经有一个进行中的求助（#" + h.id() + "）");
         });
-        LngLat w = wgs(req.lng(), req.lat(), crs);
         String note = req.note() == null || req.note().isBlank() ? null : req.note().trim();
         long id;
         try {
@@ -148,6 +155,7 @@ public class HelpService {
 
     public HelpView accept(Caller c, long id, Crs crs) {
         requireVolunteer(c);
+        consents.require(c.userId(), ConsentScope.HELP);
         HelpRow h = load(id);
         if (h.requesterId() == c.userId()) {
             throw conflict("不能接自己发起的求助");
@@ -334,9 +342,10 @@ public class HelpService {
 
     /** 志愿者附近正在广播、半径覆盖到自己的求助（推送断线时轮询）。 */
     public List<NearbyHelpView> nearby(Caller c, LocationRequest loc) {
-        requireVolunteer(c);
         Crs crs = Crs.parse(loc.crs());
         LngLat w = wgs(loc.lng(), loc.lat(), crs);
+        requireVolunteer(c);
+        consents.require(c.userId(), ConsentScope.HELP);
         return helps.broadcastingCovering(w.lng(), w.lat(), c.userId()).stream()
                 .map(n -> {
                     LngLat p = CoordTransformer.fromWgs84(new LngLat(n.help().lng(), n.help().lat()), crs);

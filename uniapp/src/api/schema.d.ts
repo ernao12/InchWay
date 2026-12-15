@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/api/v1/me/consents/{scope}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 授予单独同意
+         * @description 提交当前同意文本版本号（v1）；版本不匹配返回 400，可重复调用并记审计日志
+         */
+        put: operations["grant"];
+        post?: never;
+        /**
+         * 撤回单独同意
+         * @description 本来未同意时原样返回；撤回 HELP 时若有进行中的求助返回 409，否则抹去历史求助备注、粗化位置并将在线志愿者下线
+         */
+        delete: operations["revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/role": {
         parameters: {
             query?: never;
@@ -35,7 +59,7 @@ export interface paths {
         put?: never;
         /**
          * 志愿者上线 / 心跳
-         * @description 每 10 秒上报一次位置；60 秒没有心跳自动算下线
+         * @description 每 10 秒上报一次位置；60 秒没有心跳自动算下线；要先同意“求助与位置共享”（HELP），否则 403 A0313
          */
         post: operations["online"];
         delete?: never;
@@ -96,7 +120,7 @@ export interface paths {
         put?: never;
         /**
          * 路线规划
-         * @description 起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚。同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）
+         * @description 起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚。同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）。轮椅（WC_M、WC_E）、视障（VI）、老年（ELD）画像要先同意“残障状况与出行画像”（PROFILE），否则 403 A0314
          */
         post: operations["plan"];
         delete?: never;
@@ -156,7 +180,7 @@ export interface paths {
         put?: never;
         /**
          * 发起求助
-         * @description 必须带请求头 Idempotency-Key；向 1 公里内在线、空闲的志愿者推送，60 秒无人接单扩大到 3 公里，仍无人接单结束广播（HELP_ESCALATED）。一个人同时只能有一个进行中的求助
+         * @description 必须带请求头 Idempotency-Key；向 1 公里内在线、空闲的志愿者推送，60 秒无人接单扩大到 3 公里，仍无人接单结束广播（HELP_ESCALATED）。一个人同时只能有一个进行中的求助。要先同意“求助与位置共享”（HELP），否则 403 A0313
          */
         post: operations["create"];
         delete?: never;
@@ -256,7 +280,7 @@ export interface paths {
         put?: never;
         /**
          * 志愿者接单
-         * @description 先到先得；要先上线，且在求助的广播范围内
+         * @description 先到先得；要先上线，且在求助的广播范围内；要先同意“求助与位置共享”（HELP），否则 403 A0313
          */
         post: operations["accept"];
         delete?: never;
@@ -763,6 +787,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询我的单独同意状态
+         * @description 返回 HELP（求助与位置共享）、PROFILE（残障状况与出行画像）两项的授权状态与说明文字
+         */
+        get: operations["list_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/help-requests/{id}": {
         parameters: {
             query?: never;
@@ -792,7 +836,7 @@ export interface paths {
         };
         /**
          * 附近正在广播的求助
-         * @description 志愿者用：半径覆盖到自己位置的求助，按距离排序（推送断线时轮询）
+         * @description 志愿者用：半径覆盖到自己位置的求助，按距离排序（推送断线时轮询）；要先同意“求助与位置共享”（HELP），否则 403 A0313
          */
         get: operations["nearby"];
         put?: never;
@@ -891,7 +935,7 @@ export interface paths {
          * 工单列表
          * @description 超时的排前面，其余按时限由近到远；处置单位只看到本单位的
          */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -931,7 +975,7 @@ export interface paths {
          * 志愿者申请列表
          * @description 运营和超级管理员；按申请时间倒序
          */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -951,7 +995,7 @@ export interface paths {
          * 分页列出用户
          * @description 运营和超级管理员；按角色、用户名或显示名筛选
          */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1151,7 +1195,7 @@ export interface paths {
          * 组织列表
          * @description 派单时选择处置单位用
          */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1244,6 +1288,51 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description 授予单独同意 */
+        GrantRequest: {
+            /**
+             * @description 同意文本的版本号，当前为 v1
+             * @example v1
+             */
+            policyVersion: string;
+        };
+        ApiResponseConsentView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["ConsentView"];
+            traceId: string;
+            success: boolean;
+        };
+        /** @description 一项敏感个人信息的单独同意状态和说明 */
+        ConsentView: {
+            /**
+             * @description 授权范围：HELP 或 PROFILE
+             * @enum {string}
+             */
+            scope: "HELP" | "PROFILE";
+            /** @description 标题 */
+            title: string;
+            /** @description 用途说明 */
+            purpose: string;
+            /** @description 涉及的信息 */
+            dataItems: string[];
+            /** @description 撤回同意的后果 */
+            revokeEffect: string;
+            /** @description 当前是否有效同意 */
+            granted: boolean;
+            /** @description 已记录的同意文本版本号；从未同意时为 null */
+            policyVersion: string | null;
+            /**
+             * Format: date-time
+             * @description 同意时间；从未同意时为 null
+             */
+            grantedAt: string | null;
+            /**
+             * Format: date-time
+             * @description 撤回时间；有效同意或从未同意时为 null
+             */
+            revokedAt: string | null;
+        };
         /** @description 改角色 */
         ChangeRoleRequest: {
             /**
@@ -2410,6 +2499,13 @@ export interface components {
             profileEffect: {
                 [key: string]: unknown;
             };
+        };
+        ApiResponseListConsentView: {
+            code: string;
+            message: string;
+            data: components["schemas"]["ConsentView"][];
+            traceId: string;
+            success: boolean;
         };
         ApiResponseListNearbyHelpView: {
             code: string;
@@ -3824,6 +3920,56 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 授权范围：HELP 或 PROFILE */
+                scope: "HELP" | "PROFILE";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseConsentView"];
+                };
+            };
+        };
+    };
+    revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 授权范围：HELP 或 PROFILE */
+                scope: "HELP" | "PROFILE";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseConsentView"];
+                };
+            };
+        };
+    };
     changeRole: {
         parameters: {
             query?: never;
@@ -4806,6 +4952,26 @@ export interface operations {
             };
         };
     };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListConsentView"];
+                };
+            };
+        };
+    };
     detail: {
         parameters: {
             query?: {
@@ -4953,7 +5119,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 /** @description 按状态筛选 */
@@ -5007,7 +5173,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: {
                 /** @description 按状态筛选 */
@@ -5032,7 +5198,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: {
                 /** @description 按角色筛选 */
@@ -5280,7 +5446,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: never;
             header?: never;

@@ -5,6 +5,7 @@ import modelTest from './Model.test';
 import replayAlertTest from './ReplayAlert.test';
 import userPrefsTest from './UserPrefs.test';
 import visionTest from './Vision.test';
+import consentFormatTest from './ConsentFormat.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -14,4 +15,5 @@ export default function testsuite() {
   userPrefsTest();
   visionTest();
   modelTest();
+  consentFormatTest();
 }

@@ -3,6 +3,7 @@
 import { http } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Hazard } from '../common/Models';
+import { CONSENT_POLICY_VERSION, ConsentScope, ConsentView } from '../privacy/ConsentFormat';
 
 export class ApiError extends Error {
   code: string;
@@ -207,4 +208,31 @@ export async function finishHelp(baseUrl: string, token: string, id: number): Pr
   const data: Object | null = await call(baseUrl, `/help-requests/${id}/finish?crs=WGS84`, http.RequestMethod.POST,
     token, undefined);
   return data as HelpInfo;
+}
+
+// ---------------------------------------------------------------- 隐私与单独同意（SEC-05）
+
+interface GrantConsentBody {
+  policyVersion: string;
+}
+
+/** 查询当前用户的两项敏感个人信息单独同意状态（顺序：HELP、PROFILE）。 */
+export async function listConsents(baseUrl: string, token: string): Promise<ConsentView[]> {
+  const data: Object | null = await call(baseUrl, '/me/consents', http.RequestMethod.GET, token, undefined);
+  return (data ?? []) as ConsentView[];
+}
+
+/** 同意一项敏感个人信息授权。 */
+export async function grantConsent(baseUrl: string, token: string, scope: ConsentScope,
+  policyVersion: string = CONSENT_POLICY_VERSION): Promise<ConsentView> {
+  const body: GrantConsentBody = { policyVersion: policyVersion };
+  const data: Object | null = await call(baseUrl, `/me/consents/${scope}`, http.RequestMethod.PUT, token,
+    JSON.stringify(body));
+  return data as ConsentView;
+}
+
+/** 撤回一项敏感个人信息授权。 */
+export async function revokeConsent(baseUrl: string, token: string, scope: ConsentScope): Promise<ConsentView> {
+  const data: Object | null = await call(baseUrl, `/me/consents/${scope}`, http.RequestMethod.DELETE, token, undefined);
+  return data as ConsentView;
 }

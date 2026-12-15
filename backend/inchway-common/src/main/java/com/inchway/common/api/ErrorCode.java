@@ -14,8 +14,11 @@ public enum ErrorCode {
     PARAM_INVALID("A0400", "请求参数错误", 400),
     UNAUTHORIZED("A0301", "未登录或登录已过期", 401),
     FORBIDDEN("A0312", "没有访问权限", 403),
+    CONSENT_REQUIRED_HELP("A0313", "需要先同意“求助与位置共享”", 403),
+    CONSENT_REQUIRED_PROFILE("A0314", "需要先同意“残障状况与出行画像”", 403),
     NOT_FOUND("A0404", "资源不存在", 404),
     IDEMPOTENCY_CONFLICT("A0506", "重复请求", 409),
+    CONSENT_IN_USE("A0507", "求助进行中，结束后才能撤回同意", 409),
 
     SYSTEM_ERROR("B0001", "系统执行出错", 500),
 

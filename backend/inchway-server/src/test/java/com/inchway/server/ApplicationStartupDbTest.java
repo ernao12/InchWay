@@ -35,6 +35,7 @@ class ApplicationStartupDbTest {
         registry.add("spring.datasource.password", s::password);
         // 演示账号密码必须和其他测试一致：账号已存在时不会再改密码
         registry.add("inchway.demo.password", () -> AbstractDbTest.DEMO_PASSWORD);
+        registry.add("inchway.pii.key", () -> AbstractDbTest.TEST_PII_KEY);
         // 不调用外部服务；定时任务启动时跑一次，之后间隔拉长
         registry.add("inchway.ai.mode", () -> "mock");
         registry.add("inchway.fusion.tick-interval", () -> "1h");

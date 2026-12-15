@@ -223,3 +223,70 @@ ALTER TABLE help_request
 
 ## 执行记录（完成后由执行者在下方追加）
 
+### 2026-12-14 Antigravity 执行记录
+
+#### 1. 修改与新建的文件（全部在白名单内）
+
+- **后端**
+  - 修改：`backend/inchway-common/src/main/java/com/inchway/common/api/ErrorCode.java`（新增 `A0313`、`A0314`、`A0507`）
+  - 新建：`backend/inchway-server/src/main/resources/db/migration/V14__consent_pii.sql`
+  - 修改：`backend/inchway-server/src/main/resources/application.yml`（新增 `inchway.pii.key` 与 `inchway.pii.key-file`）
+  - 新建：`backend/inchway-server/src/main/java/com/inchway/server/privacy/PiiCipher.java`
+  - 新建：`backend/inchway-server/src/main/java/com/inchway/server/privacy/PiiBackfill.java`
+  - 新建：`backend/inchway-server/src/main/java/com/inchway/server/privacy/ConsentScope.java`
+  - 新建：`backend/inchway-server/src/main/java/com/inchway/server/privacy/ConsentDtos.java`
+  - 新建：`backend/inchway-server/src/main/java/com/inchway/server/privacy/ConsentRepository.java`
+  - 新建：`backend/inchway-server/src/main/java/com/inchway/server/privacy/ConsentService.java`
+  - 新建：`backend/inchway-server/src/main/java/com/inchway/server/privacy/ConsentController.java`
+  - 修改：`backend/inchway-server/src/main/java/com/inchway/server/help/HelpRepository.java`（备注加密写入 `note_enc` / 读取解密 / 旧明文兼容；`FINISHED`/`CANCELLED`/`ESCALATED` 同步 `ST_SnapToGrid(geom, 0.002)` 与写 `coarsened_at`；新增进行中检查与撤回抹除查询）
+  - 修改：`backend/inchway-server/src/main/java/com/inchway/server/help/HelpRedis.java`（将 `offline` 调整为 `public` 供 `ConsentService` 撤回时调用）
+  - 修改：`backend/inchway-server/src/main/java/com/inchway/server/help/HelpService.java`（在 `online`、`create`、`nearby`、`accept` 补上参数校验后的 `HELP` 同意检查）
+  - 修改：`backend/inchway-server/src/main/java/com/inchway/server/route/RouteService.java`（在 `plan` 参数校验后对 `WC_M`/`WC_E`/`VI`/`ELD` 检查 `PROFILE` 同意）
+  - 新建：`backend/inchway-server/src/test/java/com/inchway/server/privacy/PiiCipherTest.java`
+  - 新建：`backend/inchway-server/src/test/java/com/inchway/server/privacy/PrivacyConsentDbTest.java`
+  - 修改：`backend/inchway-server/src/test/java/com/inchway/server/support/AbstractDbTest.java`、`ApplicationStartupDbTest.java`（注入测试专用固定密钥，避免测试读写本机用户目录）
+  - 修改：`backend/inchway-server/src/test/java/com/inchway/server/DatabaseMigrationDbTest.java`（迁移版本列表补上 `"14"`）
+  - 修改：`backend/inchway-server/src/test/java/com/inchway/server/help/HelpFlowDbTest.java`、`HelpWebSocketDbTest.java`、`route/RoutingDbTest.java`、`route/PilotNetworkDbTest.java`、`report/MyReportDbTest.java`、`volunteer/VolunteerFlowDbTest.java`（仅补授予同意，原有断言未改）
+- **UniApp**
+  - 新建：`uniapp/src/api/consent.ts`、`uniapp/src/utils/consent.ts`、`uniapp/src/components/ConsentDialog.vue`、`uniapp/src/pages/privacy/consents.vue`
+  - 修改：`uniapp/src/api/types.ts`、`uniapp/src/api/http.ts`、`uniapp/src/pages.json`、`uniapp/src/pages/index/index.vue`、`uniapp/src/pages/volunteer/home.vue`、`uniapp/src/pages/route/plan.vue`
+- **鸿蒙**
+  - 新建：`harmony/entry/src/main/ets/privacy/ConsentFormat.ets`、`harmony/entry/src/main/ets/privacy/ConsentStore.ets`、`harmony/entry/src/main/ets/privacy/ConsentDialog.ets`
+  - 修改：`harmony/entry/src/main/ets/net/ApiClient.ets`、`harmony/entry/src/main/ets/pages/HelpCall.ets`、`harmony/entry/src/main/ets/pages/Settings.ets`
+  - 新建：`harmony/entry/src/test/ConsentFormat.test.ets`
+  - 修改：`harmony/entry/src/test/List.test.ets`
+- **其他**
+  - 修改：`deploy/.env.example`、`deploy/api-system-test.mjs`、`ml/eval/exp3_route.py`
+
+#### 2. 验收命令与结果
+
+- **后端**（`cd backend && .\mvnw.cmd verify`）：`BUILD SUCCESS`（总耗时 2m06s，全部打包与 JaCoCo 检查通过）。
+  - `inchway-common`：Tests run 15，Failures 0，Errors 0，Skipped 0
+  - `fusion-core`：Tests run 34，Failures 0，Errors 0，Skipped 0
+  - `inchway-server`：Tests run 142，Failures 0，Errors 0，Skipped 0
+    - 核对 `backend/inchway-server/target/surefire-reports/TEST-com.inchway.server.privacy.PiiCipherTest.xml`：`tests="4" errors="0" skipped="0" failures="0"`
+    - 核对 `backend/inchway-server/target/surefire-reports/TEST-com.inchway.server.privacy.PrivacyConsentDbTest.xml`：`tests="4" errors="0" skipped="0" failures="0"`
+  - `network-import`：Tests run 19，Failures 0，Errors 0，Skipped 0
+  - 合计：**210 项测试全部通过，0 失败，0 错误，0 跳过**。
+- **UniApp**（`cd uniapp && npm run type-check && npm run build:h5 && npm run build:mp-weixin`）：全部通过（`vue-tsc --noEmit` 无报错，H5 和 `mp-weixin` 均 `DONE Build complete.`）。
+- **鸿蒙**（按 `AGENTS.md` 使用 DevEco Studio 的 node 与 `hvigorw.js`）：
+  - `assembleHap --no-daemon`：`BUILD SUCCESSFUL`（无签名配置跳过签名，产出 `entry-default-unsigned.hap`）。
+  - `test --no-daemon`：`BUILD SUCCESSFUL`；`harmony/entry/.test/default/intermediates/test/coverage_data/test_result.txt` 结果为 `Tests run: 52, Failure: 0, Error: 0, Pass: 52, Ignore: 0`（含新增 `ConsentFormat` 3 项单测全部通过）。
+- **脚本与 lint**：
+  - `node --check deploy/api-system-test.mjs`：通过无报错。
+  - `docker run --rm --pull=never --entrypoint ruff -v D:/d/InchWay:/repo -w /repo inchway-ai-service:test check --config /repo/ai-service/pyproject.toml ml/eval/exp3_route.py`：`All checks passed!`
+  - `docker run --rm --pull=never --entrypoint ruff -v D:/d/InchWay:/repo -w /repo inchway-ai-service:test format --check --config /repo/ai-service/pyproject.toml ml/eval/exp3_route.py`：`1 file already formatted`
+
+#### 3. 与任务卡不一致或补充处理之处
+
+1. `DatabaseMigrationDbTest.java` 原来断言 `flyway_schema_history` 版本号为 `"1"`–`"13"`，新增 `V14__consent_pii.sql` 后必然失败，因此在白名单 `backend/inchway-server/src/test/**` 内做了最小改动，补上 `"14"`。
+2. `VolunteerFlowDbTest.applyReviewSuspend()` 对测试用户的 `audit_log` 动作列表做了精确断言（只含志愿者审核动作），因此该测试方法直接向 `user_consent` 插入 `HELP` 同意记录，避免调用 `PUT /me/consents/HELP` 多写一条 `CONSENT_GRANT` 审计日志导致原有断言失败（未修改原有断言）。
+3. `AbstractDbTest` 与 `ApplicationStartupDbTest` 通过 `@DynamicPropertySource` 注入测试专用的固定 32 字节密钥（仅存在于测试代码中），防止数据库测试在未配 `PII_KEY` 时读写本机真实用户目录 `~/.inchway/pii.key`；密钥文件的生成与复用专门由 `PiiCipherTest` 使用 `@TempDir` 覆盖。
+4. `ConsentService` 撤回 `HELP` 时改为直接依赖 `HelpRepository` 和 `HelpRedis`（将 `HelpRedis.offline` 改为 `public`），避免与 `HelpService` 形成 Spring Bean 循环依赖，行为与 `HelpService.forceOffline` 一致。
+
+#### 4. 未能验证的部分
+
+- 未启动开发后端、H5/小程序开发者工具或鸿蒙模拟器进行真实界面点击、读屏焦点切换与语音播报实测（按任务卡禁止启停负责人服务和模拟器）。
+- 未实际对运行中的测试后端执行 `deploy/api-system-test.mjs` 与 `ml/eval/exp3_route.py`（仅完成语法与 ruff 静态检查）。
+- OpenAPI 文档快照 `docs/openapi.json`、前端生成的 `schema.d.ts` 及 `docs/` 过程文档按任务卡约定未改动，待 Claude Code 评审后统一更新。
+

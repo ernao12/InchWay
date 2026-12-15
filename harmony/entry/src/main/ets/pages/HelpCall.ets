@@ -13,15 +13,19 @@ import { Palette } from '../components/Palette';
 import { DialResult, dialOrCopy } from '../feedback/Dialer';
 import { Haptics } from '../feedback/Haptics';
 import { Speaker } from '../feedback/Speaker';
-import { ApiError, cancelHelp, createHelp, CreatedHelp, currentHelp, finishHelp, HelpInfo,
+import { ApiError, cancelHelp, createHelp, CreatedHelp, currentHelp, finishHelp, grantConsent, HelpInfo,
   shareHelpLocation } from '../net/ApiClient';
 import { HelpSocket, PushMessage } from '../net/HelpSocket';
+import { ConsentDialog } from '../privacy/ConsentDialog';
+import { ConsentView, formatConsentSpeech, isConsentRequiredCode } from '../privacy/ConsentFormat';
+import { cacheConsentItem, fetchConsentItem } from '../privacy/ConsentStore';
 import { loadTrack } from '../sensors/LocationSource';
 import { TrackPoint } from '../sensors/Track';
 
 const COUNTDOWN_S: number = 3;
 const SHARE_MS: number = 5000;
 const DEMO_TRACK: string = 'replay/demo-track.json';
+const HELP_CONSENT_DENIED_MSG: string = '没有同意求助与位置共享，不能发起求助';
 /** 志愿者靠近时按这些距离各播一次。 */
 const DISTANCE_MARKS: number[] = [200, 100, 50, 20];
 const LOCATION_PERMISSIONS: Permissions[] = ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'];
@@ -77,6 +81,7 @@ struct HelpCall {
   private speaker: Speaker = new Speaker();
   private haptics: Haptics = new Haptics();
   private socket: HelpSocket = new HelpSocket();
+  private consentDialog: CustomDialogController | undefined = undefined;
 
   async aboutToAppear(): Promise<void> {
     this.speaker.init();
@@ -89,11 +94,13 @@ struct HelpCall {
     await this.resume();
     const params: RouteParams | undefined = this.getUIContext().getRouter().getParams() as RouteParams | undefined;
     if (params !== undefined && params.autoStart === true && this.phase === 'IDLE') {
-      this.startCountdown();
+      void this.requestStartHelp();
     }
   }
 
   aboutToDisappear(): void {
+    this.consentDialog?.close();
+    this.consentDialog = undefined;
     this.clearCountdown();
     this.stopSharing();
     this.socket.close();
@@ -146,6 +153,77 @@ struct HelpCall {
     }
   }
 
+  // ---------------------------------------------------------------- 单独同意（SEC-05）
+
+  /** 发起求助前先确保有 HELP 同意；未同意时弹同意框，不同意则语音提示并停在本页。 */
+  private async requestStartHelp(): Promise<void> {
+    if (this.settings.token.length === 0) {
+      this.errorText = '还没登录：请先到设置里登录';
+      this.speaker.speak(this.errorText);
+      return;
+    }
+    this.errorText = '';
+    try {
+      const item: ConsentView | null = await fetchConsentItem(this.settings.baseUrl, this.settings.token, 'HELP', false);
+      if (item !== null && !item.granted) {
+        this.openHelpConsentDialog(item, false);
+        return;
+      }
+      this.startCountdown();
+    } catch (e) {
+      this.errorText = this.describe(e);
+      this.speaker.speak(this.errorText);
+    }
+  }
+
+  private openHelpConsentDialog(item: ConsentView, retrySend: boolean): void {
+    this.consentDialog?.close();
+    const dialog: CustomDialogController = new CustomDialogController({
+      builder: ConsentDialog({
+        item: item,
+        onAgree: () => {
+          void this.handleHelpConsentAgree(retrySend);
+        },
+        onDisagree: () => {
+          this.handleHelpConsentDisagree();
+        }
+      }),
+      autoCancel: false,
+      cancel: () => {
+        this.handleHelpConsentDisagree();
+      }
+    });
+    this.consentDialog = dialog;
+    dialog.open();
+    if (!this.speaker.screenReaderOn()) {
+      this.speaker.speak(formatConsentSpeech(item));
+    }
+  }
+
+  private async handleHelpConsentAgree(retrySend: boolean): Promise<void> {
+    try {
+      const updated: ConsentView = await grantConsent(this.settings.baseUrl, this.settings.token, 'HELP');
+      cacheConsentItem(this.settings.baseUrl, this.settings.token, updated);
+      if (retrySend) {
+        void this.send(true);
+      } else {
+        this.startCountdown();
+      }
+    } catch (e) {
+      this.phase = 'IDLE';
+      this.errorText = this.describe(e);
+      this.stateText = '求助没有发出';
+      this.speaker.speak(`求助没有发出：${this.errorText}`);
+    }
+  }
+
+  private handleHelpConsentDisagree(): void {
+    this.phase = 'IDLE';
+    this.errorText = HELP_CONSENT_DENIED_MSG;
+    this.stateText = HELP_CONSENT_DENIED_MSG;
+    this.speaker.speak(HELP_CONSENT_DENIED_MSG);
+  }
+
   // ---------------------------------------------------------------- 倒计时与发起
 
   private startCountdown(): void {
@@ -175,7 +253,7 @@ struct HelpCall {
     }
   }
 
-  private async send(): Promise<void> {
+  private async send(retried: boolean = false): Promise<void> {
     this.phase = 'SENDING';
     this.stateText = '正在发出求助…';
     try {
@@ -190,6 +268,21 @@ struct HelpCall {
       this.speaker.speak(this.stateText);
       this.openSocket();
     } catch (e) {
+      if (!retried && e instanceof ApiError && isConsentRequiredCode((e as ApiError).code, 'HELP')) {
+        this.phase = 'IDLE';
+        try {
+          const item: ConsentView | null = await fetchConsentItem(this.settings.baseUrl, this.settings.token, 'HELP', true);
+          if (item !== null) {
+            this.openHelpConsentDialog(item, true);
+            return;
+          }
+        } catch (loadErr) {
+          this.errorText = this.describe(loadErr);
+          this.stateText = '求助没有发出';
+          this.speaker.speak(`求助没有发出：${this.errorText}`);
+          return;
+        }
+      }
       this.phase = 'IDLE';
       this.errorText = this.describe(e);
       this.stateText = '求助没有发出';
@@ -414,7 +507,7 @@ struct HelpCall {
 
   private onMain(): void {
     if (this.phase === 'IDLE') {
-      this.startCountdown();
+      void this.requestStartHelp();
     } else if (this.phase === 'IN_SERVICE') {
       this.finish();
     } else if (this.phase !== 'SENDING') {
