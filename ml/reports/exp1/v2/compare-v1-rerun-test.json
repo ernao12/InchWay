@@ -1,0 +1,318 @@
+{
+  "meta": {
+    "split": "test",
+    "split_name": "测试集",
+    "n": 148,
+    "n_invalid": 95,
+    "n_valid": 53,
+    "base": "ml/reports/exp1",
+    "new": "ml/reports/exp1/v2/v1-rerun",
+    "method": {
+      "bootstrap": 2000,
+      "seed": 20261212,
+      "test": "精确 McNemar（双侧）"
+    }
+  },
+  "models": {
+    "qwen3.5-flash": {
+      "paired": {
+        "top1": {
+          "n": 148,
+          "base": 0.364865,
+          "new": 0.371622,
+          "diff": 0.006757,
+          "diff_ci": [
+            -0.027027,
+            0.040541
+          ],
+          "only_base": 3,
+          "only_new": 4,
+          "mcnemar_p": 1.0
+        },
+        "invalid_rejection": {
+          "n": 95,
+          "base": 0.315789,
+          "new": 0.315789,
+          "diff": 0.0,
+          "diff_ci": [
+            -0.052632,
+            0.042105
+          ],
+          "only_base": 3,
+          "only_new": 3,
+          "mcnemar_p": 1.0
+        },
+        "miss_rate": {
+          "n": 53,
+          "base": 0.962264,
+          "new": 0.962264,
+          "diff": 0.0,
+          "diff_ci": [
+            -0.056604,
+            0.056604
+          ],
+          "only_base": 1,
+          "only_new": 1,
+          "mcnemar_p": 1.0
+        },
+        "balanced": {
+          "n": 148,
+          "base": 0.639027,
+          "new": 0.639027,
+          "diff": 0.0,
+          "diff_ci": [
+            -0.03704,
+            0.035979
+          ],
+          "only_base": null,
+          "only_new": null,
+          "mcnemar_p": null
+        }
+      },
+      "base": {
+        "replied": 148,
+        "prompt_version": [
+          "v1"
+        ],
+        "prompt_sha": [],
+        "severity": {
+          "n": 51,
+          "within1": 0.823529,
+          "mae": 0.803922
+        },
+        "prob_levels": 3,
+        "prob_mid_share": 0.0,
+        "strict_rate": 0.905405,
+        "tokens": {
+          "in": 1695.8,
+          "out": 58.4
+        },
+        "latency_p50": 4.71,
+        "cost_per_1k_yuan": 0.456
+      },
+      "new": {
+        "replied": 148,
+        "prompt_version": [
+          "v1"
+        ],
+        "prompt_sha": [
+          "3eaff1f3d9d1"
+        ],
+        "severity": {
+          "n": 51,
+          "within1": 0.803922,
+          "mae": 0.843137
+        },
+        "prob_levels": 3,
+        "prob_mid_share": 0.0,
+        "strict_rate": 0.945946,
+        "tokens": {
+          "in": 1695.8,
+          "out": 57.5
+        },
+        "latency_p50": 3.75,
+        "cost_per_1k_yuan": 0.454
+      }
+    },
+    "glm-4.6v": {
+      "paired": {
+        "top1": {
+          "n": 148,
+          "base": 0.391892,
+          "new": 0.391892,
+          "diff": 0.0,
+          "diff_ci": [
+            -0.040541,
+            0.040541
+          ],
+          "only_base": 4,
+          "only_new": 4,
+          "mcnemar_p": 1.0
+        },
+        "invalid_rejection": {
+          "n": 95,
+          "base": 0.368421,
+          "new": 0.378947,
+          "diff": 0.010526,
+          "diff_ci": [
+            -0.031579,
+            0.052632
+          ],
+          "only_base": 2,
+          "only_new": 3,
+          "mcnemar_p": 1.0
+        },
+        "miss_rate": {
+          "n": 53,
+          "base": 0.849057,
+          "new": 0.867925,
+          "diff": 0.018868,
+          "diff_ci": [
+            0.0,
+            0.056604
+          ],
+          "only_base": 0,
+          "only_new": 1,
+          "mcnemar_p": 1.0
+        },
+        "balanced": {
+          "n": 148,
+          "base": 0.608739,
+          "new": 0.623436,
+          "diff": 0.014697,
+          "diff_ci": [
+            -0.011114,
+            0.045064
+          ],
+          "only_base": null,
+          "only_new": null,
+          "mcnemar_p": null
+        }
+      },
+      "base": {
+        "replied": 148,
+        "prompt_version": [
+          "v1"
+        ],
+        "prompt_sha": [],
+        "severity": {
+          "n": 45,
+          "within1": 0.955556,
+          "mae": 0.622222
+        },
+        "prob_levels": 4,
+        "prob_mid_share": 0.0,
+        "strict_rate": 1.0,
+        "tokens": {
+          "in": 1979.1,
+          "out": 46.7
+        },
+        "latency_p50": 3.51,
+        "cost_per_1k_yuan": 2.119
+      },
+      "new": {
+        "replied": 148,
+        "prompt_version": [
+          "v1"
+        ],
+        "prompt_sha": [
+          "3eaff1f3d9d1"
+        ],
+        "severity": {
+          "n": 46,
+          "within1": 0.956522,
+          "mae": 0.565217
+        },
+        "prob_levels": 4,
+        "prob_mid_share": 0.0,
+        "strict_rate": 1.0,
+        "tokens": {
+          "in": 1979.1,
+          "out": 46.9
+        },
+        "latency_p50": 3.41,
+        "cost_per_1k_yuan": 2.12
+      }
+    },
+    "doubao-seed-2-0-lite-260428": {
+      "paired": {
+        "top1": {
+          "n": 148,
+          "base": 0.425676,
+          "new": 0.432432,
+          "diff": 0.006757,
+          "diff_ci": [
+            -0.040541,
+            0.054054
+          ],
+          "only_base": 6,
+          "only_new": 7,
+          "mcnemar_p": 1.0
+        },
+        "invalid_rejection": {
+          "n": 95,
+          "base": 0.4,
+          "new": 0.410526,
+          "diff": 0.010526,
+          "diff_ci": [
+            -0.052632,
+            0.073684
+          ],
+          "only_base": 4,
+          "only_new": 5,
+          "mcnemar_p": 1.0
+        },
+        "miss_rate": {
+          "n": 53,
+          "base": 0.943396,
+          "new": 0.924528,
+          "diff": -0.018868,
+          "diff_ci": [
+            -0.056604,
+            0.0
+          ],
+          "only_base": 1,
+          "only_new": 0,
+          "mcnemar_p": 1.0
+        },
+        "balanced": {
+          "n": 148,
+          "base": 0.671698,
+          "new": 0.667527,
+          "diff": -0.004171,
+          "diff_ci": [
+            -0.041017,
+            0.030271
+          ],
+          "only_base": null,
+          "only_new": null,
+          "mcnemar_p": null
+        }
+      },
+      "base": {
+        "replied": 148,
+        "prompt_version": [
+          "v1"
+        ],
+        "prompt_sha": [],
+        "severity": {
+          "n": 50,
+          "within1": 0.92,
+          "mae": 0.64
+        },
+        "prob_levels": 6,
+        "prob_mid_share": 0.013514,
+        "strict_rate": 1.0,
+        "tokens": {
+          "in": 1999.2,
+          "out": 51.2
+        },
+        "latency_p50": 6.06,
+        "cost_per_1k_yuan": 1.384
+      },
+      "new": {
+        "replied": 148,
+        "prompt_version": [
+          "v1"
+        ],
+        "prompt_sha": [
+          "3eaff1f3d9d1"
+        ],
+        "severity": {
+          "n": 49,
+          "within1": 0.897959,
+          "mae": 0.673469
+        },
+        "prob_levels": 6,
+        "prob_mid_share": 0.013514,
+        "strict_rate": 1.0,
+        "tokens": {
+          "in": 1999.2,
+          "out": 51.3
+        },
+        "latency_p50": 5.31,
+        "cost_per_1k_yuan": 1.384
+      }
+    }
+  }
+}

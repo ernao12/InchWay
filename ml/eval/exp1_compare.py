@@ -14,6 +14,7 @@
 在 test 环境运行（仓库根目录）：
     python -I -X utf8 ml/eval/exp1_compare.py --base ml/reports/exp1 --new ml/reports/exp1/v2 --split test \\
         --md ml/reports/exp1/v2/compare-test.md --json ml/reports/exp1/v2/compare-test.json
+--pair 对照模型=新模型 用来比两个不同的模型（如豆包 2.0-lite 和 2.1-lite，同一个提示词）。
 --show changes 把两边结论不同的图逐张打印到终端，--show errors 打印 new 判错的图（编号、人工标签、预测、
 模型写的观察字段和描述），用来看错例，不写文件。
 """
@@ -56,13 +57,13 @@ def paired(base_ok: np.ndarray, new_ok: np.ndarray, rng: np.random.Generator) ->
     only_base, only_new = int((base_ok & ~new_ok).sum()), int((~base_ok & new_ok).sum())
     return {
         "n": n,
-        "base": round(float(base_ok.mean()), 4),
-        "new": round(float(new_ok.mean()), 4),
-        "diff": round(float(new_ok.mean() - base_ok.mean()), 4),
+        "base": round(float(base_ok.mean()), 6),
+        "new": round(float(new_ok.mean()), 6),
+        "diff": round(float(new_ok.mean() - base_ok.mean()), 6),
         "diff_ci": ci(diff),
         "only_base": only_base,
         "only_new": only_new,
-        "mcnemar_p": round(mcnemar(only_base, only_new), 4),
+        "mcnemar_p": round(mcnemar(only_base, only_new), 6),
     }
 
 
@@ -78,9 +79,9 @@ def balanced(valid: np.ndarray, base_yes: np.ndarray, new_yes: np.ndarray, rng: 
     b, w = score(base_yes, valid), score(new_yes, valid)
     return {
         "n": n,
-        "base": round(b, 4),
-        "new": round(w, 4),
-        "diff": round(w - b, 4),
+        "base": round(b, 6),
+        "new": round(w, 6),
+        "diff": round(w - b, 6),
         "diff_ci": ci(diffs),
         "only_base": None,
         "only_new": None,
@@ -108,12 +109,12 @@ def single(rows: dict[str, dict], items: list[dict], gt: dict[str, dict], price:
         "prompt_sha": shas,
         "severity": {
             "n": len(sev),
-            "within1": round(float(np.mean([e <= 1 for e in sev])), 4) if sev else None,
-            "mae": round(float(np.mean(sev)), 4) if sev else None,
+            "within1": round(float(np.mean([e <= 1 for e in sev])), 6) if sev else None,
+            "mae": round(float(np.mean(sev)), 6) if sev else None,
         },
         "prob_levels": len({round(float(p), 2) for p in probs}),
-        "prob_mid_share": round(float(((probs > 0.2) & (probs < 0.8)).mean()), 4) if len(probs) else None,
-        "strict_rate": round(sum(1 for r in ok if not r.get("strict_problems")) / len(items), 4),
+        "prob_mid_share": round(float(((probs > 0.2) & (probs < 0.8)).mean()), 6) if len(probs) else None,
+        "strict_rate": round(sum(1 for r in ok if not r.get("strict_problems")) / len(items), 6),
         "tokens": {"in": round(float(tok_in.mean()), 1), "out": round(float(tok_out.mean()), 1)} if len(ok) else None,
         "latency_p50": round(float(np.percentile(lat, 50)), 2) if len(lat) else None,
         "cost_per_1k_yuan": round(float(((tok_in * price["input"] + tok_out * price["output"]) / 1e6).mean() * 1000), 3)
@@ -179,7 +180,7 @@ def summary_md(res: dict) -> str:
             else:
                 vb, vn, d, lo, hi = p["base"], p["new"], p["diff"], p["diff_ci"][0], p["diff_ci"][1]
             lines.append(
-                f"| {model if i == 0 else ''} | {name.format(p['n'])} | {pct(round(vb, 4))} | {pct(round(vn, 4))} "
+                f"| {model if i == 0 else ''} | {name.format(p['n'])} | {pct(round(vb, 6))} | {pct(round(vn, 6))} "
                 f"| {d * 100:+.1f} 个百分点（{lo * 100:+.1f}～{hi * 100:+.1f}） "
                 + (
                     "| — | — |"
@@ -214,6 +215,7 @@ def main() -> None:
     ap.add_argument("--new", required=True, help="新一组的 raw-*.jsonl 所在目录")
     ap.add_argument("--split", choices=("calib", "test"), required=True)
     ap.add_argument("--models", default="", help="只比这些模型（逗号分隔的模型名），默认两边都有的全比")
+    ap.add_argument("--pair", default="", help="比两个不同的模型：对照模型=新模型")
     ap.add_argument("--candidates", default=str(HERE / "exp1" / "candidates.csv"))
     ap.add_argument("--labels", default=str(HERE / "exp1" / "labels.jsonl"))
     ap.add_argument("--prices", default=str(HERE / "exp1" / "prices.json"))
@@ -231,12 +233,19 @@ def main() -> None:
     new_runs, _ = load_runs(Path(args.new))
     wanted = {m.strip() for m in args.models.split(",") if m.strip()}
     order = ("qwen", "glm", "doubao")  # 和 exp1_report.py 的表一样的顺序
-    models = sorted(
-        (m for m in base_runs if m in new_runs and (not wanted or m in wanted)),
-        key=lambda m: order.index(providers[m]) if providers[m] in order else len(order),
-    )
-    if not models:
-        raise SystemExit("两个目录里没有共同的模型（或 --models 没对上）")
+    if args.pair:
+        b_model, _, n_model = args.pair.partition("=")
+        if b_model not in base_runs or n_model not in new_runs:
+            raise SystemExit(f"--base 里要有 {b_model}、--new 里要有 {n_model}")
+        pairs = [(b_model, n_model)]
+    else:
+        models = sorted(
+            (m for m in base_runs if m in new_runs and (not wanted or m in wanted)),
+            key=lambda m: order.index(providers[m]) if providers[m] in order else len(order),
+        )
+        if not models:
+            raise SystemExit("两个目录里没有共同的模型（或 --models 没对上）")
+        pairs = [(m, m) for m in models]
 
     def rel(p: str) -> str:
         return Path(os.path.relpath(Path(p).resolve(), REPO)).as_posix()
@@ -255,8 +264,9 @@ def main() -> None:
         },
         "models": {},
     }
-    for model in models:
-        base, new = base_runs[model], new_runs[model]
+    for b_model, n_model in pairs:
+        model = b_model if b_model == n_model else f"{b_model} → {n_model}"
+        base, new = base_runs[b_model], new_runs[n_model]
         missing = [it["id"] for it in items if it["id"] not in new or it["id"] not in base]
         if missing:
             print(f"注意：{model} 有 {len(missing)} 张图某一边没有结果，按“失败”算错")
@@ -285,8 +295,8 @@ def main() -> None:
                     ~invalid, np.array([p != INVALID for p in b_pred]), np.array([p != INVALID for p in n_pred]), rng
                 ),
             },
-            "base": single(base, items, gt, prices.get(model)),
-            "new": single(new, items, gt, prices.get(model)),
+            "base": single(base, items, gt, prices.get(b_model)),
+            "new": single(new, items, gt, prices.get(n_model)),
         }
         if args.show:
             show(args.show, model, items, gt, base, new)
