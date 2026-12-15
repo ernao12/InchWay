@@ -18,7 +18,7 @@ from pathlib import Path
 
 from docx import Document
 from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Pt, RGBColor
@@ -52,7 +52,55 @@ CHAPTERS = [
 ]
 
 MAX_IMG_WIDTH_CM = 14.8
-MAX_IMG_HEIGHT_CM = 19.5
+MAX_IMG_HEIGHT_CM = 21.0
+
+
+def compact_function_tree_for_word(code: str) -> str:
+    """将单列超长三层功能树（如 11 模块 × 56 叶子）重排为 4 列多行网格，避免在 A4 竖页缩成极窄细条。"""
+    if not code.lstrip().startswith("flowchart LR"):
+        return code
+    labels = dict(re.findall(r'\b(ROOT|M\d+|F\d+)\["([^"]+)"\]', code))
+    modules = re.findall(r"\bROOT\s*-->\s*(M\d+)\b", code)
+    if "ROOT" not in labels or len(modules) < 8:
+        return code
+    children: dict[str, list[str]] = {}
+    for m_id, f_id in re.findall(r"\b(M\d+)\s*-->\s*(F\d+)\b", code):
+        children.setdefault(m_id, []).append(f_id)
+    total_leaves = sum(len(v) for v in children.values())
+    if total_leaves < 30:
+        return code
+
+    later_ids: list[str] = []
+    for m in re.finditer(r"^\s*class\s+([A-Za-z0-9_,\s]+?)\s+later\s*$", code, flags=re.M):
+        later_ids.extend(x.strip() for x in m.group(1).split(",") if x.strip())
+
+    cols = 4
+    rows = [modules[i : i + cols] for i in range(0, len(modules), cols)]
+    lines = ["flowchart TB", f'  ROOT["{labels["ROOT"]}"]']
+    for r_idx, row in enumerate(rows, 1):
+        lines.append(f'  subgraph R{r_idx}[" "]')
+        lines.append("    direction LR")
+        for m_id in row:
+            lines.append(f'    subgraph {m_id}["{labels[m_id]}"]')
+            lines.append("      direction TB")
+            f_list = children.get(m_id, [])
+            for f_id in f_list:
+                lines.append(f'      {f_id}["{labels[f_id]}"]')
+            for a, b in zip(f_list, f_list[1:], strict=False):
+                lines.append(f"      {a} ~~~ {b}")
+            lines.append("    end")
+        for m_a, m_b in zip(row, row[1:], strict=False):
+            lines.append(f"    {m_a} ~~~ {m_b}")
+        lines.append("  end")
+    lines.append("  ROOT --> R1")
+    if len(rows) > 1:
+        lines.append("  " + " ~~~ ".join(f"R{i}" for i in range(1, len(rows) + 1)))
+    for r_idx in range(1, len(rows) + 1):
+        lines.append(f"  style R{r_idx} fill:none,stroke:none")
+    if later_ids:
+        lines.append("  classDef later stroke:#444,stroke-width:1.5px,stroke-dasharray:6 4,fill:#fafafa")
+        lines.append(f"  class {','.join(later_ids)} later")
+    return "\n".join(lines)
 
 
 def strip_html_comments(text: str) -> str:
@@ -75,13 +123,16 @@ def parse_references(ref_path: Path) -> tuple[dict[str, str], list[str]]:
     return refs, tail_notes
 
 
-def render_one_mermaid(idx: int, code: str, pptr_cfg: Path, mmd_cfg: Path) -> tuple[int, Path]:
-    digest = hashlib.sha256(code.encode("utf-8")).hexdigest()[:16]
+def render_one_mermaid(
+    idx: int, code: str, pptr_cfg: Path, mmd_cfg: Path, cfg_sig: str
+) -> tuple[int, Path]:
+    render_code = compact_function_tree_for_word(code)
+    digest = hashlib.sha256(f"{cfg_sig}\n{render_code}".encode()).hexdigest()[:16]
     out_png = MERMAID_DIR / f"mmd_{idx:03d}_{digest}.png"
     if out_png.exists() and out_png.stat().st_size > 200:
         return idx, out_png
     mmd_file = MERMAID_DIR / f"mmd_{idx:03d}_{digest}.mmd"
-    mmd_file.write_text(code, encoding="utf-8", newline="\n")
+    mmd_file.write_text(render_code, encoding="utf-8", newline="\n")
     cmd = [
         str(MMDC),
         "-i",
@@ -143,6 +194,7 @@ def build_reference_docx(ref_docx: Path) -> None:
 
     normal = doc.styles["Normal"]
     set_style_font(normal, 12.0, bold=False)
+    normal.paragraph_format.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
     normal.paragraph_format.line_spacing = Pt(20)
     normal.paragraph_format.space_before = Pt(0)
     normal.paragraph_format.space_after = Pt(0)
@@ -151,6 +203,7 @@ def build_reference_docx(ref_docx: Path) -> None:
         if sname in doc.styles:
             st = doc.styles[sname]
             set_style_font(st, 12.0, bold=False)
+            st.paragraph_format.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
             st.paragraph_format.line_spacing = Pt(20)
             st.paragraph_format.space_before = Pt(0)
             st.paragraph_format.space_after = Pt(0)
@@ -477,6 +530,14 @@ def postprocess_docx(docx_path: Path, cover_info: dict[str, str]) -> dict[str, i
         sname = p.style.name
         txt = p.text.strip()
         has_img = bool(p._element.findall(".//" + qn("w:drawing")))
+        nxt_el = p._element.getnext()
+        prv_el = p._element.getprevious()
+        is_table_cap = bool(re_table_cap.match(txt)) and nxt_el is not None and nxt_el.tag == qn("w:tbl")
+        is_fig_cap = (
+            bool(re_fig_cap.match(txt))
+            and prv_el is not None
+            and bool(prv_el.findall(".//" + qn("w:drawing")))
+        )
 
         if sname == "Heading 1":
             p.paragraph_format.page_break_before = True
@@ -499,25 +560,29 @@ def postprocess_docx(docx_path: Path, cover_info: dict[str, str]) -> dict[str, i
         elif has_img:
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.first_line_indent = Pt(0)
+            p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.SINGLE
+            p.paragraph_format.line_spacing = 1.0
             p.paragraph_format.space_before = Pt(6)
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.keep_with_next = True
-        elif re_table_cap.match(txt):
+        elif is_table_cap:
             table_caps += 1
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.first_line_indent = Pt(0)
             p.paragraph_format.space_before = Pt(8)
             p.paragraph_format.space_after = Pt(3)
+            p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
             p.paragraph_format.line_spacing = Pt(16)
             p.paragraph_format.keep_with_next = True
             for r in p.runs:
                 set_run_fonts(r, size_pt=10.5, bold=False)
-        elif re_fig_cap.match(txt):
+        elif is_fig_cap:
             fig_caps += 1
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.first_line_indent = Pt(0)
             p.paragraph_format.space_before = Pt(2)
             p.paragraph_format.space_after = Pt(8)
+            p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
             p.paragraph_format.line_spacing = Pt(16)
             for r in p.runs:
                 set_run_fonts(r, size_pt=10.5, bold=False)
@@ -548,6 +613,7 @@ def postprocess_docx(docx_path: Path, cover_info: dict[str, str]) -> dict[str, i
             # 跳过封面居中段落和摘要标题
             if p.paragraph_format.alignment != WD_ALIGN_PARAGRAPH.CENTER and not txt.startswith("Keywords:"):
                 p.paragraph_format.first_line_indent = Pt(24)
+                p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
                 p.paragraph_format.line_spacing = Pt(20)
                 for r in p.runs:
                     set_run_fonts(r, size_pt=12.0)
@@ -581,25 +647,36 @@ def main() -> None:
     MERMAID_DIR.mkdir(parents=True, exist_ok=True)
 
     pptr_cfg = BUILD_DIR / "puppeteer.json"
-    pptr_cfg.write_text(
-        json.dumps({"executablePath": str(CHROME), "args": ["--no-sandbox"]}, ensure_ascii=False),
-        encoding="utf-8",
+    pptr_json = json.dumps(
+        {
+            "executablePath": str(CHROME),
+            "args": ["--no-sandbox"],
+            "defaultViewport": {"width": 1600, "height": 1200},
+        },
+        ensure_ascii=False,
     )
+    pptr_cfg.write_text(pptr_json, encoding="utf-8")
     mmd_cfg = BUILD_DIR / "mermaid-config.json"
-    mmd_cfg.write_text(
-        json.dumps(
-            {
-                "theme": "neutral",
-                "fontFamily": "SimSun, Microsoft YaHei, sans-serif",
-                "flowchart": {"useMaxWidth": True, "htmlLabels": True},
-                "sequence": {"useMaxWidth": True},
-                "class": {"useMaxWidth": True},
-                "er": {"useMaxWidth": True},
+    mmd_json = json.dumps(
+        {
+            "theme": "neutral",
+            "fontFamily": "SimSun, Microsoft YaHei, sans-serif",
+            "flowchart": {
+                "useMaxWidth": True,
+                "htmlLabels": True,
+                "wrappingWidth": 360,
+                "nodeSpacing": 20,
+                "rankSpacing": 26,
+                "padding": 8,
             },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
+            "sequence": {"useMaxWidth": True},
+            "class": {"useMaxWidth": True},
+            "er": {"useMaxWidth": True},
+        },
+        ensure_ascii=False,
     )
+    mmd_cfg.write_text(mmd_json, encoding="utf-8")
+    cfg_sig = hashlib.sha256((pptr_json + "\n" + mmd_json).encode()).hexdigest()[:12]
 
     # 1. 解析参考文献表与封面表
     refs_map, ref_tail_notes = parse_references(REPORT_DIR / "11-参考文献.md")
@@ -634,7 +711,7 @@ def main() -> None:
     print(f"准备渲染 {len(mermaid_jobs)} 张 Mermaid 图...", flush=True)
     rendered: dict[int, Path] = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        futs = [pool.submit(render_one_mermaid, idx, code, pptr_cfg, mmd_cfg) for idx, code in mermaid_jobs]
+        futs = [pool.submit(render_one_mermaid, idx, code, pptr_cfg, mmd_cfg, cfg_sig) for idx, code in mermaid_jobs]
         for fut in concurrent.futures.as_completed(futs):
             idx, png_path = fut.result()
             rendered[idx] = png_path
@@ -716,7 +793,7 @@ def main() -> None:
         str(PANDOC),
         str(combined_path),
         "-f",
-        "markdown+tex_math_dollars+pipe_tables+fenced_code_blocks+backtick_code_blocks-smart",
+        "markdown+tex_math_dollars+pipe_tables+fenced_code_blocks+backtick_code_blocks-smart-implicit_figures",
         "-t",
         "docx",
         "--standalone",
