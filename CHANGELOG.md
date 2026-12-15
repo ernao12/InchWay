@@ -25,6 +25,8 @@
 
 **文档**
 
+- report：依据周报与 AI 日志补齐第 10.5 节项目过程复盘并重建 Word（`e59e749`）
+- 重新生成 CHANGELOG.md（`adedda5`）
 - report：完成 BL-18 补齐 5 篇中文期刊文献并重建 Word 报告（`5d0dec5`）
 - 重新生成 CHANGELOG.md（`3eac97f`）
 - report：按组长确认补齐封面、指导教师、AI 费用与分支安排并重建 Word 与 PPT（`981f210`）
