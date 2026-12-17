@@ -25,6 +25,8 @@
 
 **文档**
 
+- report：优化 Word 导出插图清晰度并启用宽图横向 A4 与超高图分页（v1.23）（`7daeb6e`）
+- 重新生成 CHANGELOG.md（`d31a9d0`）
 - report：统一期末报告中 12 处团队分工表述并重建 Word（`6e6f14b`）
 - 重新生成 CHANGELOG.md（`a6488b2`）
 - 统一全仓异机复现与队员协作表述并补入附录 A Gitee 二维码（`7a64ef0`）
