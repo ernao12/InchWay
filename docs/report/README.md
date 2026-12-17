@@ -1,7 +1,7 @@
 # 期末大作业报告（工作稿）
 
 > **定位**：期末考核唯一提交的文档。按《24 级软件工程期末大作业模板》的章节写，试卷评分细则的各项都写进来（对照见规划 §0.3）。每章一个 Markdown 文件，导出前拼接成一份，再按模板的版式排成 Word。素材来自 `docs/` 下的过程文档，这里写的是压缩、改写后的报告正文，不是复制。
-> **版本**：v1.22（2026-12-16）　**状态**：全部章节初稿并已导出 Word（`inchway-report-draft.docx`，353 页，留 18 处人工〔待补〕：组员姓名学号与分工互评、飞书评审截图、演示视频与 PPT 在线二维码），待组长与 Claude Code 复核
+> **版本**：v1.23（2026-12-17）　**状态**：全部章节初稿并已导出 Word（`inchway-report-draft.docx`，396 页，留 18 处人工〔待补〕：组员姓名学号与分工互评、飞书评审截图、演示视频与 PPT 在线二维码），待组长与 Claude Code 复核
 
 | 版本 | 日期 | 修订内容 | 修订人 |
 |---|---|---|---|
@@ -37,6 +37,7 @@
 | v1.20 | 2026-12-14 | 依据 W0–W2 周报与 W48–W51 AI 日志补齐第 10.5 节项目过程复盘（过程文档与考核口径启动偏晚、外部依赖与人工前置项卡点、核查口径防静默跳过/赢家诅咒/漏视觉抽查、工时留痕与多智能体交接治理四点，全部取自仓库既有记录），重建 Word 并刷新目录，剩余人工〔待补〕18 处 | Antigravity |
 | v1.21 | 2026-12-14 | 统一规范全仓文档（报告、过程文档、周报、AI 日志与任务卡）中的异机复现、演示交接与队员协作表述；附录 A 补入 Gitee 仓库地址 `https://gitee.com/two-cowards/InchWay` 与 OpenCV 校验通过的二维码（图 A-1，`images/qr-gitee.png`），BL-22 更新为已导入建仓待同步最新分支；重跑报告表格生成脚本并重建 Word（353 页、93 张图） | Antigravity |
 | v1.22 | 2026-12-16 | 按负责人要求将报告正文中 12 处“1 人开发 / 1 名主开发 / 一人项目 / 一个人”表述统一调整为课程小团队分工协作口径（分布在第 1、2、5、10 章，不虚构分工与提交记录），重建 Word 并扫描 `.docx` 确认清零 | Antigravity |
+| v1.23 | 2026-12-17 | 优化 Word 导出插图可读性（仅改 `tools/build_word.py`，不动任何 Claude Code 原脚本与各章 Mermaid 源码）：① 70 张 Mermaid 图切为 GB/T 1526 高对比纯黑字白底打印主题（20 px 微软雅黑、1.8 px 实线、关闭甘特图红色今日线）并取消 256 色有损量化改存无损灰度/RGB PNG；② 自动识别存在纯白竖缝的独立子图并排类图（图 7-24、图 7-45）改为上下堆叠；③ 6 张超高纵向流程图（图 7-6、7-20、7-26、7-29、7-34、7-42）在 21 行竖向并集确认的纯竖箭头缝隙处拆分为（上）/（续）两页；④ 32 张宽幅高密度 Mermaid 图自动切独立横向 A4 页（26.3×16.8 cm 垂直居中、克隆页脚保留连续页码），纵向 Mermaid 大图放宽至 16.4 cm 居中。Word COM 刷新目录并导出 396 页 PDF 全量核查 0 空白页、0 页码断号、32 页横向页 0 溢出，并肉眼抽查 15 页样页（含全部 6 组拆分缝与 5 张横向页）通过 | Antigravity |
 
 ## 1 文件和章节
 
@@ -100,6 +101,6 @@ AI 协同开发不集中写在一处：每章写清这个阶段 AI 做了什么�
 
 ## 4 导出（答辩前；原排在 W7，答辩提前后跟着提前）
 
-Word 报告导出脚本为 `docs/report/tools/build_word.py`（`D:\Miniconda3\envs\test\python.exe -I -X utf8 docs/report/tools/build_word.py`，输出 `docs/report/inchway-report-draft.docx`）：自动读取 00–13 章，使用本机 Chrome 与 `D:\Tools\mermaid-cli` 并发渲染全部 Mermaid 图并压缩为 256 色 PNG，按首次出现顺序将 `[@键]` 转为 `[1]`、`[2]`… 并重排参考文献表，再通过 `D:\Tools\pandoc-3.14` 和 `python-docx` 套用《24 级软件工程期末大作业模板》版式（封面、摘 要/Abstract、Word 原生 TOC 域、三线表、图题表题防跨页）。补齐剩余〔待补〕项后重跑脚本，并在 Word 中更新目录域即可得到定稿。
+Word 报告导出脚本为 `docs/report/tools/build_word.py`（`D:\Miniconda3\envs\test\python.exe -I -X utf8 docs/report/tools/build_word.py`，输出 `docs/report/inchway-report-draft.docx`）：自动读取 00–13 章，使用本机 Chrome 与 `D:\Tools\mermaid-cli` 按高对比黑字白底打印主题并发渲染全部 Mermaid 图并保存无损灰度/RGB PNG（对纯白竖缝分隔的独立子图类图自动上下堆叠、对超高纵向流程图按纯竖箭头缝隙拆分为上/续两页），按首次出现顺序将 `[@键]` 转为 `[1]`、`[2]`… 并重排参考文献表，再通过 `D:\Tools\pandoc-3.14` 和 `python-docx` 套用《24 级软件工程期末大作业模板》版式（封面、摘 要/Abstract、Word 原生 TOC 域、三线表、图题表题防跨页、宽幅高密度图独立横向 A4 页及连续页码）。补齐剩余〔待补〕项后重跑脚本，并在 Word 中更新目录域即可得到定稿。
 
 答辩 PPT 初稿由 `tools/make_slides.py` 生成（`python -I -X utf8 docs/report/tools/make_slides.py`，输出 `defense/inchway-defense-draft.pptx`）：16 页，结构按规划 §13.3，数字取自本报告，每页讲稿写了出处。数字改了先改脚本再重新生成；负责人在 PowerPoint 里补了封面和成员、手工改过以后，就不再用脚本覆盖。

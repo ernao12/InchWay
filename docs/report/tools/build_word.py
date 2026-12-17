@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import concurrent.futures
 import hashlib
+import io
 import json
 import re
 import subprocess
+from copy import deepcopy
 from pathlib import Path
 
+import numpy as np
 from docx import Document
 from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
@@ -51,8 +54,13 @@ CHAPTERS = [
     "13-附录.md",
 ]
 
-MAX_IMG_WIDTH_CM = 14.8
-MAX_IMG_HEIGHT_CM = 21.0
+PORTRAIT_TEXT_WIDTH_CM = 14.64
+MAX_IMG_WIDTH_CM = 16.4
+MAX_IMG_HEIGHT_CM = 22.0
+LANDSCAPE_IMG_WIDTH_CM = 26.3
+LANDSCAPE_IMG_HEIGHT_CM = 16.8
+# 20 CSS px × 2 倍渲染 = 40 PNG px；按 108 px/cm 换算使简单小图恰好呈五号字（~10.5 pt），大图自动撑满版心上限
+MERMAID_NATURAL_PX_PER_CM = 108.0
 
 
 def compact_function_tree_for_word(code: str) -> str:
@@ -123,6 +131,130 @@ def parse_references(ref_path: Path) -> tuple[dict[str, str], list[str]]:
     return refs, tail_notes
 
 
+def _save_lossless_png(rgb: Image.Image, out_path: Path) -> None:
+    """若整图无彩色像素则存无损灰度 PNG，否则存无损 RGB PNG，杜绝 256 色量化模糊。"""
+    r, g, b = rgb.split()
+    if r.tobytes() == g.tobytes() == b.tobytes():
+        rgb.convert("L").save(out_path, format="PNG", optimize=True)
+    else:
+        rgb.save(out_path, format="PNG", optimize=True)
+
+
+def _stack_disconnected_wide_image(rgb: Image.Image) -> Image.Image:
+    """若超宽 Mermaid 图存在贯穿全高的纯白竖缝（无连线的独立子图并排），自动改为上下堆叠以放大字号。"""
+    w, h = rgb.size
+    if w < 4200 or (w / h) < 2.5:
+        return rgb
+    gray = np.asarray(rgb.convert("L"))
+    col_dark = (gray < 245).sum(axis=0)
+    lo, hi = int(w * 0.20), int(w * 0.80)
+    white_cols = np.where(col_dark[lo:hi] == 0)[0] + lo
+    if len(white_cols) < 20:
+        return rgb
+
+    gaps: list[tuple[int, int]] = []
+    start = prev = int(white_cols[0])
+    for x in white_cols[1:]:
+        xi = int(x)
+        if xi == prev + 1:
+            prev = xi
+        else:
+            if prev - start + 1 >= 20:
+                gaps.append((start, prev))
+            start = prev = xi
+    if prev - start + 1 >= 20:
+        gaps.append((start, prev))
+    if not gaps:
+        return rgb
+
+    mid = w / 2.0
+    gap = min(gaps, key=lambda g_pair: abs((g_pair[0] + g_pair[1]) / 2.0 - mid))
+    cut_x = (gap[0] + gap[1]) // 2
+
+    def tight_crop(arr_g: np.ndarray, im_part: Image.Image) -> Image.Image | None:
+        ys = np.where((arr_g < 245).any(axis=1))[0]
+        xs = np.where((arr_g < 245).any(axis=0))[0]
+        if len(ys) == 0 or len(xs) == 0:
+            return None
+        return im_part.crop((int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1))
+
+    left_crop = tight_crop(gray[:, :cut_x], rgb.crop((0, 0, cut_x, h)))
+    right_crop = tight_crop(gray[:, cut_x:], rgb.crop((cut_x, 0, w, h)))
+    if left_crop is None or right_crop is None:
+        return rgb
+
+    pad = 24
+    vgap = 72
+    new_w = max(left_crop.width, right_crop.width) + pad * 2
+    new_h = left_crop.height + right_crop.height + pad * 2 + vgap
+    if new_w >= w * 0.85:
+        return rgb
+
+    canvas = Image.new("RGB", (new_w, new_h), (255, 255, 255))
+    canvas.paste(left_crop, ((new_w - left_crop.width) // 2, pad))
+    canvas.paste(right_crop, ((new_w - right_crop.width) // 2, pad + left_crop.height + vgap))
+    return canvas
+
+
+def split_tall_mermaid_if_needed(png_path: Path) -> list[Path]:
+    """对超高纵向流程图（h >= 5000 且 h/w >= 1.65）在纯竖箭头缝隙处无损拆分为（上）（续）两页。"""
+    with Image.open(png_path) as im:
+        w, h = im.size
+        if h < 5000 or (h / w) < 1.65:
+            return [png_path]
+        rgb = im.convert("RGB")
+        gray = np.asarray(rgb.convert("L"))
+
+    p1_path = png_path.with_name(f"{png_path.stem}_p1.png")
+    p2_path = png_path.with_name(f"{png_path.stem}_p2.png")
+    if p1_path.exists() and p2_path.exists() and p1_path.stat().st_size > 200 and p2_path.stat().st_size > 200:
+        return [p1_path, p2_path]
+
+    dark = gray < 235
+    lo, hi = int(h * 0.34), int(h * 0.66)
+    win = 10  # 21 行竖向并集：斜边菱形和文字都会拉宽超限，仅纯竖向连接线宽度 <= 12px
+    good: list[int] = []
+    for y in range(max(win, lo), min(h - win - 1, hi)):
+        union = dark[y - win : y + win + 1].any(axis=0)
+        uc = int(union.sum())
+        if uc > 65:
+            continue
+        if uc == 0:
+            mr = 0
+        else:
+            padded = np.concatenate(([False], union, [False]))
+            diff = np.diff(padded.astype(np.int8))
+            starts = np.where(diff == 1)[0]
+            ends = np.where(diff == -1)[0]
+            mr = int((ends - starts).max()) if len(starts) else 0
+        if mr <= 12:
+            good.append(y)
+    if not good:
+        return [png_path]
+
+    bands: list[list[int]] = []
+    cur = [good[0]]
+    for y in good[1:]:
+        if y == cur[-1] + 1:
+            cur.append(y)
+        else:
+            bands.append(cur)
+            cur = [y]
+    bands.append(cur)
+    mid = h / 2.0
+    best = min(bands, key=lambda b: (len(b) < 8, abs((b[0] + b[-1]) / 2.0 - mid)))
+    cut_y = (best[0] + best[-1]) // 2
+
+    pad = 24
+    part1 = Image.new("RGB", (w, cut_y + pad), (255, 255, 255))
+    part1.paste(rgb.crop((0, 0, w, cut_y)), (0, 0))
+    part2 = Image.new("RGB", (w, (h - cut_y) + pad), (255, 255, 255))
+    part2.paste(rgb.crop((0, cut_y, w, h)), (0, pad))
+    _save_lossless_png(part1, p1_path)
+    _save_lossless_png(part2, p2_path)
+    return [p1_path, p2_path]
+
+
 def render_one_mermaid(
     idx: int, code: str, pptr_cfg: Path, mmd_cfg: Path, cfg_sig: str
 ) -> tuple[int, Path]:
@@ -154,9 +286,8 @@ def render_one_mermaid(
             f"Mermaid #{idx} 渲染失败 (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}\n---CODE---\n{code[:400]}"
         )
     with Image.open(out_png) as im:
-        im.convert("RGB").quantize(colors=256, method=Image.Quantize.MEDIANCUT).save(
-            out_png, format="PNG", optimize=True
-        )
+        rgb = _stack_disconnected_wide_image(im.convert("RGB"))
+        _save_lossless_png(rgb, out_png)
     return idx, out_png
 
 
@@ -359,21 +490,204 @@ def style_three_line_table(table) -> None:
                     set_run_fonts(run, size_pt=10.5, bold=(True if r_idx == 0 else None))
 
 
-def clamp_inline_pictures(doc: Document) -> int:
-    """限制所有图片尺寸不超过 A4 正文宽高并统计嵌入图片总数。"""
-    max_w = int(MAX_IMG_WIDTH_CM * 360000)  # EMU
-    max_h = int(MAX_IMG_HEIGHT_CM * 360000)
+def _clone_sect_pr(base_sect_pr, *, landscape: bool) -> OxmlElement:
+    """克隆文档基准 sectPr（保留页脚页码引用），按需切换为横向或纵向 A4。"""
+    sect = deepcopy(base_sect_pr)
+    # 确保分节类型为下一页
+    old_type = sect.find(qn("w:type"))
+    if old_type is not None:
+        sect.remove(old_type)
+    type_el = OxmlElement("w:type")
+    type_el.set(qn("w:val"), "nextPage")
+    pg_sz = sect.find(qn("w:pgSz"))
+    if pg_sz is not None:
+        pg_sz.addprevious(type_el)
+    else:
+        sect.append(type_el)
+        pg_sz = OxmlElement("w:pgSz")
+        sect.append(pg_sz)
+
+    pg_mar = sect.find(qn("w:pgMar"))
+    if pg_mar is None:
+        pg_mar = OxmlElement("w:pgMar")
+        pg_sz.addnext(pg_mar)
+
+    if landscape:
+        pg_sz.set(qn("w:w"), "16838")
+        pg_sz.set(qn("w:h"), "11906")
+        pg_sz.set(qn("w:orient"), "landscape")
+        pg_mar.set(qn("w:top"), "794")
+        pg_mar.set(qn("w:bottom"), "907")
+        pg_mar.set(qn("w:left"), "907")
+        pg_mar.set(qn("w:right"), "907")
+        pg_mar.set(qn("w:header"), "454")
+        pg_mar.set(qn("w:footer"), "454")
+        pg_mar.set(qn("w:gutter"), "0")
+        # 横向独立图页垂直居中排版，避免宽扁图悬在页顶留白过大
+        for old_va in sect.findall(qn("w:vAlign")):
+            sect.remove(old_va)
+        va = OxmlElement("w:vAlign")
+        va.set(qn("w:val"), "center")
+        doc_grid = sect.find(qn("w:docGrid"))
+        if doc_grid is not None:
+            doc_grid.addprevious(va)
+        else:
+            sect.append(va)
+    else:
+        for old_va in sect.findall(qn("w:vAlign")):
+            sect.remove(old_va)
+        pg_sz.set(qn("w:w"), "11906")
+        pg_sz.set(qn("w:h"), "16838")
+        if qn("w:orient") in pg_sz.attrib:
+            del pg_sz.attrib[qn("w:orient")]
+        pg_mar.set(qn("w:top"), "1440")
+        pg_mar.set(qn("w:bottom"), "1440")
+        pg_mar.set(qn("w:left"), "1803")
+        pg_mar.set(qn("w:right"), "1803")
+        pg_mar.set(qn("w:header"), "851")
+        pg_mar.set(qn("w:footer"), "992")
+        pg_mar.set(qn("w:gutter"), "0")
+    return sect
+
+
+def _set_paragraph_sect_pr(p_el, sect_pr: OxmlElement) -> None:
+    ppr = p_el.find(qn("w:pPr"))
+    if ppr is None:
+        ppr = OxmlElement("w:pPr")
+        p_el.insert(0, ppr)
+    for old in ppr.findall(qn("w:sectPr")):
+        ppr.remove(old)
+    ppr.append(sect_pr)
+
+
+def _clear_page_break_before(p_el) -> None:
+    ppr = p_el.find(qn("w:pPr"))
+    if ppr is None:
+        return
+    for pb in ppr.findall(qn("w:pageBreakBefore")):
+        ppr.remove(pb)
+
+
+def layout_pictures_and_landscape_sections(
+    doc: Document, mermaid_hashes: set[str]
+) -> tuple[int, int]:
+    """自适应缩放全部插图：对宽幅高密度 Mermaid 图自动切独立横向 A4 页，纵向大图放宽至 16.4 cm 居中。"""
+    from docx.text.paragraph import Paragraph
+
+    re_fig_cap = re.compile(r"^图\s*[0-9A-E]+-[0-9]+")
+    body_sect_pr = doc._body._body.find(qn("w:sectPr"))
+    if body_sect_pr is None:
+        raise RuntimeError("文档缺少主节 sectPr")
+
     count = 0
+    landscape_count = 0
+
     for shape in doc.inline_shapes:
         count += 1
         w, h = shape.width, shape.height
         if w <= 0 or h <= 0:
             continue
-        scale = min(1.0, max_w / w, max_h / h)
-        if scale < 1.0:
-            shape.width = int(w * scale)
-            shape.height = int(h * scale)
-    return count
+
+        # 定位所属段落与嵌入图像像素
+        p_el = shape._inline
+        while p_el is not None and p_el.tag != qn("w:p"):
+            p_el = p_el.getparent()
+        if p_el is None:
+            continue
+
+        is_mermaid = False
+        px_w = px_h = 0
+        blips = shape._inline.findall(".//{http://schemas.openxmlformats.org/drawingml/2006/main}blip")
+        if blips:
+            rid = blips[0].get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
+            if rid and rid in doc.part.related_parts:
+                blob = doc.part.related_parts[rid].blob
+                is_mermaid = hashlib.sha256(blob).hexdigest() in mermaid_hashes
+                with Image.open(io.BytesIO(blob)) as im:
+                    px_w, px_h = im.size
+
+        use_landscape = False
+        if is_mermaid and px_w > 0 and px_h > 0:
+            p_scale = min(MAX_IMG_WIDTH_CM / px_w, MAX_IMG_HEIGHT_CM / px_h)
+            l_scale = min(LANDSCAPE_IMG_WIDTH_CM / px_w, LANDSCAPE_IMG_HEIGHT_CM / px_h)
+            p_pxcm = 1.0 / p_scale
+            gain = l_scale / p_scale
+            if (p_pxcm > 180 and gain >= 1.25) or (p_pxcm > 240 and gain >= 1.14):
+                use_landscape = True
+
+        img_p = Paragraph(p_el, doc)
+
+        if use_landscape:
+            landscape_count += 1
+            # Pandoc 默认按纵向版心（14.64 cm）预先缩小了 shape；横向页需按真实像素比例重新撑满 26.3×16.8 cm
+            nat_w = int((px_w / MERMAID_NATURAL_PX_PER_CM) * 360000) if px_w > 0 else w
+            nat_h = int((px_h / MERMAID_NATURAL_PX_PER_CM) * 360000) if px_h > 0 else h
+            max_w = int(LANDSCAPE_IMG_WIDTH_CM * 360000)
+            max_h = int(LANDSCAPE_IMG_HEIGHT_CM * 360000)
+            scale = min(1.0, max_w / nat_w, max_h / nat_h)
+            shape.width = int(nat_w * scale)
+            shape.height = int(nat_h * scale)
+
+            img_p.paragraph_format.left_indent = Pt(0)
+            img_p.paragraph_format.right_indent = Pt(0)
+            img_p.paragraph_format.space_before = Pt(2)
+            img_p.paragraph_format.space_after = Pt(2)
+            _clear_page_break_before(p_el)
+
+            # 1) 在图前结束上一段纵向节（若前一段已带 sectPr 则不重复插入）
+            prv = p_el.getprevious()
+            if prv is not None and prv.tag == qn("w:p"):
+                prv_ppr = prv.find(qn("w:pPr"))
+                if prv_ppr is None or prv_ppr.find(qn("w:sectPr")) is None:
+                    _set_paragraph_sect_pr(prv, _clone_sect_pr(body_sect_pr, landscape=False))
+            else:
+                sep_p = OxmlElement("w:p")
+                p_el.addprevious(sep_p)
+                sep_para = Paragraph(sep_p, doc)
+                sep_para.paragraph_format.space_before = Pt(0)
+                sep_para.paragraph_format.space_after = Pt(0)
+                sep_para.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+                sep_para.paragraph_format.line_spacing = Pt(1)
+                _set_paragraph_sect_pr(sep_p, _clone_sect_pr(body_sect_pr, landscape=False))
+
+            # 2) 在图题（若紧随其后）或图段落末尾结束当前横向 A4 节
+            nxt = p_el.getnext()
+            end_el = p_el
+            if nxt is not None and nxt.tag == qn("w:p"):
+                nxt_txt = Paragraph(nxt, doc).text.strip()
+                if re_fig_cap.match(nxt_txt):
+                    end_el = nxt
+                    Paragraph(nxt, doc).paragraph_format.space_after = Pt(2)
+            _set_paragraph_sect_pr(end_el, _clone_sect_pr(body_sect_pr, landscape=True))
+
+            # 3) 若后续紧跟带段前分页的标题，清除冗余 pageBreakBefore 以免出现空白页
+            after = end_el.getnext()
+            if after is not None and after.tag == qn("w:p"):
+                _clear_page_break_before(after)
+        elif is_mermaid and px_w > 0 and px_h > 0:
+            # 纵向 Mermaid 大图按 108 px/cm 换算并放宽至 16.4×22.0 cm（小图呈五号字不强行放大）
+            nat_w = int((px_w / MERMAID_NATURAL_PX_PER_CM) * 360000)
+            nat_h = int((px_h / MERMAID_NATURAL_PX_PER_CM) * 360000)
+            max_w = int(MAX_IMG_WIDTH_CM * 360000)
+            max_h = int(MAX_IMG_HEIGHT_CM * 360000)
+            scale = min(1.0, max_w / nat_w, max_h / nat_h)
+            shape.width = int(nat_w * scale)
+            shape.height = int(nat_h * scale)
+            final_w_cm = shape.width / 360000.0
+            if final_w_cm > PORTRAIT_TEXT_WIDTH_CM:
+                overhang = (final_w_cm - PORTRAIT_TEXT_WIDTH_CM) / 2.0 + 0.05
+                img_p.paragraph_format.left_indent = Cm(-overhang)
+                img_p.paragraph_format.right_indent = Cm(-overhang)
+        else:
+            # 截图、实验图、二维码保持纵向版心上限（不放大超过原尺寸，二维码 3.92 cm 不受影响）
+            max_w = int(PORTRAIT_TEXT_WIDTH_CM * 360000)
+            max_h = int(21.0 * 360000)
+            scale = min(1.0, max_w / w, max_h / h)
+            if scale < 1.0:
+                shape.width = int(w * scale)
+                shape.height = int(h * scale)
+
+    return count, landscape_count
 
 
 def insert_paragraph_before(paragraph, text: str = ""):
@@ -412,7 +726,9 @@ def add_toc_block_before(paragraph) -> None:
     end_r._r.append(parse_xml(f'<w:fldChar {nsdecls("w")} w:fldCharType="end"/>'))
 
 
-def postprocess_docx(docx_path: Path, cover_info: dict[str, str]) -> dict[str, int]:
+def postprocess_docx(
+    docx_path: Path, cover_info: dict[str, str], mermaid_hashes: set[str]
+) -> dict[str, int]:
     doc = Document(docx_path)
 
     for sec in doc.sections:
@@ -622,7 +938,7 @@ def postprocess_docx(docx_path: Path, cover_info: dict[str, str]) -> dict[str, i
     for tbl in doc.tables:
         style_three_line_table(tbl)
 
-    img_count = clamp_inline_pictures(doc)
+    img_count, landscape_count = layout_pictures_and_landscape_sections(doc, mermaid_hashes)
 
     # 开启打开时自动更新域标志（兜底）
     settings = doc.settings.element
@@ -633,6 +949,7 @@ def postprocess_docx(docx_path: Path, cover_info: dict[str, str]) -> dict[str, i
     return {
         "tables": len(doc.tables),
         "images": img_count,
+        "landscape": landscape_count,
         "table_caps": table_caps,
         "fig_caps": fig_caps,
     }
@@ -659,19 +976,108 @@ def main() -> None:
     mmd_cfg = BUILD_DIR / "mermaid-config.json"
     mmd_json = json.dumps(
         {
-            "theme": "neutral",
-            "fontFamily": "SimSun, Microsoft YaHei, sans-serif",
-            "flowchart": {
-                "useMaxWidth": True,
-                "htmlLabels": True,
-                "wrappingWidth": 360,
-                "nodeSpacing": 20,
-                "rankSpacing": 26,
-                "padding": 8,
+            "theme": "base",
+            "fontFamily": "Microsoft YaHei, SimHei, sans-serif",
+            "fontSize": 20,
+            "themeVariables": {
+                "fontFamily": "Microsoft YaHei, SimHei, sans-serif",
+                "fontSize": "20px",
+                "background": "#ffffff",
+                "mainBkg": "#ffffff",
+                "primaryColor": "#ffffff",
+                "primaryTextColor": "#000000",
+                "primaryBorderColor": "#111111",
+                "secondaryColor": "#f5f5f5",
+                "secondaryTextColor": "#000000",
+                "secondaryBorderColor": "#111111",
+                "tertiaryColor": "#ffffff",
+                "tertiaryTextColor": "#000000",
+                "tertiaryBorderColor": "#111111",
+                "lineColor": "#111111",
+                "textColor": "#000000",
+                "nodeBorder": "#111111",
+                "clusterBkg": "#fafafa",
+                "clusterBorder": "#333333",
+                "defaultLinkColor": "#111111",
+                "edgeLabelBackground": "#ffffff",
+                "titleColor": "#000000",
+                "actorBkg": "#ffffff",
+                "actorBorder": "#111111",
+                "actorTextColor": "#000000",
+                "actorLineColor": "#111111",
+                "signalColor": "#111111",
+                "signalTextColor": "#000000",
+                "labelBoxBkgColor": "#ffffff",
+                "labelBoxBorderColor": "#111111",
+                "labelTextColor": "#000000",
+                "loopTextColor": "#000000",
+                "noteBkgColor": "#f5f5f5",
+                "noteBorderColor": "#111111",
+                "noteTextColor": "#000000",
+                "attributeBackgroundColorOdd": "#ffffff",
+                "attributeBackgroundColorEven": "#f7f7f7",
+                "taskBkgColor": "#d9d9d9",
+                "taskBorderColor": "#111111",
+                "taskTextColor": "#000000",
+                "taskTextDarkColor": "#000000",
+                "taskTextOutsideColor": "#000000",
+                "activeTaskBkgColor": "#c8c8c8",
+                "activeTaskBorderColor": "#111111",
+                "sectionBkgColor": "#f5f5f5",
+                "sectionBkgColor2": "#ffffff",
+                "altSectionBkgColor": "#f5f5f5",
+                "gridColor": "#888888",
             },
-            "sequence": {"useMaxWidth": True},
-            "class": {"useMaxWidth": True},
-            "er": {"useMaxWidth": True},
+            "themeCSS": (
+                ".node rect, .node circle, .node ellipse, .node polygon, .node path "
+                "{ stroke: #111111 !important; stroke-width: 1.8px !important; } "
+                ".flowchart-link, .edgePath .path, path.transition "
+                "{ stroke: #111111 !important; stroke-width: 1.8px !important; } "
+                ".edgeLabel, .edgeLabel p, .edgeLabel span, .label, .nodeLabel, .nodeLabel p "
+                "{ color: #000000 !important; fill: #000000 !important; } "
+                ".edgeLabel rect { fill: #ffffff !important; opacity: 0.95 !important; } "
+                ".classGroup rect, .classBox rect "
+                "{ stroke: #111111 !important; stroke-width: 1.6px !important; fill: #ffffff !important; } "
+                ".classTitle, .classLabel .label, .classGroup text "
+                "{ fill: #000000 !important; color: #000000 !important; } "
+                ".relation { stroke: #111111 !important; stroke-width: 1.6px !important; } "
+                ".entityBox { fill: #ffffff !important; stroke: #111111 !important; stroke-width: 1.6px !important; } "
+                ".entityLabel, .attributeBoxOdd text, .attributeBoxEven text { fill: #000000 !important; } "
+                ".relationshipLine { stroke: #111111 !important; stroke-width: 1.6px !important; } "
+                ".actor { stroke: #111111 !important; stroke-width: 1.6px !important; fill: #ffffff !important; } "
+                ".messageLine0, .messageLine1 { stroke: #111111 !important; stroke-width: 1.6px !important; } "
+                ".messageText, .actor text, .labelText, .loopText, .noteText { fill: #000000 !important; } "
+                ".statediagram-state rect.basic "
+                "{ stroke: #111111 !important; stroke-width: 1.6px !important; fill: #ffffff !important; } "
+                ".today { display: none !important; }"
+            ),
+            "flowchart": {
+                "useMaxWidth": False,
+                "htmlLabels": True,
+                "wrappingWidth": 380,
+                "nodeSpacing": 16,
+                "rankSpacing": 20,
+                "padding": 6,
+            },
+            "sequence": {
+                "useMaxWidth": False,
+                "actorMargin": 28,
+                "messageMargin": 24,
+                "actorFontSize": 18,
+                "messageFontSize": 18,
+                "noteFontSize": 16,
+            },
+            "class": {"useMaxWidth": False, "padding": 6},
+            "er": {"useMaxWidth": False, "fontSize": 18},
+            "state": {"useMaxWidth": False},
+            "gantt": {
+                "useMaxWidth": False,
+                "fontSize": 16,
+                "sectionFontSize": 16,
+                "barHeight": 26,
+                "barGap": 8,
+                "leftPadding": 175,
+            },
         },
         ensure_ascii=False,
     )
@@ -717,6 +1123,20 @@ def main() -> None:
             rendered[idx] = png_path
     print(f"Mermaid 渲染完成：{len(rendered)} / {len(mermaid_jobs)} 张。", flush=True)
 
+    # 对超高纵向流程图自动按纯竖箭头缝隙拆分为（上）（续）两页，并收集所有 Mermaid 图像哈希
+    rendered_parts: dict[int, list[Path]] = {}
+    mermaid_hashes: set[str] = set()
+    split_count = 0
+    for idx, png_path in sorted(rendered.items()):
+        parts = split_tall_mermaid_if_needed(png_path)
+        rendered_parts[idx] = parts
+        if len(parts) > 1:
+            split_count += 1
+        for p in parts:
+            mermaid_hashes.add(hashlib.sha256(p.read_bytes()).hexdigest())
+    if split_count:
+        print(f"超高纵向流程图自动分页拆分：{split_count} 张（拆为上/续两页以放大字号）。", flush=True)
+
     # 3. 顺序编码替换 [@键]，并规范相对图片路径
     cite_order: list[str] = []
     cite_num: dict[str, int] = {}
@@ -753,11 +1173,28 @@ def main() -> None:
 
         text = img_re.sub(_img, text)
 
-        # 替换 Mermaid 占位符为渲染好的 PNG
-        for idx, png_path in rendered.items():
+        # 替换 Mermaid 占位符为渲染好的 PNG（超高流程图带（上）/（续）图题）
+        for idx, parts in rendered_parts.items():
             tok = f"@@MERMAID_IMG_{idx:03d}@@"
-            if tok in text:
-                text = text.replace(tok, f"![]({png_path.resolve().as_posix()})")
+            if tok not in text:
+                continue
+            if len(parts) == 1:
+                text = text.replace(tok, f"![]({parts[0].resolve().as_posix()})")
+            else:
+                cap_pat = re.compile(rf"{re.escape(tok)}\s*\r?\n+(图\s*[0-9A-E]+-[0-9]+[^\r\n]*)")
+                m_cap = cap_pat.search(text)
+                if m_cap:
+                    cap_txt = m_cap.group(1).strip()
+                    repl = (
+                        f"![]({parts[0].resolve().as_posix()})\n\n"
+                        f"{cap_txt}（上）\n\n"
+                        f"![]({parts[1].resolve().as_posix()})\n\n"
+                        f"{cap_txt}（续）"
+                    )
+                    text = text[: m_cap.start()] + repl + text[m_cap.end() :]
+                else:
+                    repl = "\n\n".join(f"![]({p.resolve().as_posix()})" for p in parts)
+                    text = text.replace(tok, repl)
 
         processed_chapters.append(text.strip())
 
@@ -809,10 +1246,12 @@ def main() -> None:
         print("Pandoc 提示:\n" + proc.stderr.strip())
 
     # 5. python-docx 深度版式精修
-    stats = postprocess_docx(OUT_DOCX, cover_info)
+    stats = postprocess_docx(OUT_DOCX, cover_info, mermaid_hashes)
     print(
         f"Word 导出完成：{OUT_DOCX}（{OUT_DOCX.stat().st_size / 1024 / 1024:.2f} MB），"
-        f"嵌入图片 {stats['images']} 张（Mermaid {len(rendered)} + 截图/实验图 {stats['images'] - len(rendered)}），"
+        f"嵌入图片 {stats['images']} 张（Mermaid {len(rendered)} 图 / {sum(len(v) for v in rendered_parts.values())} 片"
+        f" + 截图/实验图 {stats['images'] - sum(len(v) for v in rendered_parts.values())}，"
+        f"横向 A4 独立页 {stats['landscape']} 页，超高流程图拆分 {split_count} 图），"
         f"三线表 {stats['tables']} 张，表题 {stats['table_caps']} 个，图题 {stats['fig_caps']} 个，"
         f"顺序编码参考文献 {len(cite_order)} 条（未引用 {len(unreferenced)} 条）。",
         flush=True,
