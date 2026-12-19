@@ -157,10 +157,13 @@ def f1_4(path: Path):
                 sc.line([(x, top), (x, bottom)], lw=0.4, dash=True, z=1)
         d += dt.timedelta(days=1)
     sc.poly([(LX, top), (RX, top), (RX, bottom), (LX, bottom)], fill="none", lw=fk.LW, z=1.5)
-    # 12-10 得知答辩提前，之后一周内全量交付
+    # 12-10 得知答辩提前，之后一周内全量交付；12-17 期末答辩
     xr = X(dt.date(2026, 12, 10))
     sc.line([(xr, top), (xr, bottom + 0.12)], lw=0.9, z=1.7)
-    sc.text(xr, bottom + 0.14, "12-10 答辩提前", va="top")
+    sc.text(xr + 0.05, bottom + 0.14, "12-10 得知答辩提前", ha="right", va="top")
+    xd = X(dt.date(2026, 12, 17))
+    sc.line([(xd, top), (xd, bottom + 0.12)], lw=0.9, z=1.7)
+    sc.text(xd, bottom + 0.14, "12-17 期末答辩", va="top")
     y = top
     for row in rows:
         cy = y + rh / 2
