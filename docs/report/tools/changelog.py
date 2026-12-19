@@ -31,7 +31,7 @@ TYPES = [
     ("chore", "其他"),
 ]
 TITLE = dict(TYPES)
-ORDER = list(dict.fromkeys(t for _, t in TYPES)) + ["其他"]
+ORDER = list(dict.fromkeys([*(t for _, t in TYPES), "其他"]))
 
 
 def commits() -> list[tuple[str, dt.date, str]]:
