@@ -87,7 +87,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 
 ## 协作方式
 
-一名开发者 + Claude Code + Antigravity，规则见 [AGENTS.md](AGENTS.md) 和规划 §2。
+5 人小组按业务模块分工（见报告表 1-15），Claude Code、Antigravity 两个 AI 智能体辅助，规则见 [AGENTS.md](AGENTS.md) 和规划 §2。
 
 ## 许可
 
