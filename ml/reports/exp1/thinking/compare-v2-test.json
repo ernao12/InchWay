@@ -1,0 +1,120 @@
+{
+  "meta": {
+    "split": "test",
+    "split_name": "测试集",
+    "n": 148,
+    "n_invalid": 95,
+    "n_valid": 53,
+    "base": "ml/reports/exp1/v2",
+    "new": "ml/reports/exp1/thinking/v2",
+    "method": {
+      "bootstrap": 2000,
+      "seed": 20261212,
+      "test": "精确 McNemar（双侧）"
+    }
+  },
+  "models": {
+    "qwen3.5-flash": {
+      "paired": {
+        "top1": {
+          "n": 148,
+          "base": 0.506757,
+          "new": 0.459459,
+          "diff": -0.047297,
+          "diff_ci": [
+            -0.128378,
+            0.033784
+          ],
+          "only_base": 23,
+          "only_new": 16,
+          "mcnemar_p": 0.336784
+        },
+        "invalid_rejection": {
+          "n": 95,
+          "base": 0.547368,
+          "new": 0.452632,
+          "diff": -0.094737,
+          "diff_ci": [
+            -0.189474,
+            -0.010263
+          ],
+          "only_base": 16,
+          "only_new": 7,
+          "mcnemar_p": 0.09314
+        },
+        "miss_rate": {
+          "n": 53,
+          "base": 0.754717,
+          "new": 0.867925,
+          "diff": 0.113208,
+          "diff_ci": [
+            0.0,
+            0.226415
+          ],
+          "only_base": 2,
+          "only_new": 8,
+          "mcnemar_p": 0.109375
+        },
+        "balanced": {
+          "n": 148,
+          "base": 0.651043,
+          "new": 0.660278,
+          "diff": 0.009235,
+          "diff_ci": [
+            -0.064193,
+            0.087225
+          ],
+          "only_base": null,
+          "only_new": null,
+          "mcnemar_p": null
+        }
+      },
+      "base": {
+        "replied": 148,
+        "prompt_version": [
+          "v2"
+        ],
+        "prompt_sha": [
+          "a98286c50f18"
+        ],
+        "severity": {
+          "n": 40,
+          "within1": 0.9,
+          "mae": 0.7
+        },
+        "prob_levels": 5,
+        "prob_mid_share": 0.0,
+        "strict_rate": 1.0,
+        "tokens": {
+          "in": 3417.8,
+          "out": 88.8
+        },
+        "latency_p50": 4.07,
+        "cost_per_1k_yuan": 0.861
+      },
+      "new": {
+        "replied": 148,
+        "prompt_version": [
+          "v2"
+        ],
+        "prompt_sha": [
+          "a98286c50f18"
+        ],
+        "severity": {
+          "n": 46,
+          "within1": 0.913043,
+          "mae": 0.630435
+        },
+        "prob_levels": 11,
+        "prob_mid_share": 0.060811,
+        "strict_rate": 0.993243,
+        "tokens": {
+          "in": 3415.8,
+          "out": 1010.5
+        },
+        "latency_p50": 9.0,
+        "cost_per_1k_yuan": 2.704
+      }
+    }
+  }
+}

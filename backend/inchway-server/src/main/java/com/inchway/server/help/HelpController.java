@@ -45,7 +45,8 @@ public class HelpController {
     @PostMapping("/api/v1/help-requests")
     @Operation(summary = "发起求助",
             description = "必须带请求头 Idempotency-Key；向 1 公里内在线、空闲的志愿者推送，60 秒无人接单扩大到 3 公里，"
-                    + "仍无人接单结束广播（HELP_ESCALATED）。一个人同时只能有一个进行中的求助")
+                    + "仍无人接单结束广播（HELP_ESCALATED）。一个人同时只能有一个进行中的求助。"
+                    + "要先同意“求助与位置共享”（HELP），否则 403 A0313")
     public ApiResponse<CreateResult> create(@Valid @RequestBody CreateRequest request,
                                             @RequestHeader("Idempotency-Key") String idempotencyKey) {
         return ApiResponse.ok(help.create(caller(), request, idempotencyKey), TraceIdFilter.current());
@@ -59,7 +60,8 @@ public class HelpController {
     }
 
     @GetMapping("/api/v1/help-requests/nearby")
-    @Operation(summary = "附近正在广播的求助", description = "志愿者用：半径覆盖到自己位置的求助，按距离排序（推送断线时轮询）")
+    @Operation(summary = "附近正在广播的求助", description = "志愿者用：半径覆盖到自己位置的求助，按距离排序（推送断线时轮询）；"
+            + "要先同意“求助与位置共享”（HELP），否则 403 A0313")
     public ApiResponse<List<NearbyHelpView>> nearby(
             @RequestParam double lng, @RequestParam double lat,
             @Parameter(description = "坐标系：GCJ02（默认）或 WGS84") @RequestParam(required = false) String crs) {
@@ -74,7 +76,8 @@ public class HelpController {
     }
 
     @PostMapping("/api/v1/help-requests/{id}/accept")
-    @Operation(summary = "志愿者接单", description = "先到先得；要先上线，且在求助的广播范围内")
+    @Operation(summary = "志愿者接单", description = "先到先得；要先上线，且在求助的广播范围内；"
+            + "要先同意“求助与位置共享”（HELP），否则 403 A0313")
     public ApiResponse<HelpView> accept(@PathVariable long id,
                                         @Parameter(description = "坐标系") @RequestParam(required = false) String crs) {
         return ApiResponse.ok(help.accept(caller(), id, Crs.parse(crs)), TraceIdFilter.current());
@@ -108,7 +111,8 @@ public class HelpController {
     }
 
     @PostMapping("/api/v1/volunteers/me/online")
-    @Operation(summary = "志愿者上线 / 心跳", description = "每 10 秒上报一次位置；60 秒没有心跳自动算下线")
+    @Operation(summary = "志愿者上线 / 心跳", description = "每 10 秒上报一次位置；60 秒没有心跳自动算下线；"
+            + "要先同意“求助与位置共享”（HELP），否则 403 A0313")
     public ApiResponse<PresenceView> online(@RequestBody LocationRequest request) {
         return ApiResponse.ok(help.online(caller(), request), TraceIdFilter.current());
     }

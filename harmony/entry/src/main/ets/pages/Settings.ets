@@ -20,7 +20,16 @@ import { GroupCard } from '../components/GroupCard';
 import { Waveform } from '../components/Waveform';
 import { Haptics } from '../feedback/Haptics';
 import { Speaker } from '../feedback/Speaker';
-import { ApiError, login } from '../net/ApiClient';
+import { ApiError, grantConsent, login, revokeConsent } from '../net/ApiClient';
+import { ConsentDialog, RevokeConsentDialog } from '../privacy/ConsentDialog';
+import {
+  ConsentView,
+  formatConsentSpeech,
+  formatConsentStatusText,
+  formatDataItemsSummary,
+  upsertConsentInList
+} from '../privacy/ConsentFormat';
+import { cacheConsentItem, clearConsentCache, fetchConsentList } from '../privacy/ConsentStore';
 
 const FIRST_ALERT_STEP_M: number = 5;
 const LEVELS: VibrationLevel[] = ['WEAK', 'NORMAL', 'STRONG'];
@@ -45,10 +54,17 @@ struct Settings {
   @State contactPhone: string = '';
   @State contactMessage: string = '';
   @State contactSaved: boolean = false;
+  @State consents: ConsentView[] = [];
+  @State consentLoading: boolean = false;
+  @State consentBusy: boolean = false;
+  @State consentMessage: string = '';
+  @State consentError: boolean = false;
 
   private settings: AppSettings = new AppSettings();
   private speaker: Speaker = new Speaker();
   private haptics: Haptics = new Haptics();
+  private consentDialog: CustomDialogController | undefined = undefined;
+  private revokeDialog: CustomDialogController | undefined = undefined;
 
   async aboutToAppear(): Promise<void> {
     this.speaker.init();
@@ -64,9 +80,22 @@ struct Settings {
     this.contactName = this.settings.emergencyName;
     this.contactPhone = this.settings.emergencyPhone;
     this.contactSaved = this.settings.hasEmergencyContact();
+    if (this.settings.token.length > 0) {
+      void this.loadConsents(true);
+    }
+  }
+
+  onPageShow(): void {
+    if (this.settings.token.length > 0) {
+      void this.loadConsents(true);
+    }
   }
 
   aboutToDisappear(): void {
+    this.consentDialog?.close();
+    this.consentDialog = undefined;
+    this.revokeDialog?.close();
+    this.revokeDialog = undefined;
     this.speaker.shutdown();
   }
 
@@ -92,6 +121,8 @@ struct Settings {
       this.password = '';
       this.loggedInAs = this.settings.username;
       this.message = '登录成功';
+      clearConsentCache();
+      void this.loadConsents(true);
       this.getUIContext().getPromptAction().showToast({ message: '登录成功' });
     } catch (e) {
       this.message = e instanceof ApiError ? `登录失败：${(e as ApiError).message}` : `登录失败：${e}`;
@@ -187,6 +218,97 @@ struct Settings {
     this.contactPhone = '';
     this.contactSaved = false;
     this.contactMessage = '已清除紧急联系人';
+  }
+
+  // ---------------------------------------------------------------- 隐私与授权（SEC-05）
+
+  private async loadConsents(forceRefresh: boolean): Promise<void> {
+    if (this.settings.token.length === 0) {
+      this.consents = [];
+      return;
+    }
+    this.consentLoading = true;
+    try {
+      this.consents = await fetchConsentList(this.settings.baseUrl, this.settings.token, forceRefresh);
+    } catch (e) {
+      this.consentError = true;
+      this.consentMessage = e instanceof ApiError ? (e as ApiError).message : `读取隐私授权失败：${e}`;
+    } finally {
+      this.consentLoading = false;
+    }
+  }
+
+  private openGrantDialog(item: ConsentView): void {
+    this.consentDialog?.close();
+    const dialog: CustomDialogController = new CustomDialogController({
+      builder: ConsentDialog({
+        item: item,
+        onAgree: () => {
+          void this.doGrantConsent(item);
+        },
+        onDisagree: () => {}
+      }),
+      autoCancel: false
+    });
+    this.consentDialog = dialog;
+    dialog.open();
+    if (!this.speaker.screenReaderOn()) {
+      this.speaker.speak(formatConsentSpeech(item));
+    }
+  }
+
+  private openRevokeDialog(item: ConsentView): void {
+    this.revokeDialog?.close();
+    const dialog: CustomDialogController = new CustomDialogController({
+      builder: RevokeConsentDialog({
+        item: item,
+        onConfirm: () => {
+          void this.doRevokeConsent(item);
+        },
+        onCancel: () => {}
+      }),
+      autoCancel: false
+    });
+    this.revokeDialog = dialog;
+    dialog.open();
+  }
+
+  private async doGrantConsent(item: ConsentView): Promise<void> {
+    this.consentBusy = true;
+    this.consentMessage = '';
+    this.consentError = false;
+    try {
+      const updated: ConsentView = await grantConsent(this.settings.baseUrl, this.settings.token, item.scope);
+      this.consents = upsertConsentInList(this.consents, updated);
+      cacheConsentItem(this.settings.baseUrl, this.settings.token, updated);
+      this.consentMessage = `已同意“${item.title}”`;
+      this.speaker.speak(this.consentMessage);
+    } catch (e) {
+      this.consentError = true;
+      this.consentMessage = e instanceof ApiError ? (e as ApiError).message : `提交同意失败：${e}`;
+      this.speaker.speak(this.consentMessage);
+    } finally {
+      this.consentBusy = false;
+    }
+  }
+
+  private async doRevokeConsent(item: ConsentView): Promise<void> {
+    this.consentBusy = true;
+    this.consentMessage = '';
+    this.consentError = false;
+    try {
+      const updated: ConsentView = await revokeConsent(this.settings.baseUrl, this.settings.token, item.scope);
+      this.consents = upsertConsentInList(this.consents, updated);
+      cacheConsentItem(this.settings.baseUrl, this.settings.token, updated);
+      this.consentMessage = `已撤回“${item.title}”`;
+      this.speaker.speak(this.consentMessage);
+    } catch (e) {
+      this.consentError = true;
+      this.consentMessage = e instanceof ApiError ? (e as ApiError).message : `撤回失败：${e}`;
+      this.speaker.speak(this.consentMessage);
+    } finally {
+      this.consentBusy = false;
+    }
   }
 
   // ---------------------------------------------------------------- 界面
@@ -437,6 +559,89 @@ struct Settings {
               .fontSize(16)
               .fontColor(this.contactMessage.startsWith('已') ? Palette.SUCCESS : Palette.ERROR)
               .width('100%')
+          }
+        }
+
+        GroupCard({
+          title: '隐私与授权',
+          note: '残障状况、求助记录与位置共享属于敏感个人信息，需单独同意，可随时在此查看或撤回'
+        }) {
+          if (this.loggedInAs.length === 0) {
+            Text('登录后可查看和管理隐私与授权')
+              .fontSize(16)
+              .fontColor(Palette.TEXT_SECONDARY)
+              .width('100%')
+              .accessibilityText('登录后可查看和管理隐私与授权')
+          } else {
+            if (this.consentLoading && this.consents.length === 0) {
+              Text('正在读取隐私授权状态…')
+                .fontSize(16)
+                .fontColor(Palette.TEXT_SECONDARY)
+                .width('100%')
+            }
+            ForEach(this.consents, (item: ConsentView) => {
+              Column({ space: 8 }) {
+                Text(item.title)
+                  .fontSize(19)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Palette.TEXT)
+                  .width('100%')
+                  .accessibilityLevel('yes')
+                  .accessibilityText(`授权项：${item.title}`)
+                Text(formatConsentStatusText(item))
+                  .fontSize(16)
+                  .fontColor(item.granted ? Palette.SUCCESS : Palette.TEXT_SECONDARY)
+                  .width('100%')
+                  .accessibilityLevel('yes')
+                  .accessibilityText(`${item.title}，当前状态：${formatConsentStatusText(item)}`)
+                Text(`用途：${item.purpose}`)
+                  .fontSize(15)
+                  .fontColor(Palette.TEXT)
+                  .width('100%')
+                  .accessibilityLevel('yes')
+                  .accessibilityText(`用途：${item.purpose}`)
+                Text(`涉及信息：${formatDataItemsSummary(item.dataItems)}`)
+                  .fontSize(14)
+                  .fontColor(Palette.TEXT_SECONDARY)
+                  .width('100%')
+                  .accessibilityLevel('yes')
+                  .accessibilityText(`涉及信息：${formatDataItemsSummary(item.dataItems)}`)
+                Text(`撤回后果：${item.revokeEffect}`)
+                  .fontSize(14)
+                  .fontColor(Palette.TEXT_SECONDARY)
+                  .width('100%')
+                  .accessibilityLevel('yes')
+                  .accessibilityText(`撤回后果：${item.revokeEffect}`)
+                Button(item.granted ? '撤回' : '同意')
+                  .width('100%')
+                  .height(56)
+                  .fontSize(20)
+                  .backgroundColor(item.granted ? Palette.BUTTON_SECONDARY : Palette.PRIMARY)
+                  .fontColor(item.granted ? Palette.ERROR : Palette.ON_PRIMARY)
+                  .enabled(!this.consentBusy)
+                  .accessibilityText(item.granted ? `撤回${item.title}` : `同意${item.title}`)
+                  .onClick(() => {
+                    if (item.granted) {
+                      this.openRevokeDialog(item);
+                    } else {
+                      this.openGrantDialog(item);
+                    }
+                  })
+              }
+              .width('100%')
+              .padding(12)
+              .borderRadius(12)
+              .backgroundColor(Palette.PAGE)
+            }, (item: ConsentView) => `${item.scope}-${item.granted}-${item.grantedAt ?? ''}-${item.revokedAt ?? ''}`)
+
+            if (this.consentMessage.length > 0) {
+              Text(this.consentMessage)
+                .fontSize(16)
+                .fontColor(this.consentError ? Palette.ERROR : Palette.SUCCESS)
+                .width('100%')
+                .accessibilityLevel('yes')
+                .accessibilityText(this.consentMessage)
+            }
           }
         }
       }

@@ -17,6 +17,8 @@ import {
 } from '../../api/help'
 import { errorMessage } from '../../api/http'
 import type { HelpView } from '../../api/types'
+import ConsentDialog from '../../components/ConsentDialog.vue'
+import { ensureConsent, invalidateConsentCache, isConsentError } from '../../utils/consent'
 import { HelpSocket, type PushMessage } from '../../utils/helpSocket'
 import { locateOnce } from '../../utils/location'
 import { getUser, requireLogin } from '../../utils/session'
@@ -141,13 +143,22 @@ async function toggleOnline(): Promise<void> {
       }
       note.value = '已下线'
     } else {
+      const agreed = await ensureConsent('HELP')
+      if (!agreed) {
+        note.value = '未同意“求助与位置共享”，不能上线接单'
+        return
+      }
       const fix = await locateOnce()
-      await goOnline(fix)
+      const ok = await callWithHelpConsent(() => goOnline(fix))
+      if (ok === null) {
+        note.value = '未同意“求助与位置共享”，不能上线接单'
+        return
+      }
       online.value = true
       note.value = '已上线：附近有求助会提醒你，请保持本页在前台'
       startSocket()
       startHeartbeat()
-      await poll(fix)
+      await poll(fix, true)
     }
   } catch (e) {
     toast.error(e instanceof Error && !('code' in e) ? e.message : errorMessage(e))
@@ -169,6 +180,21 @@ function stopHeartbeat(): void {
   }
 }
 
+async function callWithHelpConsent<T>(task: () => Promise<T>): Promise<T | null> {
+  try {
+    return await task()
+  } catch (e) {
+    if (isConsentError(e, 'HELP')) {
+      const agreed = await ensureConsent('HELP', true)
+      if (!agreed) {
+        return null
+      }
+      return await task()
+    }
+    throw e
+  }
+}
+
 async function heartbeat(): Promise<void> {
   try {
     const fix = await locateOnce()
@@ -176,15 +202,35 @@ async function heartbeat(): Promise<void> {
     beats++
     // 推送断开时每次心跳都轮询；连着时每 30 秒对一次账
     if (!connected.value || beats % POLL_EVERY === 0) {
-      await poll(fix)
+      await poll(fix, false)
     }
   } catch (e) {
+    if (isConsentError(e, 'HELP')) {
+      invalidateConsentCache()
+      online.value = false
+      incoming.value = []
+      stopHeartbeat()
+      if (!active.value) {
+        socket.close()
+      }
+      note.value = '未同意“求助与位置共享”，已停止在线接单'
+      return
+    }
     note.value = e instanceof Error ? e.message : '心跳失败'
   }
 }
 
-async function poll(fix: Fix): Promise<void> {
-  const list = await nearbyHelps(fix)
+async function poll(fix: Fix, allowPrompt = false): Promise<void> {
+  if (allowPrompt) {
+    const agreed = await ensureConsent('HELP')
+    if (!agreed) {
+      return
+    }
+  }
+  const list = allowPrompt ? await callWithHelpConsent(() => nearbyHelps(fix)) : await nearbyHelps(fix)
+  if (list === null) {
+    return
+  }
   incoming.value = list.map((h) => ({ id: h.id, needLabel: h.needLabel, note: h.note, distanceM: h.distanceM }))
 }
 
@@ -255,7 +301,17 @@ function onPush(m: PushMessage): void {
 async function accept(item: Incoming): Promise<void> {
   busy.value = true
   try {
-    active.value = await acceptHelp(item.id)
+    const agreed = await ensureConsent('HELP')
+    if (!agreed) {
+      note.value = '未同意“求助与位置共享”，不能接单'
+      return
+    }
+    const accepted = await callWithHelpConsent(() => acceptHelp(item.id))
+    if (accepted === null) {
+      note.value = '未同意“求助与位置共享”，不能接单'
+      return
+    }
+    active.value = accepted
     liveDistance.value = null
     incoming.value = incoming.value.filter((x) => x.id !== item.id)
     stopHeartbeat()
@@ -363,6 +419,7 @@ function endActive(message: string): void {
 <template>
   <view class="page">
     <wd-toast />
+    <ConsentDialog />
     <view v-if="!isVolunteer" class="card">
       <text class="title">志愿者模式</text>
       <text class="muted">只有志愿者账号能使用。公众账号可以先申请，平台运营审核通过后就能上线接单。</text>

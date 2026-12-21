@@ -1,0 +1,294 @@
+{
+  "meta": {
+    "dry_run": false,
+    "unlabeled": 0,
+    "calib": {
+      "n": 95,
+      "classes": {
+        "INVALID": 56,
+        "A03": 11,
+        "A01": 7,
+        "C01": 4,
+        "A04": 4,
+        "B05": 3,
+        "C02": 3,
+        "E99": 2,
+        "A02": 2,
+        "A05": 2,
+        "B01": 1
+      }
+    },
+    "test": {
+      "n": 148,
+      "classes": {
+        "INVALID": 95,
+        "A03": 20,
+        "A01": 12,
+        "C01": 5,
+        "C02": 5,
+        "A04": 5,
+        "B05": 2,
+        "B01": 1,
+        "A02": 1,
+        "B04": 1,
+        "A05": 1
+      }
+    },
+    "prelabel_kept": 0.263374,
+    "kappa": null,
+    "accuracy_diff": {},
+    "method": {
+      "ece_bins": 10,
+      "clip": [
+        0.01,
+        0.99
+      ],
+      "bootstrap": 2000,
+      "seed": 20261212
+    }
+  },
+  "models": [
+    {
+      "model": "doubao-seed-2-1-lite-260915",
+      "calls": {
+        "images": 243,
+        "replied": 243,
+        "failed": 0,
+        "parsed": 243,
+        "strict_ok": 243,
+        "retries_after_429": 0
+      },
+      "json": {
+        "strict_rate": 1.0,
+        "parse_rate": 1.0,
+        "problems": {}
+      },
+      "latency_s": {
+        "p50": 4.68,
+        "p95": 5.98,
+        "mean": 4.73
+      },
+      "tokens": {
+        "prompt_mean": 1999.1,
+        "completion_mean": 50.1
+      },
+      "cost": {
+        "per_1k_yuan": 1.735,
+        "run_total_yuan": 0.422,
+        "price": {
+          "input": 0.8,
+          "output": 2.7,
+          "tier": "页面只有一档，不分段",
+          "source": "火山方舟模型对比页（负责人 2026-12-14 截图；同页 2.0-lite 输入 ≤ 32K 一档为 0.6、3.6，和上面一致）",
+          "checked": "2026-12-14"
+        }
+      },
+      "test": {
+        "n": 148,
+        "top1": {
+          "value": 0.418919,
+          "ci": [
+            0.344426,
+            0.5
+          ]
+        },
+        "macro_f1": {
+          "value": 0.229458,
+          "ci": [
+            0.171182,
+            0.356563
+          ],
+          "classes": [
+            "A01",
+            "A02",
+            "A03",
+            "A04",
+            "A05",
+            "B01",
+            "B04",
+            "B05",
+            "C01",
+            "C02",
+            "INVALID"
+          ]
+        },
+        "category_acc": 0.547297,
+        "per_class": {
+          "A01": {
+            "n": 12,
+            "precision": 0.25,
+            "recall": 0.666667,
+            "f1": 0.363636
+          },
+          "A02": {
+            "n": 1,
+            "precision": 0.25,
+            "recall": 1.0,
+            "f1": 0.4
+          },
+          "A03": {
+            "n": 20,
+            "precision": 0.666667,
+            "recall": 0.2,
+            "f1": 0.307692
+          },
+          "A04": {
+            "n": 5,
+            "precision": 0.066667,
+            "recall": 0.2,
+            "f1": 0.1
+          },
+          "A05": {
+            "n": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "B01": {
+            "n": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "B04": {
+            "n": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "B05": {
+            "n": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "C01": {
+            "n": 5,
+            "precision": 0.153846,
+            "recall": 0.4,
+            "f1": 0.222222
+          },
+          "C02": {
+            "n": 5,
+            "precision": 0.5,
+            "recall": 0.6,
+            "f1": 0.545455
+          },
+          "INVALID": {
+            "n": 95,
+            "precision": 0.826923,
+            "recall": 0.452632,
+            "f1": 0.585034
+          }
+        },
+        "fail_rate": 0.0,
+        "invalid_rejection": {
+          "value": 0.452632,
+          "n": 95
+        },
+        "miss_rate": {
+          "value": 0.169811,
+          "n": 53
+        },
+        "severity": {
+          "mae": 0.590909,
+          "within1": 0.909091,
+          "n": 44
+        },
+        "calibration": {
+          "n": 148,
+          "base_rate": 0.358108,
+          "mean_prob_raw": 0.617905,
+          "ece_raw": {
+            "value": 0.314527,
+            "ci": [
+              0.237838,
+              0.394932
+            ]
+          },
+          "ece_cal": {
+            "value": 0.116876,
+            "ci": [
+              0.04985,
+              0.191425
+            ]
+          },
+          "ece_reduction": 0.628408,
+          "brier_raw": 0.335051,
+          "brier_cal": 0.219568,
+          "bins_raw": [
+            {
+              "bin": 0,
+              "n": 50,
+              "mean_prob": 0.09899999999999996,
+              "frac_pos": 0.18
+            },
+            {
+              "bin": 1,
+              "n": 1,
+              "mean_prob": 0.19999999999999996,
+              "frac_pos": 0.0
+            },
+            {
+              "bin": 4,
+              "n": 1,
+              "mean_prob": 0.4,
+              "frac_pos": 0.0
+            },
+            {
+              "bin": 7,
+              "n": 2,
+              "mean_prob": 0.7,
+              "frac_pos": 0.0
+            },
+            {
+              "bin": 8,
+              "n": 4,
+              "mean_prob": 0.8,
+              "frac_pos": 0.5
+            },
+            {
+              "bin": 9,
+              "n": 90,
+              "mean_prob": 0.9033333333333337,
+              "frac_pos": 0.4666666666666667
+            }
+          ],
+          "bins_cal": [
+            {
+              "bin": 0,
+              "n": 1,
+              "mean_prob": 0.01,
+              "frac_pos": 0.0
+            },
+            {
+              "bin": 1,
+              "n": 50,
+              "mean_prob": 0.11557142857142855,
+              "frac_pos": 0.18
+            },
+            {
+              "bin": 3,
+              "n": 1,
+              "mean_prob": 0.30714285714285716,
+              "frac_pos": 0.0
+            },
+            {
+              "bin": 5,
+              "n": 90,
+              "mean_prob": 0.5757671957671955,
+              "frac_pos": 0.43333333333333335
+            },
+            {
+              "bin": 9,
+              "n": 6,
+              "mean_prob": 0.9900000000000001,
+              "frac_pos": 0.8333333333333334
+            }
+          ]
+        }
+      },
+      "provider": "doubao"
+    }
+  ]
+}

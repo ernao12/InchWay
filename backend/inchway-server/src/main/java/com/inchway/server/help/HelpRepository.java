@@ -3,6 +3,7 @@ package com.inchway.server.help;
 import com.inchway.server.help.HelpTypes.NeedType;
 import com.inchway.server.help.HelpTypes.Party;
 import com.inchway.server.help.HelpTypes.Status;
+import com.inchway.server.privacy.PiiCipher;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -27,7 +28,7 @@ public class HelpRepository {
     }
 
     private static final String SELECT = """
-            SELECT h.id, h.requester_id, r.display_name AS requester_name, h.status, h.need_type, h.note,
+            SELECT h.id, h.requester_id, r.display_name AS requester_name, h.status, h.need_type, h.note, h.note_enc,
                    ST_X(h.geom) AS lng, ST_Y(h.geom) AS lat, h.radius_m, h.volunteer_id,
                    v.display_name AS volunteer_name, h.broadcast_at, h.created_at, h.matched_at, h.arrived_at,
                    h.finished_at, h.version
@@ -37,40 +38,78 @@ public class HelpRepository {
             """;
 
     private final JdbcClient jdbc;
+    private final PiiCipher cipher;
 
-    public HelpRepository(JdbcClient jdbc) {
+    public HelpRepository(JdbcClient jdbc, PiiCipher cipher) {
         this.jdbc = jdbc;
+        this.cipher = cipher;
     }
 
     Optional<HelpRow> find(long id) {
-        return jdbc.sql(SELECT + " WHERE h.id = :id").param("id", id).query(HelpRepository::map).optional();
+        return jdbc.sql(SELECT + " WHERE h.id = :id").param("id", id).query(this::map).optional();
     }
 
     Optional<HelpRow> findByIdempotencyKey(String key) {
         return jdbc.sql(SELECT + " WHERE h.idempotency_key = :key").param("key", key)
-                .query(HelpRepository::map).optional();
+                .query(this::map).optional();
     }
 
     Optional<HelpRow> findOpenByRequester(long userId) {
         return jdbc.sql(SELECT + " WHERE h.requester_id = :u AND h.status IN ('BROADCASTING', 'MATCHED', 'IN_SERVICE')")
-                .param("u", userId).query(HelpRepository::map).optional();
+                .param("u", userId).query(this::map).optional();
     }
 
     Optional<HelpRow> findOpenByVolunteer(long userId) {
         return jdbc.sql(SELECT + " WHERE h.volunteer_id = :u AND h.status IN ('MATCHED', 'IN_SERVICE')")
-                .param("u", userId).query(HelpRepository::map).optional();
+                .param("u", userId).query(this::map).optional();
     }
 
+    /** 检查该用户作为求助者或志愿者是否存在进行中的求助（撤回 HELP 同意前检查）。 */
+    public boolean hasOpenHelp(long userId) {
+        Boolean exists = jdbc.sql("""
+                        SELECT EXISTS (
+                          SELECT 1 FROM help_request
+                          WHERE (requester_id = :u AND status IN ('BROADCASTING', 'MATCHED', 'IN_SERVICE'))
+                             OR (volunteer_id = :u AND status IN ('MATCHED', 'IN_SERVICE'))
+                        )
+                        """)
+                .param("u", userId)
+                .query(Boolean.class)
+                .single();
+        return Boolean.TRUE.equals(exists);
+    }
+
+    /** 撤回 HELP 同意时抹去该用户作为求助者的已结束求助备注，并确保位置已粗化到约 200 米。 */
+    public int anonymizeClosedByRequester(long userId, Instant now) {
+        return jdbc.sql("""
+                        UPDATE help_request
+                        SET note = NULL,
+                            note_enc = NULL,
+                            geom = CASE WHEN coarsened_at IS NULL THEN ST_SnapToGrid(geom, 0.002) ELSE geom END,
+                            coarsened_at = COALESCE(coarsened_at, :now),
+                            anonymized_at = COALESCE(anonymized_at, :now)
+                        WHERE requester_id = :u
+                          AND status IN ('FINISHED', 'CANCELLED', 'ESCALATED')
+                        """)
+                .param("u", userId).param("now", odt(now))
+                .update();
+    }
+
+    /**
+     * 写入求助记录：备注只加密写 {@code note_enc}（明文列 {@code note} 写 NULL）。
+     * 进行中的求助要做空间查询（{@code ST_DWithin}），发起位置在此期间只能明文保存，结束时再粗化到约 200 米。
+     */
     long insert(long requesterId, NeedType type, String note, double lng, double lat, int radiusM, String key,
                 Instant now) {
+        String noteEnc = cipher.encrypt(note);
         return jdbc.sql("""
-                        INSERT INTO help_request (requester_id, status, need_type, note, geom, radius_m, idempotency_key,
-                            broadcast_at, created_at)
-                        VALUES (:u, 'BROADCASTING', :type, :note, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), :radius,
-                            :key, :now, :now)
+                        INSERT INTO help_request (requester_id, status, need_type, note, note_enc, geom, radius_m,
+                            idempotency_key, broadcast_at, created_at)
+                        VALUES (:u, 'BROADCASTING', :type, NULL, :noteEnc, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326),
+                            :radius, :key, :now, :now)
                         RETURNING id
                         """)
-                .param("u", requesterId).param("type", type.name()).param("note", note)
+                .param("u", requesterId).param("type", type.name()).param("noteEnc", noteEnc)
                 .param("lng", lng).param("lat", lat).param("radius", radiusM).param("key", key)
                 .param("now", odt(now))
                 .query(Long.class).single();
@@ -97,7 +136,8 @@ public class HelpRepository {
 
     boolean finish(long id, int version, Instant now) {
         return jdbc.sql("""
-                        UPDATE help_request SET status = 'FINISHED', finished_at = :now, version = version + 1
+                        UPDATE help_request SET status = 'FINISHED', finished_at = :now,
+                            geom = ST_SnapToGrid(geom, 0.002), coarsened_at = :now, version = version + 1
                         WHERE id = :id AND status IN ('MATCHED', 'IN_SERVICE') AND version = :version
                         """)
                 .param("now", odt(now)).param("id", id).param("version", version).update() == 1;
@@ -106,7 +146,7 @@ public class HelpRepository {
     boolean cancel(long id, int version, Party by, Instant now) {
         return jdbc.sql("""
                         UPDATE help_request SET status = 'CANCELLED', cancelled_by = :by, finished_at = :now,
-                            version = version + 1
+                            geom = ST_SnapToGrid(geom, 0.002), coarsened_at = :now, version = version + 1
                         WHERE id = :id AND status IN ('BROADCASTING', 'MATCHED') AND version = :version
                         """)
                 .param("by", by.name()).param("now", odt(now)).param("id", id).param("version", version)
@@ -126,7 +166,8 @@ public class HelpRepository {
     /** 扩大范围后仍无人接单。 */
     boolean escalate(long id, int version, Instant now) {
         return jdbc.sql("""
-                        UPDATE help_request SET status = 'ESCALATED', finished_at = :now, version = version + 1
+                        UPDATE help_request SET status = 'ESCALATED', finished_at = :now,
+                            geom = ST_SnapToGrid(geom, 0.002), coarsened_at = :now, version = version + 1
                         WHERE id = :id AND status = 'BROADCASTING' AND version = :version
                         """)
                 .param("now", odt(now)).param("id", id).param("version", version).update() == 1;
@@ -135,7 +176,7 @@ public class HelpRepository {
     /** 广播已满一个窗口的求助（该扩大范围或结束广播）。 */
     List<HelpRow> dueBroadcasts(Instant broadcastBefore) {
         return jdbc.sql(SELECT + " WHERE h.status = 'BROADCASTING' AND h.broadcast_at <= :t ORDER BY h.broadcast_at")
-                .param("t", odt(broadcastBefore)).query(HelpRepository::map).list();
+                .param("t", odt(broadcastBefore)).query(this::map).list();
     }
 
     /** 半径覆盖到这个位置的、正在广播的求助（志愿者轮询用），按距离排序。 */
@@ -153,10 +194,12 @@ public class HelpRepository {
                 .list();
     }
 
-    private static HelpRow map(ResultSet rs, int i) throws SQLException {
+    private HelpRow map(ResultSet rs, int i) throws SQLException {
+        String noteEnc = rs.getString("note_enc");
+        String note = noteEnc != null ? cipher.decrypt(noteEnc) : rs.getString("note");
         return new HelpRow(rs.getLong("id"), rs.getLong("requester_id"), rs.getString("requester_name"),
                 Status.valueOf(rs.getString("status")), NeedType.valueOf(rs.getString("need_type")),
-                rs.getString("note"), rs.getDouble("lng"), rs.getDouble("lat"), rs.getInt("radius_m"),
+                note, rs.getDouble("lng"), rs.getDouble("lat"), rs.getInt("radius_m"),
                 rs.getObject("volunteer_id", Long.class), rs.getString("volunteer_name"),
                 rs.getObject("broadcast_at", OffsetDateTime.class), rs.getObject("created_at", OffsetDateTime.class),
                 rs.getObject("matched_at", OffsetDateTime.class), rs.getObject("arrived_at", OffsetDateTime.class),

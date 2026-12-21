@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -81,6 +82,11 @@ class MyReportDbTest extends AbstractDbTest {
         String alice = token("public1");
         String bob = token("public2");
         String vol = token("volunteer1");
+        for (String t : List.of(alice, bob, vol)) {
+            mvc.perform(put("/api/v1/me/consents/PROFILE").header("Authorization", t)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"policyVersion\":\"v1\"}"))
+                    .andExpect(status().isOk());
+        }
         double x = 102.000;
         long a = node(x, LAT);
         long b = node(x + 0.001, LAT);

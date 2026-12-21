@@ -44,6 +44,14 @@ for (const u of accounts) {
   tk[u] = d.token; me[u] = d.user;
 }
 
+// 求助、志愿者上线接单、按轮椅/视障/老年画像规划路线，都要先单独同意（SEC-05，T-007）；
+// 演示里扮演公众、受助者和志愿者的账号在这里一并同意。版本号同后端 ConsentService.POLICY_VERSION。
+for (const u of ['public1', 'public2', 'assisted1', 'volunteer1', 'volunteer2']) {
+  for (const scope of ['HELP', 'PROFILE']) {
+    must(await api('PUT', `/me/consents/${scope}`, { token: tk[u], json: { policyVersion: 'v1' } }), `${u} 同意 ${scope} `);
+  }
+}
+
 const zones = must(await api('GET', '/routes/zones', { token: tk.public1, query: { crs: 'GCJ02' } }), '查片区');
 const zone = zones.find((z) => z.code === 'HUAZHUANG');
 if (!zone) throw new Error('没有花庄站片区');

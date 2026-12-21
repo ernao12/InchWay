@@ -61,6 +61,12 @@
         "navigationBarTitleText": "上报进度",
         "enablePullDownRefresh": true
       }
+    },
+    {
+      "path": "pages/privacy/consents",
+      "style": {
+        "navigationBarTitleText": "隐私与授权"
+      }
     }
   ],
   "globalStyle": {

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -76,7 +77,12 @@ class VolunteerFlowDbTest extends AbstractDbTest {
         assertEquals("APPROVED", approved.get("status").asText());
         assertEquals("VOLUNTEER", approved.get("role").asText());
         assertEquals("平台运营", approved.get("reviewerName").asText());
-        // 角色每次请求都从库里读，不用重新登录就能上线
+        // 角色每次请求都从库里读，不用重新登录就能上线；这里直接写入同意记录，不干扰本用例对志愿者审核审计日志的断言
+        jdbc.sql("""
+                        INSERT INTO user_consent (user_id, scope, policy_version, granted_at)
+                        VALUES (:u, 'HELP', 'v1', NOW())
+                        ON CONFLICT (user_id, scope) DO UPDATE SET policy_version = 'v1', revoked_at = NULL
+                        """).param("u", id).update();
         call(me, post("/api/v1/volunteers/me/online"), Map.of("lng", 121.0, "lat", 31.0, "crs", "WGS84"))
                 .andExpect(status().isOk());
         call(me, post("/api/v1/volunteers/me/application"), Map.of("skills", List.of("OTHER")))
@@ -112,10 +118,12 @@ class VolunteerFlowDbTest extends AbstractDbTest {
         call(operator, post("/api/v1/admin/volunteers/" + id + "/approve"), null).andExpect(status().isOk());
         double lng = 120.47;
         double lat = 30.23;
+        call(vol, put("/api/v1/me/consents/HELP"), Map.of("policyVersion", "v1")).andExpect(status().isOk());
         call(vol, post("/api/v1/volunteers/me/online"), Map.of("lng", lng, "lat", lat + 0.001, "crs", "WGS84"))
                 .andExpect(status().isOk());
         long requester = newPublicUser("vreq");
         String req = token(username(requester));
+        call(req, put("/api/v1/me/consents/HELP"), Map.of("policyVersion", "v1")).andExpect(status().isOk());
         long helpId = data(call(req, post("/api/v1/help-requests").header("Idempotency-Key", "h-" + UUID.randomUUID()),
                 Map.of("lng", lng, "lat", lat, "crs", "WGS84", "needType", "CARRY"))).at("/help/id").asLong();
         call(vol, post("/api/v1/help-requests/" + helpId + "/accept"), null).andExpect(status().isOk());

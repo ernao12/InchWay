@@ -44,7 +44,23 @@ FIELDS: dict[str, tuple[type, ...]] = {
 }
 
 
-def strict_problems(content: str, valid_codes: set[str]) -> list[str]:
+def expected_fields(template: str) -> dict[str, tuple[type, ...]]:
+    """模板里输出格式那行 JSON 样例的字段和类型，严格检查按它来：v1 就是 FIELDS，v2 在结论前多了几个观察字段。"""
+    kinds = {bool: (bool,), int: (int,), float: (int, float), str: (str,)}
+    for line in reversed(template.splitlines()):
+        line = line.strip()
+        if not (line.startswith("{") and line.endswith("}")):
+            continue
+        try:
+            sample = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # 比如 {{TYPES}} 占位符
+        if isinstance(sample, dict) and sample:
+            return {k: kinds.get(type(v), (type(v),)) for k, v in sample.items()}
+    return FIELDS
+
+
+def strict_problems(content: str, valid_codes: set[str], fields: dict[str, tuple[type, ...]] = FIELDS) -> list[str]:
     """比线上解析更严的检查：线上会容忍代码块、截断越界值，这里把这些都记下来，作为选模型的依据。"""
     problems: list[str] = []
     text = content.strip()
@@ -59,12 +75,12 @@ def strict_problems(content: str, valid_codes: set[str]) -> list[str]:
         return problems + ["JSON 不合法"]
     if not isinstance(data, dict):
         return problems + ["不是 JSON 对象"]
-    for key, types in FIELDS.items():
+    for key, types in fields.items():
         if key not in data:
             problems.append(f"缺少 {key}")
         elif not isinstance(data[key], types) or (types == (int,) and isinstance(data[key], bool)):
             problems.append(f"{key} 类型不对")
-    extra = sorted(set(data) - set(FIELDS))
+    extra = sorted(set(data) - set(fields))
     if extra:
         problems.append("多了字段 " + "、".join(extra))
     conf = data.get("confidence")
@@ -101,8 +117,13 @@ def thinking_off(provider: str) -> dict:
     return {"enable_thinking": False} if provider == "qwen" else {"thinking": {"type": "disabled"}}
 
 
+def thinking_on(provider: str) -> dict:
+    """打开深度思考（实验一补充，ml/eval/exp1/thinking.md）：参数同 thinking_off，取值相反。"""
+    return {"enable_thinking": True} if provider == "qwen" else {"thinking": {"type": "enabled"}}
+
+
 def call(provider: str, model: str, prompt: str | None, jpeg: bytes, timeout_s: float, text: str = USER_TEXT,
-         no_thinking: bool = False) -> dict:
+         no_thinking: bool = False, thinking: bool = False, temperature: float = 0.1) -> dict:
     import base64
 
     from openai import OpenAI
@@ -122,8 +143,7 @@ def call(provider: str, model: str, prompt: str | None, jpeg: bytes, timeout_s: 
             {"type": "text", "text": text},
         ]},
     ]
-    extra = thinking_off(provider) if no_thinking else None
-    temperature = 0.1
+    extra = thinking_off(provider) if no_thinking else thinking_on(provider) if thinking else None
     started = time.perf_counter()
     for attempt in range(2):
         try:
@@ -147,7 +167,14 @@ def call(provider: str, model: str, prompt: str | None, jpeg: bytes, timeout_s: 
     if usage is not None:
         row["prompt_tokens"] = getattr(usage, "prompt_tokens", None)
         row["completion_tokens"] = getattr(usage, "completion_tokens", None)
-    row["content"] = resp.choices[0].message.content or ""
+        reasoning_tokens = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None)
+        if reasoning_tokens:  # 已含在 completion_tokens 里，按输出计费
+            row["reasoning_tokens"] = reasoning_tokens
+    message = resp.choices[0].message
+    row["content"] = message.content or ""
+    reasoning = getattr(message, "reasoning_content", None)  # 开了深度思考时平台另给的思考过程
+    if reasoning:
+        row["reasoning"] = reasoning
     return row
 
 

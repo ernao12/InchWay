@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>寸步无碍 · 口播录音</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #fff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e3e1db;
+    --accent: #0f6e56; --accent-soft: #e3f1ec; --warn: #b4501f; --warn-soft: #fbeee6; --rec: #d23c32;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 18px; padding: 12px 22px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header .progress { color: var(--muted); font-size: 14px; }
+  header .spacer { flex: 1; }
+  select, button { font: inherit; font-size: 14px; }
+  select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; max-width: 260px; }
+  .meter { width: 160px; height: 10px; border-radius: 5px; background: #ecebe6; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 60ms linear; }
+  .meter.hot i { background: var(--warn); }
+  main { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 55px); }
+  nav { overflow-y: auto; border-right: 1px solid var(--line); background: var(--panel); padding: 8px 0 40px; }
+  nav h2 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 14px 16px 4px; }
+  nav a { display: flex; gap: 8px; align-items: center; padding: 6px 16px; color: inherit; text-decoration: none; font-size: 13px; cursor: pointer; }
+  nav a:hover { background: #f3f2ee; }
+  nav a.current { background: var(--accent-soft); }
+  nav a .id { font-variant-numeric: tabular-nums; color: var(--muted); width: 30px; flex: none; }
+  nav a .txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip { flex: none; font-size: 12px; padding: 1px 7px; border-radius: 10px; background: #efeee9; color: var(--muted); }
+  .chip.ok { background: var(--accent-soft); color: var(--accent); }
+  .chip.bad { background: var(--warn-soft); color: var(--warn); }
+  .chip.wait { background: #eef1f7; color: #3c5a8c; }
+  section.stage { display: flex; flex-direction: column; padding: 32px 56px; overflow-y: auto; }
+  .where { color: var(--muted); font-size: 15px; display: flex; gap: 14px; align-items: center; }
+  .where b { color: var(--ink); font-size: 20px; }
+  .voice { font-size: 42px; line-height: 1.6; margin: 26px 0 18px; letter-spacing: 1px; max-width: 1100px; }
+  .hints { font-size: 18px; color: var(--muted); min-height: 28px; }
+  .hints span { margin-right: 18px; }
+  .hints em { font-style: normal; color: var(--warn); }
+  .result { margin-top: 18px; font-size: 16px; padding: 12px 16px; border-radius: 8px; display: none; max-width: 1100px; }
+  .result.ok { display: block; background: var(--accent-soft); color: var(--accent); }
+  .result.bad { display: block; background: var(--warn-soft); color: var(--warn); }
+  .result.wait { display: block; background: #eef1f7; color: #3c5a8c; }
+  .result .heard { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .controls { display: flex; gap: 12px; align-items: center; margin-top: 30px; flex-wrap: wrap; }
+  .controls button { padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .controls button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-size: 16px; padding: 12px 26px; }
+  .controls button.recording { background: var(--rec); border-color: var(--rec); }
+  .controls kbd { font: 12px/1 Consolas, monospace; border: 1px solid currentColor; border-radius: 3px; padding: 2px 5px; margin-left: 8px; opacity: .8; }
+  .recdot { display: none; align-items: center; gap: 8px; color: var(--rec); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .recdot::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--rec); animation: blink 1s infinite; }
+  .recording-on .recdot { display: inline-flex; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .tips { margin-top: auto; padding-top: 30px; color: var(--muted); font-size: 13px; line-height: 1.9; }
+  .gate { position: fixed; inset: 0; background: rgba(246,245,242,.96); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 18px; font-size: 18px; z-index: 5; }
+  .gate button { font-size: 18px; padding: 12px 30px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  .gate p { color: var(--muted); font-size: 15px; margin: 0; max-width: 560px; text-align: center; line-height: 1.8; }
+  .toast { position: fixed; right: 22px; bottom: 22px; max-width: 420px; background: var(--warn); color: #fff; padding: 12px 16px; border-radius: 8px; font-size: 14px; line-height: 1.6; display: none; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+</style>
+</head>
+<body>
+<div class="gate" id="gate">
+  <div>寸步无碍 · 口播录音</div>
+  <p>先允许浏览器使用麦克风。之后每段：按<b>空格</b>开始，读完再按<b>空格</b>结束，自动保存并跳到下一段。读错了就在这一段再录一遍，以最后一遍为准。</p>
+  <button id="allow">允许使用麦克风</button>
+  <p id="gateMsg"></p>
+</div>
+
+<header>
+  <h1>寸步无碍 · 口播录音</h1>
+  <span class="progress" id="progress"></span>
+  <span class="spacer"></span>
+  <span class="progress" id="checker"></span>
+  <label class="progress">麦克风 <select id="device"></select></label>
+  <div class="meter" id="meter"><i></i></div>
+</header>
+
+<main>
+  <nav id="list"></nav>
+  <section class="stage" id="stage">
+    <div class="where"><b id="segId"></b><span id="chapter"></span><span class="recdot" id="recdot">0.0 秒</span></div>
+    <div class="voice" id="voice"></div>
+    <div class="hints" id="hints"></div>
+    <div class="result" id="result"></div>
+    <div class="controls">
+      <button class="primary" id="recBtn">开始录这一段<kbd>空格</kbd></button>
+      <button id="playBtn">回放最后一遍<kbd>P</kbd></button>
+      <button id="prevBtn">上一段<kbd>←</kbd></button>
+      <button id="nextBtn">下一段<kbd>→</kbd></button>
+      <button id="todoBtn">跳到下一段没通过的<kbd>N</kbd></button>
+    </div>
+    <div class="tips">
+      读之前先看一遍，按空格后停半秒再开口；读完停半秒再按空格。<br>
+      读错了不用管，再按一次空格把这一段重录一遍；按 Esc 可以放弃正在录的这一遍。<br>
+      每段录完会自动检查（大约几秒），有问题会标成“请重读”并说明原因。
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let segments = [], chapters = [], status = { takes: {} }, cur = 0;
+let ctx, stream, source, node, sink, chunks = [], recording = false, recStart = 0, peak = 0;
+const seenResults = new Set();
+
+function latest(id) { const list = status.takes[id] || []; return list[list.length - 1]; }
+function stateOf(id) {
+  const t = latest(id);
+  if (!t) return ['未录', ''];
+  if (!t.check) return [status.checker === 'ready' ? '检查中' : '已录', 'wait'];
+  return t.check.ok ? ['通过', 'ok'] : ['请重读', 'bad'];
+}
+
+function renderList() {
+  const nav = $('list');
+  nav.innerHTML = '';
+  for (const c of chapters) {
+    const h = document.createElement('h2');
+    h.textContent = `第 ${c.no} 章 ${c.title}`;
+    nav.appendChild(h);
+    segments.forEach((s, i) => {
+      if (s.chapter !== c.no) return;
+      const a = document.createElement('a');
+      const [text, cls] = stateOf(s.id);
+      a.className = i === cur ? 'current' : '';
+      a.innerHTML = `<span class="id">${s.id}</span><span class="txt"></span><span class="chip ${cls}">${text}</span>`;
+      a.querySelector('.txt').textContent = s.voice;
+      a.onclick = () => go(i);
+      nav.appendChild(a);
+    });
+  }
+  const passed = segments.filter((s) => stateOf(s.id)[1] === 'ok').length;
+  const recorded = segments.filter((s) => latest(s.id)).length;
+  $('progress').textContent = `已录 ${recorded} / ${segments.length} 段，通过 ${passed} 段`;
+  $('checker').textContent = { ready: status.queued ? `检查中（排队 ${status.queued}）` : '自动检查已就绪', loading: '检查程序启动中…', restarting: '检查程序重启中…', missing: '检查程序还没装好（先录着，装好后自动补查）' }[status.checker] || '';
+}
+
+function renderStage() {
+  const s = segments[cur];
+  if (!s) return;
+  $('segId').textContent = s.id;
+  $('chapter').textContent = `第 ${s.chapter} 章 · ${chapters.find((c) => c.no === s.chapter)?.title ?? ''} · 第 ${cur + 1} / ${segments.length} 段`;
+  $('voice').textContent = s.voice;
+  $('hints').innerHTML = s.hints.map((h) => `<span>读音：${h.word} <em>${h.pinyin}</em></span>`).join('');
+  const t = latest(s.id), r = $('result');
+  const takes = (status.takes[s.id] || []).length;
+  if (!t) { r.className = 'result'; r.innerHTML = ''; }
+  else if (!t.check) { r.className = 'result wait'; r.textContent = `已录 ${takes} 遍，${status.checker === 'ready' ? '正在检查…' : '等检查程序装好后自动检查'}`; }
+  else if (t.check.ok) { r.className = 'result ok'; r.innerHTML = `通过 ✓（共录 ${takes} 遍，用最后一遍）`; }
+  else {
+    r.className = 'result bad';
+    r.innerHTML = `请重读这一段：${t.check.issues.map((x) => x.msg).join('；')}`;
+  }
+  if (t?.check?.heard) {
+    const d = document.createElement('div');
+    d.className = 'heard';
+    d.textContent = `识别到：${t.check.heard}`;
+    r.appendChild(d);
+  }
+  renderList();
+  document.querySelector('nav a.current')?.scrollIntoView({ block: 'nearest' });
+}
+
+function go(i) { if (recording) return; cur = Math.max(0, Math.min(segments.length - 1, i)); renderStage(); }
+function nextTodo() {
+  for (let k = 1; k <= segments.length; k++) {
+    const i = (cur + k) % segments.length;
+    if (stateOf(segments[i].id)[1] !== 'ok') return go(i);
+  }
+}
+
+async function refresh() {
+  try {
+    status = await (await fetch('/api/status')).json();
+    for (const s of segments) {
+      const t = latest(s.id);
+      if (t?.check && !t.check.ok && !seenResults.has(t.file)) {
+        seenResults.add(t.file);
+        if (segments[cur].id !== s.id) toast(`${s.id} 请重读：${t.check.issues.map((x) => x.msg).join('；')}（点这里跳过去）`, () => go(segments.indexOf(s)));
+      } else if (t?.check) seenResults.add(t.file);
+    }
+    renderStage();
+  } catch {}
+}
+
+function toast(text, onClick) {
+  const el = $('toast');
+  el.textContent = text;
+  el.style.display = 'block';
+  el.onclick = () => { el.style.display = 'none'; onClick?.(); };
+  clearTimeout(el._t);
+  el._t = setTimeout(() => (el.style.display = 'none'), 12000);
+}
+
+async function openMic(deviceId) {
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: { deviceId: deviceId ? { exact: deviceId } : undefined, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  if (!ctx) {
+    ctx = new AudioContext({ sampleRate: 48000 });
+    await ctx.audioWorklet.addModule('/worklet.js');
+    node = new AudioWorkletNode(ctx, 'recorder');
+    sink = ctx.createGain();
+    sink.gain.value = 0;
+    node.connect(sink).connect(ctx.destination);
+    node.port.onmessage = (e) => {
+      const buf = e.data;
+      let m = 0;
+      for (let i = 0; i < buf.length; i++) m = Math.max(m, Math.abs(buf[i]));
+      peak = Math.max(peak * 0.92, m);
+      if (recording) chunks.push(buf);
+    };
+  }
+  source?.disconnect();
+  source = ctx.createMediaStreamSource(stream);
+  source.connect(node);
+  const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+  const active = stream.getAudioTracks()[0].getSettings().deviceId;
+  $('device').innerHTML = devices.map((d) => `<option value="${d.deviceId}" ${d.deviceId === active ? 'selected' : ''}>${d.label || '麦克风'}</option>`).join('');
+  localStorage.setItem('mic', active);
+}
+
+function meterLoop() {
+  const db = 20 * Math.log10(peak + 1e-6);
+  $('meter').querySelector('i').style.width = `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100))}%`;
+  $('meter').classList.toggle('hot', peak > 0.97);
+  if (recording) $('recdot').textContent = `${((performance.now() - recStart) / 1000).toFixed(1)} 秒`;
+  requestAnimationFrame(meterLoop);
+}
+
+function startRec() {
+  if (!ctx) return;
+  ctx.resume();
+  chunks = [];
+  recording = true;
+  recStart = performance.now();
+  document.body.classList.add('recording-on');
+  $('recBtn').classList.add('recording');
+  $('recBtn').innerHTML = '读完了，结束<kbd>空格</kbd>';
+}
+
+function stopRec(discard) {
+  recording = false;
+  document.body.classList.remove('recording-on');
+  $('recBtn').classList.remove('recording');
+  $('recBtn').innerHTML = '开始录这一段<kbd>空格</kbd>';
+  const seconds = (performance.now() - recStart) / 1000;
+  if (discard || seconds < 0.8) { if (!discard) toast('太短了，没有保存'); return; }
+  const id = segments[cur].id;
+  const wav = encodeWav(chunks, ctx.sampleRate);
+  fetch(`/api/take?id=${id}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav })
+    .then((r) => r.json()).then((r) => { if (r.error) toast(`保存失败：${r.error}`); refresh(); })
+    .catch((e) => toast(`保存失败：${e}`));
+  go(cur + 1);
+}
+
+function encodeWav(parts, rate) {
+  const n = parts.reduce((k, p) => k + p.length, 0);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const p of parts) for (let i = 0; i < p.length; i++, o += 2) v.setInt16(o, Math.max(-1, Math.min(1, p[i])) * 0x7fff, true);
+  return buf;
+}
+
+function play() {
+  const t = latest(segments[cur].id);
+  if (t && !recording) new Audio(`/audio/${encodeURIComponent(t.file)}`).play();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) (recording ? stopRec(false) : startRec()); }
+  else if (e.code === 'Escape' && recording) stopRec(true);
+  else if (recording) return;
+  else if (e.code === 'ArrowRight') go(cur + 1);
+  else if (e.code === 'ArrowLeft') go(cur - 1);
+  else if (e.code === 'KeyP') play();
+  else if (e.code === 'KeyN') nextTodo();
+});
+$('recBtn').onclick = (e) => { e.currentTarget.blur(); recording ? stopRec(false) : startRec(); };
+$('playBtn').onclick = (e) => { e.currentTarget.blur(); play(); };
+$('prevBtn').onclick = (e) => { e.currentTarget.blur(); go(cur - 1); };
+$('nextBtn').onclick = (e) => { e.currentTarget.blur(); go(cur + 1); };
+$('todoBtn').onclick = (e) => { e.currentTarget.blur(); nextTodo(); };
+$('device').onchange = async (e) => { await openMic(e.target.value); e.target.blur(); };
+$('allow').onclick = async () => {
+  try {
+    await openMic(localStorage.getItem('mic') || undefined);
+    $('gate').style.display = 'none';
+    meterLoop();
+  } catch (err) {
+    try { await openMic(); $('gate').style.display = 'none'; meterLoop(); }
+    catch (err2) { $('gateMsg').textContent = `打不开麦克风：${err2.message}。请在地址栏左边的权限设置里允许麦克风。`; }
+  }
+};
+
+(async () => {
+  const data = await (await fetch('/api/segments')).json();
+  segments = data.segments; chapters = data.chapters;
+  await refresh();
+  const firstTodo = segments.findIndex((s) => stateOf(s.id)[1] !== 'ok');
+  go(firstTodo < 0 ? 0 : firstTodo);
+  setInterval(refresh, 1500);
+})();
+</script>
+</body>
+</html>

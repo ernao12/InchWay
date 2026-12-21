@@ -75,8 +75,10 @@ class HelpWebSocketDbTest {
 
             double lng = 122.97;
             double lat = 31.23;
+            put(volunteer, "/api/v1/me/consents/HELP", Map.of("policyVersion", "v1"));
             post(volunteer, "/api/v1/volunteers/me/online", Map.of("lng", lng, "lat", lat + 0.003, "crs", "WGS84"), null);
             String requester = login("admin");
+            put(requester, "/api/v1/me/consents/HELP", Map.of("policyVersion", "v1"));
             JsonNode created = post(requester, "/api/v1/help-requests",
                     Map.of("lng", lng, "lat", lat, "crs", "WGS84", "needType", "GUIDE_CROSSING"),
                     "help-" + UUID.randomUUID());
@@ -95,6 +97,17 @@ class HelpWebSocketDbTest {
         JsonNode r = post(null, "/api/v1/auth/login",
                 Map.of("username", username, "password", AbstractDbTest.DEMO_PASSWORD), null);
         return r.at("/data/token").asText();
+    }
+
+    private JsonNode put(String token, String path, Object body) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + token)
+                .PUT(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, resp.statusCode(), resp.body());
+        return mapper.readTree(resp.body());
     }
 
     private JsonNode post(String token, String path, Object body, String idempotencyKey) throws Exception {

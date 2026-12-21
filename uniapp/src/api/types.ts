@@ -46,3 +46,7 @@ export type NearbyEvent = Schemas['NearbyEventView']
 export type EventDetail = Schemas['EventDetailView']
 export type FeedbackResult = Schemas['FeedbackResult']
 export type EventStatus = EventDetail['status']
+
+// 隐私与单独同意（SEC-05）
+export type ConsentView = Schemas['ConsentView']
+export type ConsentScope = ConsentView['scope']

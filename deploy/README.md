@@ -1,12 +1,15 @@
 # deploy：本地基础设施
 
-W0 阶段只启动三个基础服务；后端、AI 服务、Nginx 在 W2 加入（`docker-compose.yml` 末尾有注释好的配置）。
+Docker Compose 启动三个基础服务和 Python AI 服务；后端在本机用 jar 运行，`docker-compose.yml` 末尾注释掉的后端和 Nginx 没有启用。
+
+> 从零部署、国内网络、演示准备、备份恢复和排错的完整步骤见《部署运维手册》（`docs/12-部署运维手册.md`）；答辩前用只读的 `node deploy/smoke-check.mjs` 检查一遍。
 
 | 服务 | 镜像 | 本机地址 | 用途 |
 |---|---|---|---|
 | postgres | `pgrouting/pgrouting:17-3.5-3.8` | `127.0.0.1:15432` | PostgreSQL 17 + PostGIS 3.5 + pgRouting 3.8 |
 | redis | `redis:7.4-alpine` | `127.0.0.1:16379` | 缓存、志愿者实时位置（GEO）、限流 |
 | rustfs | `rustfs/rustfs:1.0.6` | S3 接口 `127.0.0.1:19000`，控制台 `http://127.0.0.1:19001` | S3 兼容对象存储，存放上报照片 |
+| ai-service | 本仓库 `ai-service/Dockerfile` 构建（镜像名 `inchway-ai-service`） | `http://127.0.0.1:18000` | Python AI 服务：多模型识别、人脸打码、pHash；`/health` 查状态 |
 
 > **为什么不是 MinIO**：MinIO 已停止在 Docker Hub 发布社区版镜像（`minio/minio` 仓库已不存在）。RustFS 的 S3 接口与 MinIO 一致，代码只依赖 S3 协议，上云时换成 OSS/COS 也只改配置。
 
@@ -33,7 +36,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec postgres
   psql -U inchway -d inchway -c "SELECT postgis_full_version(), pgr_version();"
 ```
 
-对象存储要建两个桶：`inchway-raw`（私有，原图）和 `inchway-public`（打码后的公开图）。W2 起由后端启动时自动创建；在那之前用下面的命令建（curl 7.75 及以上支持 S3 签名），也可以在浏览器打开 `http://127.0.0.1:9001`，用 `.env` 里的密钥登录控制台手工创建：
+对象存储要建两个桶：`inchway-raw`（私有，原图）和 `inchway-public`（打码后的公开图）。W2 起由后端启动时自动创建；在那之前用下面的命令建（curl 7.75 及以上支持 S3 签名），也可以在浏览器打开 `http://127.0.0.1:19001`，用 `.env` 里的密钥登录控制台手工创建：
 
 ```bash
 set -a; . deploy/.env; set +a
@@ -50,6 +53,11 @@ done
 ```bash
 # 停止（保留数据）
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env down
+
+# 局域网一键演示（BL-11，含 backend 与 Nginx：18081 管理端、18082 H5，先打包 backend jar 与前端 dist）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile lan up -d --build
+# 停掉局域网演示容器（恢复单机开发模式）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile lan stop backend nginx
 
 # 清空全部数据重来（会删除数据库、Redis、对象存储的数据卷，不可恢复）
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env down -v
@@ -75,7 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy\reset-dev-db.ps1
 
 ## 注意
 
-- 三个服务的端口都只绑定 `127.0.0.1`，局域网里的其他设备连不上。手机和鸿蒙模拟器以后只通过 Nginx（W2）访问后端，照片也由后端或 Nginx 代理输出。
+- 各服务的端口都只绑定 `127.0.0.1`，局域网里的其他设备连不上。后端在本机运行、默认监听所有网卡，手机和鸿蒙端直接访问后端（模拟器经 `hdc rport` 转发）；Nginx 没有启用，真机上照片显示不出来（`docs/12-部署运维手册.md` 4.8 节）。
 - 本机端口默认用 15432、16379，而不是标准的 5432、6379，原因有两个：启用 WSL/Hyper-V 后 Windows 会预留一批端口（本机 5355–5454 被预留，5432 正好在里面，绑定时报 “access permissions” 错误）；本机已经装了 Redis 服务，占着 6379。还有冲突就改 `.env` 里的 `POSTGRES_PORT`、`REDIS_PORT`。查看预留范围：`netsh interface ipv4 show excludedportrange protocol=tcp`。
 - 预留范围可能在重启后变化。哪天启动时又报端口不可用，先用上面的命令看一下新的预留范围。
 - 两个前端的开发服务器也避开了默认端口：Web 管理端 `15173`、UniApp H5 `15174`（2026-11-27 重启后 Windows 预留了 5141–5340，Vite 默认的 5173 在里面）。

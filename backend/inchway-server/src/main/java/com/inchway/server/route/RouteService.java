@@ -6,6 +6,8 @@ import com.inchway.common.geo.CoordTransformer;
 import com.inchway.common.geo.Crs;
 import com.inchway.common.geo.LngLat;
 import com.inchway.fusion.FusionParams;
+import com.inchway.server.privacy.ConsentScope;
+import com.inchway.server.privacy.ConsentService;
 import com.inchway.server.route.RouteDtos.EntranceOption;
 import com.inchway.server.route.RouteDtos.PilotZoneView;
 import com.inchway.server.route.RouteDtos.PlanRequest;
@@ -51,12 +53,15 @@ public class RouteService {
     private final Clock clock;
     private final FusionParams params;
     private final RouteDetourRecorder detours;
+    private final ConsentService consents;
 
-    public RouteService(RouteRepository routes, Clock clock, FusionParams params, RouteDetourRecorder detours) {
+    public RouteService(RouteRepository routes, Clock clock, FusionParams params, RouteDetourRecorder detours,
+                        ConsentService consents) {
         this.routes = routes;
         this.clock = clock;
         this.params = params;
         this.detours = detours;
+        this.consents = consents;
     }
 
     /** @param userId 规划的人：只用来给“帮助绕行”去重、排除自己上报的事件，不随记录保存 */
@@ -66,7 +71,15 @@ public class RouteService {
         if (toStation == (req.to() != null)) {
             throw new BizException(ErrorCode.PARAM_INVALID, "终点给一个点（to）或一个地铁站名（stationName），二选一");
         }
+        // 先校验坐标合法性（参数错的请求仍返回 400），再检查敏感画像的单独同意
+        new LngLat(req.from().lng(), req.from().lat());
+        if (req.to() != null) {
+            new LngLat(req.to().lng(), req.to().lat());
+        }
         Profile profile = req.profile();
+        if (isSensitiveProfile(profile)) {
+            consents.require(userId, ConsentScope.PROFILE);
+        }
         Instant now = clock.instant();
         double hlEnd = params.halfLifeAfterEnd().toSeconds() / 3600.0;
         String edges = RouteRepository.profileEdges(profile, now, hlEnd);
@@ -437,6 +450,11 @@ public class RouteService {
                     .or(() -> o.notes().stream().filter(n -> n.contains("走不通")).findFirst())
                     .orElse("代价更高");
         }
+    }
+
+    /** 轮椅、视障、老年属于敏感出行画像，使用前需要单独同意；婴儿车、拉杆箱不需要。 */
+    private static boolean isSensitiveProfile(Profile profile) {
+        return profile == Profile.WC_M || profile == Profile.WC_E || profile == Profile.VI || profile == Profile.ELD;
     }
 
     private static double[] toCrs(double lng, double lat, Crs crs) {

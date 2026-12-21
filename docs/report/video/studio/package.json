@@ -1,0 +1,15 @@
+{
+  "name": "inchway-demo-video-studio",
+  "private": true,
+  "description": "寸步无碍演示视频的 Remotion 合成工程（时间轴和素材由 ../film 下的脚本生成到 build/demo-video/film）",
+  "scripts": {
+    "studio": "remotion studio src/index.jsx --public-dir ../../../../build/demo-video/film",
+    "render": "remotion render src/index.jsx Film ../../../../build/demo-video/out/film-video.mp4 --public-dir ../../../../build/demo-video/film --muted"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "remotion": "4.0.550"
+  }
+}

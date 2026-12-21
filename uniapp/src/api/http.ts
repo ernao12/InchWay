@@ -12,6 +12,12 @@ interface Envelope<T> {
 const SUCCESS = '00000'
 /** 未登录或登录已过期（后端 ErrorCode.UNAUTHORIZED）。 */
 const UNAUTHORIZED = 'A0301'
+/** 需要先同意“求助与位置共享”（后端 ErrorCode.CONSENT_REQUIRED_HELP）。 */
+export const CONSENT_REQUIRED_HELP = 'A0313'
+/** 需要先同意“残障状况与出行画像”（后端 ErrorCode.CONSENT_REQUIRED_PROFILE）。 */
+export const CONSENT_REQUIRED_PROFILE = 'A0314'
+/** 求助进行中，结束后才能撤回同意（后端 ErrorCode.CONSENT_IN_USE）。 */
+export const CONSENT_IN_USE = 'A0507'
 
 /** 接口错误：code 是后端错误码（A/B/C 开头），或前端自定的 NETWORK、HTTP_xxx。 */
 export class ApiError extends Error {
@@ -60,8 +66,8 @@ function unwrap<T>(statusCode: number, body: unknown): T {
 
 export interface RequestOptions {
   url: string
-  method?: 'GET' | 'POST'
-  /** GET 时拼到查询串，POST 时作为 JSON 请求体 */
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  /** GET 时拼到查询串，POST/PUT 时作为 JSON 请求体 */
   data?: object
   header?: Record<string, string>
 }

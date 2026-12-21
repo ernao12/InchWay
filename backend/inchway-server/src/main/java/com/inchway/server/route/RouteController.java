@@ -36,7 +36,8 @@ public class RouteController {
     @Operation(summary = "路线规划",
             description = "起终点吸附到最近的路网节点（300 米内）；按画像的属性代价和沿途活事件的惩罚求最小代价路线，"
                     + "生效的阻断类障碍对该画像不可通行，疑似的只做软惩罚。"
-                    + "同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）")
+                    + "同时记下这次规划因为障碍改道、绕开了哪些事件，给上报者的“帮助绕行”计数（不记规划者和起终点）。"
+                    + "轮椅（WC_M、WC_E）、视障（VI）、老年（ELD）画像要先同意“残障状况与出行画像”（PROFILE），否则 403 A0314")
     public ApiResponse<RoutePlan> plan(@Valid @RequestBody PlanRequest request) {
         return ApiResponse.ok(routes.plan(request, StpUtil.getLoginIdAsLong()), TraceIdFilter.current());
     }

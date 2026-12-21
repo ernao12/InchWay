@@ -58,6 +58,8 @@ cd backend && ./mvnw -DskipTests package && java -jar inchway-server/target/inch
 # 接口系统测试（黑盒，40 条检查，编号同 docs/09-软件测试说明.md）：后端要用测试库、模拟 AI、演示时钟启动（预览配置 backend-testdb，端口 18090）；
 # 脚本会写入测试数据，不要对有真实数据的库运行；演示账号的密码在测试夹具 AbstractDbTest 里，脚本不打印密码和令牌
 INCHWAY_TEST_PASSWORD=<演示账号的密码> node deploy/api-system-test.mjs --base http://localhost:18090 --json api-result.json
+# 答辩前检查（只读，可以对开发库运行）：服务、AI 模式、演示账号、演示时钟；演示准备和排错见 docs/12-部署运维手册.md
+INCHWAY_DEMO_PASSWORD=<DEMO_PASSWORD 的值> node deploy/smoke-check.mjs
 ```
 
 ```bash

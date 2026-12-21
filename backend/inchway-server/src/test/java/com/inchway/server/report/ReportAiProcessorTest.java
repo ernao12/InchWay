@@ -42,7 +42,7 @@ class ReportAiProcessorTest {
     private final ReportRepository reports = mock(ReportRepository.class);
     private final ObjectStorage storage = mock(ObjectStorage.class);
     private final ObstacleTypeRepository types = mock(ObstacleTypeRepository.class);
-    private final StorageProperties props = new StorageProperties("http://localhost:19000", "us-east-1", "", "",
+    private final StorageProperties props = new StorageProperties("http://localhost:19000", null, "us-east-1", "", "",
             "raw", "public", Duration.ofMinutes(15), false);
 
     private ReportAiProcessor processor(RecognitionResult result) {

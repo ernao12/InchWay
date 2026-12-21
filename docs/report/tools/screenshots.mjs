@@ -31,6 +31,7 @@ const api = client(state.base);
 /** 受助者在车站附近发起一条求助（先结束自己进行中的那条）。 */
 async function raiseHelp() {
   const tok = (await api('POST', '/auth/login', { json: { username: 'assisted1', password: PASSWORD } })).data.token;
+  await api('PUT', '/me/consents/HELP', { token: tok, json: { policyVersion: 'v1' } }); // 发起求助要先单独同意（T-007）
   const cur = await api('GET', '/help-requests/current', { token: tok, query: { crs: 'GCJ02' } });
   if (cur.status === 200 && cur.data?.id) await api('POST', `/help-requests/${cur.data.id}/cancel`, { token: tok });
   const r = await api('POST', '/help-requests', {
@@ -480,6 +481,45 @@ const h5Shots = {
     await p.idle(1500, 15000);
     await sleep(1500);
     await p.shot('h5-volunteer', { fit: true });
+  },
+  // 单独同意（SEC-05，T-007）：没同意“残障状况与出行画像”时按视障画像规划，先弹同意框，点“同意”后才出路线
+  async 'h5-consent'(p) {
+    const tok = (await api('POST', '/auth/login', { json: { username: 'public2', password: PASSWORD } })).data.token;
+    await api('DELETE', '/me/consents/PROFILE', { token: tok }); // 先撤回，保证会弹框
+    await p.geolocate(state.points.bikes.wgs);
+    await h5Login(p, 'public2');
+    await p.goto(`${H5}/#/pages/route/plan`);
+    await p.waitFor('document.body.innerText.includes("出行方式")', '路线页');
+    await p.idle();
+    await p.click('uni-label, .wd-radio, uni-view, uni-text, span', '视障');
+    await p.click('uni-button, button, .wd-button', '我的位置');
+    await p.waitFor('document.body.innerText.split("还没选").length < 3', '起点定位', 20000);
+    await p.click('uni-button, button, .wd-button', '去花庄站');
+    await p.click('uni-button, button, .wd-button', '规划路线');
+    await p.waitFor('document.body.innerText.includes("撤回方式与后果")', '单独同意框', 15000);
+    await sleep(800);
+    await p.shot('h5-consent');
+    await p.click('.dialog .actions > uni-button:last-child, .dialog .actions > button:last-child', '同意');
+    await p.waitFor('document.body.innerText.includes("逐段说明")', '同意以后出路线', 20000);
+    await p.idle(1000, 10000);
+    await p.shot('h5-consent-granted', { fit: true });
+  },
+  // 首页“隐私与授权”：两项的状态、用途、涉及的信息和撤回后果；撤回要再确认一次
+  async 'h5-privacy'(p) {
+    await h5Login(p, 'public2');
+    await p.goto(`${H5}/#/pages/privacy/consents`);
+    await p.waitFor('document.body.innerText.includes("残障状况与出行画像")', '隐私与授权页');
+    await p.idle(1000, 10000);
+    await sleep(800);
+    await p.shot('h5-privacy', { fit: true });
+    if (await p.locate('uni-button, button, .wd-button', '撤回')) {
+      await p.click('uni-button, button, .wd-button', '撤回');
+      await p.waitFor('document.body.innerText.includes("确认撤回")', '撤回确认框');
+      await sleep(500);
+      await p.shot('h5-privacy-revoke');
+      await p.click('uni-button, button, .wd-button, .uni-modal__btn', '确认撤回');
+      await p.waitFor('document.body.innerText.includes("已撤回") && !document.body.innerText.includes("确认撤回")', '撤回以后');
+    }
   },
 };
 

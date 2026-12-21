@@ -4,7 +4,7 @@
     ml/eval/exp1/candidates.csv    候选图和划分（calib 校准集 / test 测试集）
     ml/eval/exp1/labels.jsonl      人工标签（label_server.py 写的，同一张图以最后一次为准）
     ml/eval/exp1/relabels.jsonl    隔几天后对 50 张的重标（有就算标注自身一致性 Cohen's κ）
-    ml/reports/exp1/raw-*.jsonl    exp1_run.py 记下的模型原始回复
+    ml/reports/exp1/raw-*.jsonl    exp1_run.py 记下的模型原始回复（--raw 可以给几个目录，合在一起算）
     ml/eval/exp1/prices.json       各模型单价，注明出处和核对日期
 输出（--out，默认 ml/reports/exp1）：
     exp1-results.json      全部指标、分母和 95% 置信区间
@@ -77,11 +77,12 @@ def latest(records: list[dict]) -> dict[str, dict]:
     return out
 
 
-def load_runs(raw_dir: Path) -> tuple[dict[str, dict[str, dict]], dict[str, str]]:
+def load_runs(raw_dirs: Path | list[Path]) -> tuple[dict[str, dict[str, dict]], dict[str, str]]:
     """{模型: {图片编号: 行}}：同一张图取最后一次拿到回复的行，一次都没拿到就取最后一次失败的行。"""
     runs: dict[str, dict[str, dict]] = defaultdict(dict)
     providers: dict[str, str] = {}
-    for path in sorted(raw_dir.glob("raw-*.jsonl")):
+    dirs = [raw_dirs] if isinstance(raw_dirs, Path) else raw_dirs
+    for path in (p for d in dirs for p in sorted(d.glob("raw-*.jsonl"))):
         for row in read_jsonl(path):
             providers[row["model"]] = row["provider"]
             old = runs[row["model"]].get(row["id"])
@@ -125,7 +126,7 @@ def reliability(prob: np.ndarray, y: np.ndarray) -> list[dict]:
 
 
 def ci(samples: np.ndarray) -> list[float]:
-    return [round(float(np.percentile(samples, 2.5)), 4), round(float(np.percentile(samples, 97.5)), 4)]
+    return [round(float(np.percentile(samples, 2.5)), 6), round(float(np.percentile(samples, 97.5)), 6)]
 
 
 def macro_f1(y_true: list[str], y_pred: list[str]) -> float:
@@ -144,9 +145,9 @@ def per_class(y_true: list[str], y_pred: list[str]) -> dict[str, dict]:
         rec = tp / n_true
         out[c] = {
             "n": n_true,
-            "precision": round(prec, 4),
-            "recall": round(rec, 4),
-            "f1": round(2 * prec * rec / (prec + rec), 4) if prec + rec else 0.0,
+            "precision": round(prec, 6),
+            "recall": round(rec, 6),
+            "f1": round(2 * prec * rec / (prec + rec), 6) if prec + rec else 0.0,
         }
     return out
 
@@ -164,14 +165,14 @@ def kappa(path: Path, labels: dict[str, dict]) -> dict | None:
 
     def k(x: list, y: list, **kw) -> float | None:
         v = float(cohen_kappa_score(x, y, **kw)) if len(x) > 1 else float("nan")
-        return None if np.isnan(v) else round(v, 4)  # 两次全是同一个值时 κ 没有定义
+        return None if np.isnan(v) else round(v, 6)  # 两次全是同一个值时 κ 没有定义
 
     return {
         "n": len(ids),
         "code": k([x["code"] for x in a], [y["code"] for y in b]),
         "valid": k([x["valid"] for x in a], [y["valid"] for y in b]),
         "severity_quadratic": k([s for s, _ in both_valid], [s for _, s in both_valid], weights="quadratic"),
-        "code_agreement": round(sum(x["code"] == y["code"] for x, y in zip(a, b, strict=True)) / len(ids), 4),
+        "code_agreement": round(sum(x["code"] == y["code"] for x, y in zip(a, b, strict=True)) / len(ids), 6),
     }
 
 
@@ -270,8 +271,8 @@ def evaluate(
             "retries_after_429": sum(max(0, (rows.get(it["id"]) or {}).get("attempts", 1) - 1) for it in items),
         },
         "json": {
-            "strict_rate": round(sum(1 for r in ok if not r.get("strict_problems")) / len(items), 4),
-            "parse_rate": round(sum(1 for r in ok if "parsed" in r) / len(items), 4),
+            "strict_rate": round(sum(1 for r in ok if not r.get("strict_problems")) / len(items), 6),
+            "parse_rate": round(sum(1 for r in ok if "parsed" in r) / len(items), 6),
             "problems": dict(problems.most_common()),
         },
         "latency_s": {
@@ -287,34 +288,34 @@ def evaluate(
         "cost": cost,
         "test": {
             "n": len(test),
-            "top1": {"value": round(float(correct.mean()), 4), "ci": ci(acc_boot)},
+            "top1": {"value": round(float(correct.mean()), 6), "ci": ci(acc_boot)},
             "macro_f1": {
-                "value": round(macro_f1(y_true, y_pred), 4),
+                "value": round(macro_f1(y_true, y_pred), 6),
                 "ci": ci(np.array(f1_boot)),
                 "classes": sorted(set(y_true)),
             },
-            "category_acc": round(float(cat), 4),
+            "category_acc": round(float(cat), 6),
             "per_class": per_class(y_true, y_pred),
-            "fail_rate": round(y_pred.count(FAIL) / len(test), 4),
+            "fail_rate": round(y_pred.count(FAIL) / len(test), 6),
             "invalid_rejection": {
-                "value": round(invalid.count(INVALID) / len(invalid), 4) if invalid else None,
+                "value": round(invalid.count(INVALID) / len(invalid), 6) if invalid else None,
                 "n": len(invalid),
             },
-            "miss_rate": {"value": round(valid.count(INVALID) / len(valid), 4) if valid else None, "n": len(valid)},
+            "miss_rate": {"value": round(valid.count(INVALID) / len(valid), 6) if valid else None, "n": len(valid)},
             "severity": {
-                "mae": round(float(sev_err.mean()), 4) if len(sev) else None,
-                "within1": round(float((sev_err <= 1).mean()), 4) if len(sev) else None,
+                "mae": round(float(sev_err.mean()), 6) if len(sev) else None,
+                "within1": round(float((sev_err <= 1).mean()), 6) if len(sev) else None,
                 "n": len(sev),
             },
             "calibration": {
                 "n": int(has_p.sum()),
-                "base_rate": round(float(y_bin[has_p].mean()), 4),
-                "mean_prob_raw": round(float(p_raw[has_p].mean()), 4),
-                "ece_raw": {"value": round(e_raw, 4), "ci": ci(np.array(ece_raw_boot))},
-                "ece_cal": {"value": round(e_cal, 4), "ci": ci(np.array(ece_cal_boot))},
-                "ece_reduction": round(1 - e_cal / e_raw, 4) if e_raw > 0 else None,
-                "brier_raw": round(float(np.mean((p_raw[has_p] - y_bin[has_p]) ** 2)), 4),
-                "brier_cal": round(float(np.mean((p_cal[has_p] - y_bin[has_p]) ** 2)), 4),
+                "base_rate": round(float(y_bin[has_p].mean()), 6),
+                "mean_prob_raw": round(float(p_raw[has_p].mean()), 6),
+                "ece_raw": {"value": round(e_raw, 6), "ci": ci(np.array(ece_raw_boot))},
+                "ece_cal": {"value": round(e_cal, 6), "ci": ci(np.array(ece_cal_boot))},
+                "ece_reduction": round(1 - e_cal / e_raw, 6) if e_raw > 0 else None,
+                "brier_raw": round(float(np.mean((p_raw[has_p] - y_bin[has_p]) ** 2)), 6),
+                "brier_cal": round(float(np.mean((p_cal[has_p] - y_bin[has_p]) ** 2)), 6),
                 "bins_raw": reliability(p_raw[has_p], y_bin[has_p]),
                 "bins_cal": reliability(p_cal[has_p], y_bin[has_p]),
             },
@@ -332,9 +333,9 @@ def evaluate(
                 "gt_severity": gt[it["id"]]["severity"],
                 "pred_code": code,
                 "pred_severity": "" if severity is None else severity,
-                "prob_raw": "" if prob is None else round(prob, 4),
-                "prob_cal": "" if prob is None else round(calibrate(prob), 4),
-                "prob_fuse": "" if prob is None else round(to_fuse(calibrate(prob)), 4),
+                "prob_raw": "" if prob is None else round(prob, 6),
+                "prob_cal": "" if prob is None else round(calibrate(prob), 6),
+                "prob_fuse": "" if prob is None else round(to_fuse(calibrate(prob)), 6),
                 "correct": int(code == gt[it["id"]]["code"]),
             }
         )
@@ -475,7 +476,8 @@ def plot_confusion(results: list[dict], preds: list[dict], classes: list[str], p
 
 
 def pct(v: float | None) -> str:
-    # 存的值已四舍五入到 4 位小数，再用二进制浮点格式化会把 0.8235（42/51）显示成 82.3%：按十进制四舍五入
+    # 比例存 6 位小数：只存 4 位时 72/148 = 0.486486 先舍成 0.4865，再舍到 0.1% 就成了 48.7%（应为 48.6%）。
+    # 用二进制浮点格式化又会把 0.8235 显示成 82.3%：按十进制四舍五入
     if v is None:
         return "—"
     return f"{(Decimal(str(v)) * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%"
@@ -517,7 +519,7 @@ def main() -> None:
     ap.add_argument("--candidates", default=str(HERE / "exp1" / "candidates.csv"))
     ap.add_argument("--labels", default=str(HERE / "exp1" / "labels.jsonl"))
     ap.add_argument("--relabels", default=str(HERE / "exp1" / "relabels.jsonl"))
-    ap.add_argument("--raw", default=str(REPO / "ml" / "reports" / "exp1"))
+    ap.add_argument("--raw", nargs="+", default=[str(REPO / "ml" / "reports" / "exp1")], help="可以给几个目录")
     ap.add_argument("--prices", default=str(HERE / "exp1" / "prices.json"))
     ap.add_argument("--out", default=None, help="默认 ml/reports/exp1；--dry-run 时默认 build/exp1-dry-run")
     ap.add_argument("--dry-run", action="store_true", help="用预标签代替人工标签，只为检查脚本")
@@ -539,7 +541,7 @@ def main() -> None:
     else:
         gt = latest(read_jsonl(Path(args.labels)))
         stamp = ""
-        out = Path(args.out or args.raw)
+        out = Path(args.out or args.raw[0])
     unlabeled = [it["id"] for it in items if it["id"] not in gt]
     items = [it for it in items if it["id"] in gt]
     if not items:
@@ -547,7 +549,7 @@ def main() -> None:
     if unlabeled:
         print(f"注意：{len(unlabeled)} 张还没标，不计入指标")
 
-    runs, providers = load_runs(Path(args.raw))
+    runs, providers = load_runs([Path(d) for d in args.raw])
     if not runs:
         raise SystemExit(f"{args.raw} 里没有 raw-*.jsonl：先跑 exp1_run.py")
     with open(args.prices, encoding="utf-8") as f:
@@ -585,10 +587,10 @@ def main() -> None:
         "test": composition("test"),
         "prelabel_kept": None
         if args.dry_run
-        else round(sum(gt[it["id"]]["code"] == it["suggest_code"] for it in items) / len(items), 4),
+        else round(sum(gt[it["id"]]["code"] == it["suggest_code"] for it in items) / len(items), 6),
         "kappa": None if args.dry_run else kappa(Path(args.relabels), gt),
         "accuracy_diff": {
-            f"{a} − {b}": {"value": round(float(accs[a].mean() - accs[b].mean()), 4), "ci": ci(accs[a] - accs[b])}
+            f"{a} − {b}": {"value": round(float(accs[a].mean() - accs[b].mean()), 6), "ci": ci(accs[a] - accs[b])}
             for a, b in combinations(accs, 2)
         },
         "method": {"ece_bins": ECE_BINS, "clip": CLIP, "bootstrap": BOOT, "seed": SEED},

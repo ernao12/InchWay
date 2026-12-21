@@ -1,0 +1,261 @@
+{
+  "meta": {
+    "dry_run": false,
+    "unlabeled": 0,
+    "calib": {
+      "n": 95,
+      "classes": {
+        "INVALID": 56,
+        "A03": 11,
+        "A01": 7,
+        "C01": 4,
+        "A04": 4,
+        "B05": 3,
+        "C02": 3,
+        "E99": 2,
+        "A02": 2,
+        "A05": 2,
+        "B01": 1
+      }
+    },
+    "test": {
+      "n": 148,
+      "classes": {
+        "INVALID": 95,
+        "A03": 20,
+        "A01": 12,
+        "C01": 5,
+        "C02": 5,
+        "A04": 5,
+        "B05": 2,
+        "B01": 1,
+        "A02": 1,
+        "B04": 1,
+        "A05": 1
+      }
+    },
+    "prelabel_kept": 0.263374,
+    "kappa": null,
+    "accuracy_diff": {},
+    "method": {
+      "ece_bins": 10,
+      "clip": [
+        0.01,
+        0.99
+      ],
+      "bootstrap": 2000,
+      "seed": 20261212
+    }
+  },
+  "models": [
+    {
+      "model": "qwen3.5-flash",
+      "calls": {
+        "images": 243,
+        "replied": 243,
+        "failed": 0,
+        "parsed": 243,
+        "strict_ok": 217,
+        "retries_after_429": 0
+      },
+      "json": {
+        "strict_rate": 0.893004,
+        "parse_rate": 1.0,
+        "problems": {
+          "severity 不在 1–5": 14,
+          "JSON 外面还有其他文字（如代码块、说明）": 12
+        }
+      },
+      "latency_s": {
+        "p50": 3.47,
+        "p95": 7.08,
+        "mean": 3.93
+      },
+      "tokens": {
+        "prompt_mean": 1706.8,
+        "completion_mean": 56.7
+      },
+      "cost": {
+        "per_1k_yuan": 0.455,
+        "run_total_yuan": 0.111,
+        "price": {
+          "input": 0.2,
+          "output": 2.0,
+          "tier": "单次输入 ≤ 128K",
+          "source": "阿里云百炼模型价格页 help.aliyun.com/zh/model-studio/model-pricing（华北2 北京，页面更新时间 2026-12-11）",
+          "checked": "2026-12-11"
+        }
+      },
+      "test": {
+        "n": 148,
+        "top1": {
+          "value": 0.317568,
+          "ci": [
+            0.243243,
+            0.391892
+          ]
+        },
+        "macro_f1": {
+          "value": 0.168012,
+          "ci": [
+            0.122983,
+            0.278007
+          ],
+          "classes": [
+            "A01",
+            "A02",
+            "A03",
+            "A04",
+            "A05",
+            "B01",
+            "B04",
+            "B05",
+            "C01",
+            "C02",
+            "INVALID"
+          ]
+        },
+        "category_acc": 0.432432,
+        "per_class": {
+          "A01": {
+            "n": 12,
+            "precision": 0.272727,
+            "recall": 0.75,
+            "f1": 0.4
+          },
+          "A02": {
+            "n": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "A03": {
+            "n": 20,
+            "precision": 0.181818,
+            "recall": 0.1,
+            "f1": 0.129032
+          },
+          "A04": {
+            "n": 5,
+            "precision": 0.142857,
+            "recall": 0.2,
+            "f1": 0.166667
+          },
+          "A05": {
+            "n": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "B01": {
+            "n": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "B04": {
+            "n": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "B05": {
+            "n": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "C01": {
+            "n": 5,
+            "precision": 0.166667,
+            "recall": 0.8,
+            "f1": 0.275862
+          },
+          "C02": {
+            "n": 5,
+            "precision": 0.333333,
+            "recall": 0.6,
+            "f1": 0.428571
+          },
+          "INVALID": {
+            "n": 95,
+            "precision": 0.933333,
+            "recall": 0.294737,
+            "f1": 0.448
+          }
+        },
+        "fail_rate": 0.0,
+        "invalid_rejection": {
+          "value": 0.294737,
+          "n": 95
+        },
+        "miss_rate": {
+          "value": 0.037736,
+          "n": 53
+        },
+        "severity": {
+          "mae": 0.862745,
+          "within1": 0.803922,
+          "n": 51
+        },
+        "calibration": {
+          "n": 148,
+          "base_rate": 0.358108,
+          "mean_prob_raw": 0.762162,
+          "ece_raw": {
+            "value": 0.410811,
+            "ci": [
+              0.340861,
+              0.496284
+            ]
+          },
+          "ece_cal": {
+            "value": 0.089147,
+            "ci": [
+              0.023183,
+              0.162678
+            ]
+          },
+          "ece_reduction": 0.782998,
+          "brier_raw": 0.413547,
+          "brier_cal": 0.216017,
+          "bins_raw": [
+            {
+              "bin": 0,
+              "n": 30,
+              "mean_prob": 0.050000000000000044,
+              "frac_pos": 0.06666666666666667
+            },
+            {
+              "bin": 8,
+              "n": 3,
+              "mean_prob": 0.85,
+              "frac_pos": 0.0
+            },
+            {
+              "bin": 9,
+              "n": 115,
+              "mean_prob": 0.9456521739130433,
+              "frac_pos": 0.4434782608695652
+            }
+          ],
+          "bins_cal": [
+            {
+              "bin": 1,
+              "n": 30,
+              "mean_prob": 0.12000000000000002,
+              "frac_pos": 0.06666666666666667
+            },
+            {
+              "bin": 5,
+              "n": 118,
+              "mean_prob": 0.5304555084745762,
+              "frac_pos": 0.4322033898305085
+            }
+          ]
+        }
+      },
+      "provider": "qwen"
+    }
+  ]
+}

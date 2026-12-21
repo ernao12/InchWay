@@ -6,6 +6,8 @@ import { errorMessage } from '../../api/http'
 import { fetchStations, fetchZones, planRoute, suggestPlaces } from '../../api/route'
 import type { PilotZoneView, PlaceSuggestion, Profile, RoutePlan, StationView } from '../../api/types'
 import RouteMap, { type MapPoint } from '../../components/RouteMap.vue'
+import ConsentDialog from '../../components/ConsentDialog.vue'
+import { ROUTE_PROFILE_KEY, ensureConsent, isConsentError, isSensitiveProfile } from '../../utils/consent'
 import { EDGE_TYPE_LABEL, PROFILES } from '../../utils/labels'
 import { locateGcj } from '../../utils/location'
 import { buildSteps } from '../../utils/routeSteps'
@@ -25,7 +27,8 @@ interface Place {
   label: string
 }
 
-const PROFILE_KEY = 'inchway.route.profile'
+const PROFILE_KEY = ROUTE_PROFILE_KEY
+const PROFILE_DECLINED_TIP = '未同意“残障状况与出行画像”，可以改用婴儿车或拉杆箱画像'
 
 const toast = useToast()
 const profile = ref<Profile>((uni.getStorageSync(PROFILE_KEY) as Profile) || 'WC_M')
@@ -138,6 +141,11 @@ function speakRoute(): void {
 
 onShow(() => {
   if (!requireLogin()) return
+  const stored = uni.getStorageSync(PROFILE_KEY) as Profile | ''
+  if (stored && stored !== profile.value) {
+    plan.value = null
+    profile.value = stored
+  }
   void loadMeta()
 })
 
@@ -250,13 +258,36 @@ async function doPlan(): Promise<void> {
   if (!from.value || (!to.value && !stationName.value)) return
   planning.value = true
   errorText.value = ''
+  const requestBody = {
+    from: { lng: from.value.lng, lat: from.value.lat },
+    to: to.value ? { lng: to.value.lng, lat: to.value.lat } : null,
+    stationName: stationName.value,
+    profile: profile.value,
+  }
   try {
-    plan.value = await planRoute({
-      from: { lng: from.value.lng, lat: from.value.lat },
-      to: to.value ? { lng: to.value.lng, lat: to.value.lat } : null,
-      stationName: stationName.value,
-      profile: profile.value,
-    })
+    if (isSensitiveProfile(profile.value)) {
+      const agreed = await ensureConsent('PROFILE')
+      if (!agreed) {
+        errorText.value = PROFILE_DECLINED_TIP
+        if (speechOn.value) speak(errorText.value)
+        return
+      }
+    }
+    try {
+      plan.value = await planRoute(requestBody)
+    } catch (e) {
+      if (isConsentError(e, 'PROFILE')) {
+        const agreed = await ensureConsent('PROFILE', true)
+        if (!agreed) {
+          errorText.value = PROFILE_DECLINED_TIP
+          if (speechOn.value) speak(errorText.value)
+          return
+        }
+        plan.value = await planRoute(requestBody)
+      } else {
+        throw e
+      }
+    }
     if (speechOn.value) speakRoute()
   } catch (e) {
     plan.value = null
@@ -279,6 +310,7 @@ function profileLabel(p: string): string {
 <template>
   <view class="page">
     <wd-toast />
+    <ConsentDialog />
 
     <view class="card">
       <text class="label">出行方式</text>

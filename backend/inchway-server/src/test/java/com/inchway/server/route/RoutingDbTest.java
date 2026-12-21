@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -388,6 +389,10 @@ class RoutingDbTest extends AbstractDbTest {
         String body = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(Map.of("username", username, "password", DEMO_PASSWORD))))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return "Bearer " + mapper.readTree(body).at("/data/token").asText();
+        String token = "Bearer " + mapper.readTree(body).at("/data/token").asText();
+        mvc.perform(put("/api/v1/me/consents/PROFILE").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"policyVersion\":\"v1\"}"))
+                .andExpect(status().isOk());
+        return token;
     }
 }

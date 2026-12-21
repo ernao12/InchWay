@@ -49,7 +49,7 @@ public class HelpRedis {
         redis.opsForValue().set(ALIVE_PREFIX + userId, "1", ALIVE_TTL);
     }
 
-    void offline(long userId) {
+    public void offline(long userId) {
         redis.opsForGeo().remove(GEO_KEY, String.valueOf(userId));
         redis.delete(ALIVE_PREFIX + userId);
     }

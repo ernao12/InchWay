@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -73,6 +74,9 @@ class HelpFlowDbTest extends AbstractDbTest {
         String requester = token("assisted1");
         String near = token("volunteer1");
         String far = token("volunteer2");
+        grantHelp(requester);
+        grantHelp(near);
+        grantHelp(far);
         WebSocketSession requesterWs = socket("assisted1");
         WebSocketSession nearWs = socket("volunteer1");
         WebSocketSession farWs = socket("volunteer2");
@@ -132,10 +136,15 @@ class HelpFlowDbTest extends AbstractDbTest {
         double lng = 121.97;
         double lat = 31.23;
         String requester = token("public2");
+        String v1 = token("volunteer1");
+        String v2 = token("volunteer2");
+        grantHelp(requester);
+        grantHelp(v1);
+        grantHelp(v2);
         WebSocketSession requesterWs = socket("public2");
         WebSocketSession farWs = socket("volunteer2");
-        online(token("volunteer2"), lng, lat + 2000 * DEG_PER_M_LAT);
-        online(token("volunteer1"), lng + 1, lat);
+        online(v2, lng, lat + 2000 * DEG_PER_M_LAT);
+        online(v1, lng + 1, lat);
 
         JsonNode created = data(call(requester, post("/api/v1/help-requests")
                 .header("Idempotency-Key", "help-" + UUID.randomUUID()), body(lng, lat, "FIND_ENTRANCE")));
@@ -162,6 +171,8 @@ class HelpFlowDbTest extends AbstractDbTest {
         double lat = 31.23;
         String requester = token("public1");
         String volunteer = token("volunteer1");
+        grantHelp(requester);
+        grantHelp(volunteer);
         WebSocketSession volunteerWs = socket("volunteer1");
         online(volunteer, lng, lat + 200 * DEG_PER_M_LAT);
         call(volunteer, post("/api/v1/volunteers/me/offline"), null).andExpect(status().isOk());
@@ -195,6 +206,10 @@ class HelpFlowDbTest extends AbstractDbTest {
     }
 
     // ---- 辅助 ----
+
+    private void grantHelp(String token) throws Exception {
+        call(token, put("/api/v1/me/consents/HELP"), Map.of("policyVersion", "v1")).andExpect(status().isOk());
+    }
 
     private void online(String token, double lng, double lat) throws Exception {
         call(token, post("/api/v1/volunteers/me/online"), Map.of("lng", lng, "lat", lat, "crs", "WGS84"))
