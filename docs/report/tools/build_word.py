@@ -486,6 +486,9 @@ def style_three_line_table(table) -> None:
                 p.paragraph_format.space_before = Pt(1)
                 p.paragraph_format.space_after = Pt(1)
                 p.paragraph_format.line_spacing = Pt(15)
+                if r_idx == 0:
+                    # 表头行与下段同页：行不许跨页断开，第一行数据放不下时表头（连同表题）跟着去下一页，不留在页底
+                    p.paragraph_format.keep_with_next = True
                 for run in p.runs:
                     set_run_fonts(run, size_pt=10.5, bold=(True if r_idx == 0 else None))
 

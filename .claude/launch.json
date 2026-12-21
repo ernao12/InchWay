@@ -27,6 +27,22 @@
       "port": 18090
     },
     {
+      "name": "backend-video",
+      "runtimeExecutable": "java",
+      "runtimeArgs": [
+        "-Dspring.datasource.url=jdbc:postgresql://localhost:15432/inchway_test",
+        "-Dinchway.demo.password=Test-Pass-2026",
+        "-Dspring.data.redis.database=1",
+        "-Dinchway.ai.mode=auto",
+        "-Dinchway.demo.clock-enabled=true",
+        "-Dinchway.fusion.tick-interval=250ms",
+        "-jar",
+        "backend/inchway-server/target/inchway-server-0.1.0-SNAPSHOT.jar",
+        "--server.port=18090"
+      ],
+      "port": 18090
+    },
+    {
       "name": "backend-testdb-nopython",
       "runtimeExecutable": "java",
       "runtimeArgs": [
@@ -135,6 +151,16 @@
         "50"
       ],
       "port": 15191
+    },
+    {
+      "name": "video-recorder",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "docs/report/video/recorder/server.mjs",
+        "--port",
+        "15196"
+      ],
+      "port": 15196
     }
   ]
 }
